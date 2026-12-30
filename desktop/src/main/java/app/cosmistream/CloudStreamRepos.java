@@ -136,10 +136,12 @@ final class CloudStreamRepos {
       repo = new Repo(url, name, desc, mver, lists, true);
     }
 
-    List<Repo> all = new ArrayList<>(loadRepos(configDir));
-    all.removeIf(r -> r.url().equalsIgnoreCase(repo.url()));
-    all.add(repo);
-    saveRepos(configDir, all);
+    synchronized (LOCK) { // or two repositories added at once lose one
+      List<Repo> all = new ArrayList<>(loadRepos(configDir));
+      all.removeIf(r -> r.url().equalsIgnoreCase(repo.url()));
+      all.add(repo);
+      saveRepos(configDir, all);
+    }
     return repo;
   }
 
@@ -243,11 +245,7 @@ final class CloudStreamRepos {
   static List<Plugin> fetchCatalog(Path configDir) {
     if (Libre.ENABLED) return List.of();
     lastCatalogError = "";
-    Map<String, Plugin> installedByKey = new LinkedHashMap<>();
-    for (Plugin p : loadInstalled(configDir)) {
-      installedByKey.put(p.internalName().toLowerCase(Locale.ROOT), p);
-    }
-    Map<String, Plugin> merged = new LinkedHashMap<>();
+    List<Plugin> listed = new ArrayList<>();
     List<String> errors = new ArrayList<>();
     for (Repo r : loadRepos(configDir)) {
       if (!r.enabled()) continue;
@@ -255,24 +253,36 @@ final class CloudStreamRepos {
         try {
           if (!isAllowedDownloadUrl(listUrl)) throw new IOException("Non-HTTPS plugin list URL: " + listUrl);
           byte[] raw = StremioAddons.fetchBytes(listUrl, "application/json, */*", MAX_JSON_BYTES);
-          for (Plugin p : parsePluginsJson(new String(raw, StandardCharsets.UTF_8), r.name())) {
-            String key = p.internalName().toLowerCase(Locale.ROOT);
-            Plugin inst = installedByKey.get(key);
-            if (inst != null && inst.isInstalled()) {
-              p = new Plugin(p.internalName(), p.name(), p.description(), p.version(), p.apiVersion(),
-                  p.url(), p.iconUrl(), p.language(), p.authors(), p.tvTypes(), p.status(), p.repoName(), inst.localPath());
-            }
-            merged.putIfAbsent(key, p);
-          }
+          listed.addAll(parsePluginsJson(new String(raw, StandardCharsets.UTF_8), r.name()));
         } catch (IOException ex) {
           errors.add(r.name() + ": " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
         }
       }
     }
     if (!errors.isEmpty()) lastCatalogError = String.join("; ", errors);
-    for (Map.Entry<String, Plugin> e : installedByKey.entrySet()) {
-      merged.putIfAbsent(e.getKey(), e.getValue());
+    return merge(listed, loadInstalled(configDir));
+  }
+
+  /**
+   * One plugin per internal name: the first listed, except that for an installed plugin the newest entry of its own
+   * source wins (another repository may carry the same name). Installed plugins nobody lists come last.
+   */
+  static List<Plugin> merge(List<Plugin> listed, List<Plugin> installed) {
+    Map<String, Plugin> installedByKey = new LinkedHashMap<>();
+    for (Plugin p : installed) installedByKey.put(p.internalName().toLowerCase(Locale.ROOT), p);
+    Map<String, Plugin> merged = new LinkedHashMap<>();
+    for (Plugin p : listed) {
+      String key = p.internalName().toLowerCase(Locale.ROOT);
+      Plugin inst = installedByKey.get(key);
+      if (inst != null && !inst.isInstalled()) inst = null;
+      if (inst != null) p = p.withLocalPath(inst.localPath());
+      Plugin have = merged.get(key);
+      if (have == null || inst != null && AddonMarketplace.sameSource(p.url(), inst.url())
+          && (!AddonMarketplace.sameSource(have.url(), inst.url()) || p.version() > have.version())) {
+        merged.put(key, p);
+      }
     }
+    installedByKey.forEach(merged::putIfAbsent);
     return new ArrayList<>(merged.values());
   }
 

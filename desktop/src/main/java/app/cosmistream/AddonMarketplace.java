@@ -122,34 +122,63 @@ final class AddonMarketplace {
       official = CloudStreamRepos.parsePluginsJson(
           cachedFetch(configDir, CLOUDSTREAM_URL, "marketplace-cloudstream.json", refresh), "CloudStream");
     } catch (IOException ignored) {}
-    return cloudStreamEntries(CloudStreamRepos.fetchCatalog(configDir), official);
-  }
-
-  /** Merges by internal name; {@code own} (the user's repositories and installed plugins) comes first. */
-  static List<Entry> cloudStreamEntries(List<CloudStreamRepos.Plugin> own, List<CloudStreamRepos.Plugin> official) {
-    java.util.Set<String> officialUrls = new java.util.HashSet<>();
-    for (CloudStreamRepos.Plugin p : official) officialUrls.add(p.url());
-    Map<String, Entry> out = new LinkedHashMap<>();
-    for (List<CloudStreamRepos.Plugin> list : List.of(own, official)) {
-      for (CloudStreamRepos.Plugin p : list) {
-        String icon = p.iconUrl().replace("%size%", "128").replace("%exact_size%", "128");
-        out.putIfAbsent(p.internalName().toLowerCase(Locale.ROOT), new Entry(p.url(), p.internalName(), clean(p.name()),
-            String.valueOf(p.version()), clean(p.description()), icon.startsWith("https://") ? icon : null, p.tvTypes(),
-            List.of(), false, false, !p.url().isBlank() && officialUrls.contains(p.url()), false, p));
-      }
-    }
-    return new ArrayList<>(out.values());
+    return cloudStreamEntries(CloudStreamRepos.fetchCatalog(configDir), official, CloudStreamRepos.loadInstalled(configDir));
   }
 
   /**
-   * A newer version from the repository {@code installed} came from. Versions of different repositories are unrelated,
-   * and "updating" across them would swap in another author's code.
+   * One entry per internal name. {@code own} ({@link CloudStreamRepos#fetchCatalog}: the user's repositories and the
+   * installed plugins no repository lists) comes first, except that an installed plugin takes the newest entry of the
+   * source it came from, or its Update button would never show.
+   */
+  static List<Entry> cloudStreamEntries(List<CloudStreamRepos.Plugin> own, List<CloudStreamRepos.Plugin> official,
+      List<CloudStreamRepos.Plugin> installed) {
+    java.util.Set<String> officialUrls = new java.util.HashSet<>();
+    for (CloudStreamRepos.Plugin p : official) officialUrls.add(p.url());
+    List<CloudStreamRepos.Plugin> listed = new ArrayList<>(own);
+    listed.addAll(official);
+    List<Entry> out = new ArrayList<>();
+    for (CloudStreamRepos.Plugin p : CloudStreamRepos.merge(listed, installed)) {
+      String icon = p.iconUrl().replace("%size%", "128").replace("%exact_size%", "128");
+      out.add(new Entry(p.url(), p.internalName(), clean(p.name()),
+          String.valueOf(p.version()), clean(p.description()), icon.startsWith("https://") ? icon : null, p.tvTypes(),
+          List.of(), false, false, !p.url().isBlank() && officialUrls.contains(p.url()), false, p));
+    }
+    return out;
+  }
+
+  /**
+   * A newer version from where {@code installed} came from. Versions of different sources are unrelated, and
+   * "updating" across them would swap in another author's code.
    */
   static boolean updateAvailable(CloudStreamRepos.Plugin p, CloudStreamRepos.Plugin installed) {
-    if (p.url().isBlank() || p.version() <= installed.version()) return false;
-    if (!p.repoName().isBlank() && p.repoName().equalsIgnoreCase(installed.repoName())) return true;
-    String folder = p.url().substring(0, p.url().lastIndexOf('/') + 1);
-    return !folder.isEmpty() && installed.url().startsWith(folder);
+    return p.version() > installed.version() && sameSource(p.url(), installed.url());
+  }
+
+  /**
+   * Whether two addresses name the same plugin file of the same source: server, folder and file name (CloudStream
+   * builds "InternalName.cs3", the same at every version). The repository's display name is its own choice.
+   */
+  static boolean sameSource(String a, String b) {
+    String x = sourceFile(a);
+    return x != null && x.equals(sourceFile(b));
+  }
+
+  /** "scheme://host:port/path" of a file address, or null when it has none that can be trusted. */
+  private static String sourceFile(String url) {
+    try {
+      java.net.URI u = new java.net.URI(url);
+      String scheme = u.getScheme(), host = u.getHost(), path = u.getRawPath();
+      if (scheme == null || host == null || u.getRawUserInfo() != null || path == null || !path.startsWith("/")
+          || path.endsWith("/")) return null;
+      // A server may decode these into a way out of the folder.
+      String low = path.toLowerCase(Locale.ROOT);
+      if (low.contains("%2f") || low.contains("%5c") || low.contains("%2e") || (path + "/").contains("/../")) return null;
+      scheme = scheme.toLowerCase(Locale.ROOT);
+      int port = u.getPort() != -1 ? u.getPort() : scheme.equals("https") ? 443 : 80;
+      return scheme + "://" + host.toLowerCase(Locale.ROOT) + ":" + port + path;
+    } catch (java.net.URISyntaxException e) {
+      return null;
+    }
   }
 
   /** Whether {@code e} belongs under the Marketplace's type filter and contains every word of {@code query}. */
@@ -211,10 +240,7 @@ final class AddonMarketplace {
         xml = new String(raw, StandardCharsets.UTF_8);
       }
       if (!xml.contains("<addon")) throw new IOException("Unexpected Kodi addons.xml");
-      Files.createDirectories(configDir);
-      Path tmp = configDir.resolve("marketplace-kodi.xml.tmp");
-      Files.writeString(tmp, xml, StandardCharsets.UTF_8);
-      Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      writeCache(cache, xml);
       return xml;
     } catch (IOException ex) {
       if (Files.isRegularFile(cache)) return Files.readString(cache, StandardCharsets.UTF_8);
@@ -298,14 +324,23 @@ final class AddonMarketplace {
     try {
       String text = new String(StremioAddons.fetchBytes(url, "application/json", MAX_BYTES), StandardCharsets.UTF_8);
       parse(text, false); // only cache what parses
-      Files.createDirectories(configDir);
-      Path tmp = configDir.resolve(fileName + ".tmp");
-      Files.writeString(tmp, text, StandardCharsets.UTF_8);
-      Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      writeCache(cache, text);
       return text;
     } catch (IOException ex) {
       if (Files.isRegularFile(cache)) return Files.readString(cache, StandardCharsets.UTF_8); // stale beats nothing
       throw ex;
+    }
+  }
+
+  /** A temp file of its own each time: two loads at once must not write into each other's. */
+  private static void writeCache(Path cache, String text) throws IOException {
+    Files.createDirectories(cache.getParent());
+    Path tmp = Files.createTempFile(cache.getParent(), cache.getFileName().toString() + "-", ".tmp");
+    try {
+      Files.writeString(tmp, text, StandardCharsets.UTF_8);
+      Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } finally {
+      Files.deleteIfExists(tmp);
     }
   }
 

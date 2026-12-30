@@ -427,11 +427,15 @@ final class AutoUpdateClient {
     long deadline = System.currentTimeMillis() + Duration.ofMinutes(10).toMillis();
     boolean moved = false;
     try {
-      try (InputStream in = res.body(); OutputStream out = Files.newOutputStream(tmp)) {
+      java.util.concurrent.atomic.AtomicLong lastData = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+      try (InputStream in = res.body(); OutputStream out = Files.newOutputStream(tmp);
+          Watchdog dog = new Watchdog(in, () -> cancelled != null && cancelled.getAsBoolean()
+              || System.currentTimeMillis() - lastData.get() > STALL_MS || System.currentTimeMillis() > deadline)) {
         byte[] buf = new byte[16384];
         long copied = 0;
         int n;
         while ((n = in.read(buf)) >= 0) {
+          lastData.set(System.currentTimeMillis());
           if (cancelled != null && cancelled.getAsBoolean()) {
             throw new InterruptedException("Download cancelled");
           }
@@ -448,6 +452,8 @@ final class AutoUpdateClient {
             progress.accept(copied, total);
           }
         }
+        if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedException("Download cancelled");
+        if (dog.fired()) throw new IOException("Update download timed out");
         if (total > 0 && copied != total) {
           throw new IOException("Update download truncated (" + copied + " / " + total + " bytes)");
         }
@@ -461,19 +467,7 @@ final class AutoUpdateClient {
         throw new IOException("Downloaded update does not match the signed SHA-256 checksum; it was discarded.");
       }
 
-      if (destination.getFileName().toString().endsWith(".AppImage")) {
-        try {
-          Files.setPosixFilePermissions(tmp, EnumSet.of(
-              PosixFilePermission.OWNER_READ,
-              PosixFilePermission.OWNER_WRITE,
-              PosixFilePermission.OWNER_EXECUTE,
-              PosixFilePermission.GROUP_READ,
-              PosixFilePermission.GROUP_EXECUTE,
-              PosixFilePermission.OTHERS_READ,
-              PosixFilePermission.OTHERS_EXECUTE
-          ));
-        } catch (UnsupportedOperationException ignored) {}
-      }
+      keepPermissions(tmp, destination, detectMode() == PackageMode.APPIMAGE);
 
       try {
         Files.move(tmp, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -482,11 +476,65 @@ final class AutoUpdateClient {
       }
       moved = true;
       return destination;
+    } catch (IOException ex) {
+      // The watchdog closing the body on Cancel ends the read with an error.
+      if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedException("Download cancelled");
+      throw ex;
     } finally {
       if (!moved) {
         try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
       }
     }
+  }
+
+  /**
+   * Gives {@code tmp} the permissions of the file it replaces (temp files are private). An AppImage is made
+   * executable whatever it is called: users and AppImage managers rename it.
+   */
+  static void keepPermissions(Path tmp, Path destination, boolean appImage) throws IOException {
+    try {
+      java.util.Set<PosixFilePermission> p;
+      if (Files.exists(destination)) {
+        p = EnumSet.noneOf(PosixFilePermission.class);
+        p.addAll(Files.getPosixFilePermissions(destination));
+      } else if (appImage) {
+        p = java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x");
+      } else {
+        return;
+      }
+      p.add(PosixFilePermission.OWNER_READ);
+      p.add(PosixFilePermission.OWNER_WRITE);
+      if (appImage) p.add(PosixFilePermission.OWNER_EXECUTE);
+      Files.setPosixFilePermissions(tmp, p);
+    } catch (UnsupportedOperationException ignored) {
+      // Windows
+    }
+  }
+
+  private static final long STALL_MS = 60_000;
+
+  /** Closes a response body once {@code give up} holds: a blocked read has no timeout of its own. */
+  private static final class Watchdog implements AutoCloseable {
+    private final Thread thread;
+    private volatile boolean fired;
+
+    Watchdog(InputStream body, java.util.function.BooleanSupplier giveUp) {
+      thread = new Thread(() -> {
+        try {
+          while (!giveUp.getAsBoolean()) Thread.sleep(250);
+          fired = true;
+          body.close();
+        } catch (InterruptedException | IOException ignored) {
+          // the download finished
+        }
+      }, "cosmistream-update-watchdog");
+      thread.setDaemon(true);
+      thread.start();
+    }
+
+    boolean fired() { return fired; }
+
+    @Override public void close() { thread.interrupt(); }
   }
 
   /**
@@ -545,34 +593,36 @@ final class AutoUpdateClient {
       startUnixInstaller(mode, target);
       return;
     }
-    ProcessBuilder pb;
-    if (mode == PackageMode.FLATPAK) {
-      String appId = System.getenv("FLATPAK_ID");
-      if (appId == null || appId.isBlank()) appId = "app.cosmistream.CosmiStream";
-      pb = new ProcessBuilder("flatpak-spawn", "--host", "flatpak", "run", appId);
-    } else if (target != null && target.getFileName().toString().endsWith(".AppImage")) {
-      pb = new ProcessBuilder(target.toAbsolutePath().toString());
-    } else {
-      pb = new ProcessBuilder("flatpak", "run", "app.cosmistream.CosmiStream");
-    }
+    ProcessBuilder pb = new ProcessBuilder(relaunchCommand(mode, target));
     pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
         .redirectError(ProcessBuilder.Redirect.DISCARD)
         .start();
   }
 
-  private static String psQuote(String s) { return "'" + s.replace("'", "''") + "'"; }
+  static java.util.List<String> relaunchCommand(PackageMode mode, Path target) {
+    if (mode == PackageMode.FLATPAK) {
+      String appId = System.getenv("FLATPAK_ID");
+      if (appId == null || appId.isBlank()) appId = "app.cosmistream.CosmiStream";
+      return java.util.List.of("flatpak-spawn", "--host", "flatpak", "run", appId);
+    }
+    if (mode == PackageMode.APPIMAGE && target != null) return java.util.List.of(target.toAbsolutePath().toString());
+    return java.util.List.of("flatpak", "run", "app.cosmistream.CosmiStream");
+  }
+
+  // PowerShell also ends a '…' string at the typographic single quotes (O’Brien).
+  static String psQuote(String s) { return "'" + s.replaceAll("['\u2018-\u201B]", "$0$0") + "'"; }
 
   private static String shQuote(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
 
   /**
    * The update script for macOS and the portable tarball (visible for tests). It waits for CosmiStream to exit,
    * swaps in the new app (old copy kept until the new one is in place) and starts it; a failed install starts the
-   * old version again. Log: $TMPDIR/cosmistream-update.log.
+   * old version again. Log: cosmistream-update.log next to the download (not a fixed name in the shared temp folder).
    */
   static String unixInstallScript(PackageMode mode, Path download, Path target, long pid) {
     String d = shQuote(download.toString()), t = shQuote(target.toString());
     StringBuilder sh = new StringBuilder("#!/bin/sh\n");
-    sh.append("exec >\"${TMPDIR:-/tmp}/cosmistream-update.log\" 2>&1\nset -u\n");
+    sh.append("exec >").append(shQuote(download.resolveSibling("cosmistream-update.log").toString())).append(" 2>&1\nset -u\n");
     sh.append("while kill -0 ").append(pid).append(" 2>/dev/null; do sleep 0.5; done\nsleep 1\n");
     sh.append("T=").append(t).append("\nD=").append(d).append("\n");
     if (mode == PackageMode.MAC_APP) {
@@ -591,10 +641,15 @@ final class AutoUpdateClient {
       sh.append("if tar -xzf \"$D\" -C \"$X\"; then\n");
       sh.append("  S=\"$X/$(ls \"$X\" | head -n 1)\"\n");
       sh.append("  if [ -f \"$S/lib/cosmistream-desktop.jar\" ] && [ -x \"$S/bin/cosmistream\" ]; then\n");
-      sh.append("    rm -rf \"$T/lib.old\" && mv \"$T/lib\" \"$T/lib.old\" && cp -R \"$S/lib\" \"$T/lib\" && rm -rf \"$T/lib.old\" || { rm -rf \"$T/lib\"; mv \"$T/lib.old\" \"$T/lib\"; }\n");
+      // The new folder is only removed again once the old one is safely aside.
+      sh.append("    if rm -rf \"$T/lib.old\" && mv \"$T/lib\" \"$T/lib.old\"; then\n");
+      sh.append("      if cp -R \"$S/lib\" \"$T/lib\"; then rm -rf \"$T/lib.old\"; else rm -rf \"$T/lib\"; mv \"$T/lib.old\" \"$T/lib\"; fi\n");
+      sh.append("    fi\n");
       sh.append("    cp \"$S/bin/cosmistream\" \"$T/bin/cosmistream\" && chmod +x \"$T/bin/cosmistream\"\n");
       // GNU/Linux ARM64: the package's own Java.
-      sh.append("    if [ -d \"$S/jre\" ]; then rm -rf \"$T/jre.old\"; mv \"$T/jre\" \"$T/jre.old\"; cp -R \"$S/jre\" \"$T/jre\" && rm -rf \"$T/jre.old\" || { rm -rf \"$T/jre\"; mv \"$T/jre.old\" \"$T/jre\"; }; fi\n");
+      sh.append("    if [ -d \"$S/jre\" ] && rm -rf \"$T/jre.old\" && mv \"$T/jre\" \"$T/jre.old\"; then\n");
+      sh.append("      if cp -R \"$S/jre\" \"$T/jre\"; then rm -rf \"$T/jre.old\"; else rm -rf \"$T/jre\"; mv \"$T/jre.old\" \"$T/jre\"; fi\n");
+      sh.append("    fi\n");
       sh.append("    rm -rf \"$T/share/cosmistream-web\"; cp -R \"$S/share/.\" \"$T/share/\"\n");
       sh.append("    for f in README.txt LICENSE install.sh; do [ -f \"$S/$f\" ] && cp \"$S/$f\" \"$T/$f\"; done\n");
       sh.append("  else echo \"unexpected tarball layout\"; fi\n");
@@ -622,7 +677,7 @@ final class AutoUpdateClient {
     String exe = appRoot.resolve("CosmiStream.exe").toString();
     StringBuilder ps = new StringBuilder();
     ps.append("$ErrorActionPreference = 'Stop'\r\n");
-    ps.append("$log = Join-Path $env:TEMP 'cosmistream-update.log'\r\n");
+    ps.append("$log = ").append(psQuote(download.resolveSibling("cosmistream-update.log").toString())).append("\r\n");
     ps.append("Start-Transcript -Path $log -Force | Out-Null\r\n");
     ps.append("try {\r\n");
     // Wait for this CosmiStream to exit (its files are locked while it runs).
@@ -740,7 +795,11 @@ final class AutoUpdateClient {
     return m.matches() ? m : null;
   }
 
-  private static String[] findAssetByExtension(java.util.Map<String, Object> rel, String ext) {
+  /**
+   * The release asset whose file name ends in {@code ext}: {safe name, URL}. The checksum is looked up by the URL's
+   * file name, so the listed name has to be that one, or another signed file could be passed off as this one.
+   */
+  static String[] findAssetByExtension(java.util.Map<String, Object> rel, String ext) {
     java.util.List<Object> assets = Json.arr(rel.get("assets"));
     if (assets == null) return null;
     String extLower = ext.toLowerCase(java.util.Locale.ROOT);
@@ -749,14 +808,10 @@ final class AutoUpdateClient {
       if (a == null) continue;
       String url = Json.str(a, "browser_download_url");
       if (!isAllowedAssetUrl(url)) continue;
-      String rawName = Json.str(a, "name");
-      int slash = url.lastIndexOf('/');
-      String fallbackName = slash >= 0 ? url.substring(slash + 1) : ("CosmiStream" + ext);
-      String name = (rawName != null && !rawName.isBlank()) ? rawName : fallbackName;
-      if (url.toLowerCase(java.util.Locale.ROOT).endsWith(extLower) || name.toLowerCase(java.util.Locale.ROOT).endsWith(extLower)) {
-        String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
-        return new String[]{safeName, url};
-      }
+      String file = assetBasename(url), name = Json.str(a, "name");
+      if (name != null && !name.isBlank() && !name.equals(file)) continue;
+      if (!file.toLowerCase(java.util.Locale.ROOT).endsWith(extLower)) continue;
+      return new String[]{file.replaceAll("[^A-Za-z0-9._-]", "_"), url};
     }
     return null;
   }
@@ -776,7 +831,9 @@ final class AutoUpdateClient {
   }
 
   private static byte[] readBounded(InputStream in, long maxBytes) throws IOException {
-    try (in; var out = new java.io.ByteArrayOutputStream()) {
+    long deadline = System.currentTimeMillis() + STALL_MS;
+    try (in; var out = new java.io.ByteArrayOutputStream();
+        Watchdog dog = new Watchdog(in, () -> System.currentTimeMillis() > deadline)) {
       byte[] buf = new byte[8192];
       long total = 0;
       int n;
@@ -787,6 +844,7 @@ final class AutoUpdateClient {
         }
         out.write(buf, 0, n);
       }
+      if (dog.fired()) throw new IOException("Response timed out");
       return out.toByteArray();
     }
   }

@@ -32,13 +32,26 @@ import java.util.function.Supplier;
  * Requests inside /api/x:
  * GET /api/sources?type=&amp;id=&amp;season=&amp;episode=&amp;title=&amp;year=  {"sources":[{id,provider,title,quality,languages,size,kind}]}
  * GET /api/play/{id}                              {"url","mime","subtitles":[]}
- * GET /api/torrent?infoHash=&amp;fileIdx=              same as /api/play
+ * GET /api/torrent?infoHash=&amp;fileIdx=&amp;start=       same as /api/play; start = the second playback resumes at
+ * GET /api/stop?stream=                            stops that stream
  * </pre>
+ * A start that takes long answers {pending, status, job, stream}; the TV asks again with &amp;job=. Every started
+ * stream's answer carries its number, "stream". A stream nobody uses for {@link #IDLE_MS} is stopped.
  * Wrong PINs are slowed down ({@link PinGuard}).
  * Playback URLs are per-stream relays ({@link CastRelay}) with an unguessable token in the path, so the TV's
  * {@code <video>} can open them without headers. One stream plays at a time: starting another stops the previous.
  */
 final class TvServer {
+  static {
+    // Or a few clients that send half a request hold all the workers. Seconds; read when the first HttpServer of the
+    // process is made, and this is the only class making one.
+    if (System.getProperty("sun.net.httpserver.maxReqTime") == null) System.setProperty("sun.net.httpserver.maxReqTime", "20");
+  }
+  /** Long enough for a pause; a TV that was switched off can't say so. */
+  static final long IDLE_MS = 15 * 60_000L;
+  /** Audio conversion writes the whole film: not started below twice this, ended below it. */
+  private static final long MIN_FREE = 1L << 30;
+
   static final int PORT = 11475;
   static final String PREF_ENABLED = "tvserver.enabled";
   static final String PREF_PIN = "tvserver.pin";
@@ -53,8 +66,13 @@ final class TvServer {
   private final Object openLock = new Object();
   /** Guards what is playing (the fields below); only held for a moment. */
   private final Object stateLock = new Object();
-  /** Goes up with every stream the TV starts and when the server stops: a start that finishes late gives way. */
-  private long generation;
+  /**
+   * Goes up with every stream the TV starts and when the server stops: a start that finishes late gives way. Random at
+   * first, so a TV's number from before a restart doesn't stop a new stream.
+   */
+  private long generation = 1 + (long) (new SecureRandom().nextDouble() * (1L << 40));
+  private volatile long lastUsed;
+  private java.util.concurrent.ScheduledExecutorService watcher;
   private boolean stopped;
   private final PinGuard guard = new PinGuard();
 
@@ -63,27 +81,55 @@ final class TvServer {
    * every few seconds and gets {pending, status} until the result is ready, instead of one request that times out.
    */
   private static final class Job {
+    final String id = java.util.HexFormat.of().formatHex(TvCrypto.random(8));
+    /** The number of the stream it starts. */
+    long stream;
     volatile String status = "Starting…";
     volatile Map<String, Object> result;
     volatile String error;
+    /** When a client was last told to ask again, and whether one has had the outcome. */
+    volatile long lastPending;
+    volatile boolean delivered;
     final long started = System.currentTimeMillis();
   }
   private final Map<String, Job> jobs = new ConcurrentHashMap<>();
 
-  private interface StartFn { Map<String, Object> start(java.util.function.Consumer<String> progress) throws IOException; }
+  interface StartFn { Map<String, Object> start(long mine, java.util.function.Consumer<String> progress) throws IOException; }
 
-  private Map<String, Object> pollJob(String key, StartFn fn) throws IOException {
-    jobs.values().removeIf(j -> System.currentTimeMillis() - j.started > 15 * 60_000L); // abandoned
-    Job job = jobs.get(key);
-    if (job == null) {
-      Job fresh = new Job();
-      job = jobs.putIfAbsent(key, fresh);
+  private static Answer gone() {
+    return new Answer(404, Map.of("error", "Another stream was started", "gone", true));
+  }
+
+  /**
+   * Starts {@code fn} for a new request and reports on it for the repeats. {@code follow} is the job the TV is asking
+   * after (null from TV apps before it): a repeat must never start anything, or a loop left behind on the TV would
+   * stop what is playing now.
+   */
+  Answer pollJob(String key, String follow, StartFn fn) throws IOException {
+    Job job;
+    synchronized (jobs) {
+      long now = System.currentTimeMillis();
+      jobs.values().removeIf(j -> now - j.started > 15 * 60_000L); // abandoned
+      job = jobs.get(key);
+      if (follow != null) {
+        if (job == null || !job.id.equals(follow)) return gone();
+      } else if (job != null) {
+        boolean done = job.result != null || job.error != null;
+        boolean live = current(job.stream);
+        if (done ? job.result == null || !live : !live) {
+          // Without a job id a repeat looks like a new request, except that it comes right after "ask again".
+          if (now - job.lastPending > (job.delivered ? 4_000 : 10_000)) job = null;
+        }
+      }
       if (job == null) {
-        job = fresh;
-        Job j = fresh;
+        Job j = job = new Job();
+        List<Runnable> old = new ArrayList<>();
+        j.stream = reserve(old);
+        jobs.put(key, j);
         Thread t = new Thread(() -> {
           try {
-            j.result = fn.start(msg -> { if (msg != null && !msg.isBlank()) j.status = msg; });
+            old.forEach(Runnable::run);
+            j.result = fn.start(j.stream, msg -> { if (msg != null && !msg.isBlank()) j.status = msg; });
           } catch (Throwable e) {
             j.error = e.getMessage() == null ? e.toString() : e.getMessage();
           }
@@ -97,12 +143,18 @@ final class TvServer {
     while (job.result == null && job.error == null && System.currentTimeMillis() < until) {
       try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
     }
-    if (job.error != null) { jobs.remove(key, job); throw new IOException(job.error); }
-    if (job.result != null) { jobs.remove(key, job); return job.result; }
+    if (job.error != null) { job.delivered = true; throw new IOException(job.error); }
+    if (job.result != null) {
+      job.delivered = true;
+      return current(job.stream) ? new Answer(200, job.result) : gone(); // its address is closed by now
+    }
+    job.lastPending = System.currentTimeMillis();
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("pending", true);
     m.put("status", job.status);
-    return m;
+    m.put("job", job.id);
+    m.put("stream", job.stream);
+    return new Answer(200, m);
   }
   private TorrentStreamer.Stream torrent;
   private CastRelay relay;
@@ -127,20 +179,27 @@ final class TvServer {
   /** Conversions of this process, so quitting CosmiStream stops ffmpeg and removes the files. */
   private static final java.util.Set<Conversion> RUNNING = ConcurrentHashMap.newKeySet();
   private static final String HLS_FOLDER = "cosmistream-tv-hls";
+
+  /** On disk: the temp folder is often in memory, and a film's worth of segments would fill it. */
+  private static Path hlsRoot() {
+    return Platform.cacheBase().resolve("cosmistream").resolve("tv-hls");
+  }
   private static boolean cleanupInstalled;
 
   private static synchronized void installCleanup() {
     if (cleanupInstalled) return;
     cleanupInstalled = true;
     Runtime.getRuntime().addShutdownHook(new Thread(() -> List.copyOf(RUNNING).forEach(Conversion::end), "cosmistream-tv-cleanup"));
-    Thread t = new Thread(TvServer::removeOldFolders, "cosmistream-tv-sweep");
+    Thread t = new Thread(() -> {
+      removeOldFolders(hlsRoot());
+      removeOldFolders(Path.of(System.getProperty("java.io.tmpdir"))); // where earlier versions wrote
+    }, "cosmistream-tv-sweep");
     t.setDaemon(true);
     t.start();
   }
 
   /** Folders a crash left behind: not written to for a day, and not of a CosmiStream that still runs. */
-  private static void removeOldFolders() {
-    Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
+  private static void removeOldFolders(Path tmp) {
     try (var dirs = Files.newDirectoryStream(tmp, HLS_FOLDER + "*")) {
       for (Path d : dirs) {
         try {
@@ -170,7 +229,8 @@ final class TvServer {
 
   /**
    * Slows down guessing the 6-digit PIN. After five wrong PINs an address has to wait (30 s, doubling up to 15 min);
-   * after thirty from anywhere, every address waits. Paired TVs don't use the PIN and are never held up.
+   * after thirty from anywhere, every address waits; that count only goes down by one an hour, so pausing doesn't earn
+   * thirty new tries. Paired TVs don't use the PIN and are never held up.
    */
   static final class PinGuard {
     private static final int FREE_TRIES = 5, FREE_TRIES_ALL = 30;
@@ -179,6 +239,7 @@ final class TvServer {
     private static final class Count { int wrong; long waitUntil, last; }
     private final Map<String, Count> peers = new java.util.HashMap<>();
     private final Count all = new Count();
+    private long decayedAt;
 
     /** How long an address has to wait before it can try a PIN, in ms; 0 = now. */
     synchronized long waitMs(String address, long now) {
@@ -192,12 +253,20 @@ final class TvServer {
       if (peers.size() > 1024) peers.values().removeIf(p -> now - p.last > FORGET);
       if (peers.size() > 4096) peers.clear(); // the limit for all addresses still holds
       count(peers.computeIfAbsent(address, k -> new Count()), FREE_TRIES, now);
-      count(all, FREE_TRIES_ALL, now);
+      if (all.wrong == 0) decayedAt = now;
+      long hours = (now - decayedAt) / FORGET;
+      all.wrong = (int) Math.max(0, all.wrong - hours);
+      decayedAt += hours * FORGET;
+      add(all, FREE_TRIES_ALL, now);
       return true;
     }
 
     private static void count(Count c, int free, long now) {
       if (now - c.last > FORGET) c.wrong = 0;
+      add(c, free, now);
+    }
+
+    private static void add(Count c, int free, long now) {
       c.last = now;
       int over = ++c.wrong - free;
       if (over >= 0) c.waitUntil = now + Math.min(LONGEST_WAIT, FIRST_WAIT << Math.min(over, 10));
@@ -262,7 +331,7 @@ final class TvServer {
 
   // ---------- Pairing and sealed messages ----------
 
-  private record Answer(int status, Object body) {}
+  record Answer(int status, Object body) {}
 
   /** A pairing in progress: one PIN try, used up by step 3. */
   private static final class Pairing {
@@ -390,15 +459,50 @@ final class TvServer {
 
   /** Stops what is playing for a new stream, whose number this returns; late finishers with an older one give way. */
   private long begin() throws IOException {
-    long mine;
-    List<Runnable> old;
+    List<Runnable> old = new ArrayList<>();
+    long mine = reserve(old);
+    old.forEach(Runnable::run);
+    return mine;
+  }
+
+  /** {@link #begin} without the slow part: what has to be closed is put in {@code old}. */
+  private long reserve(List<Runnable> old) throws IOException {
     synchronized (stateLock) {
       if (stopped) throw new IOException("The TV app server was switched off");
-      mine = ++generation;
+      old.addAll(takePlaying());
+      return ++generation;
+    }
+  }
+
+  /** Stops stream number {@code stream}, if it still is the wanted one. */
+  private void stopStream(long stream) {
+    List<Runnable> old;
+    synchronized (stateLock) {
+      if (generation != stream) return;
+      generation++;
       old = takePlaying();
     }
     old.forEach(Runnable::run);
-    return mine;
+  }
+
+  /** Stops a stream nobody is using any more, or a conversion about to fill the disk. */
+  void watch(long now) {
+    long stream;
+    synchronized (stateLock) {
+      if (relay == null && conversion == null && torrent == null) return;
+      long used = relay == null ? lastUsed : Math.max(lastUsed, relay.lastUsed());
+      boolean full = false;
+      if (conversion != null) {
+        try {
+          full = Files.getFileStore(conversion.dir()).getUsableSpace() < MIN_FREE;
+        } catch (IOException ignored) {
+          // can't tell
+        }
+      }
+      if (!full && now - used < IDLE_MS) return;
+      stream = generation;
+    }
+    stopStream(stream);
   }
 
   /** With stateLock held: empties the fields and returns what is left to close (outside the lock, it can be slow). */
@@ -419,7 +523,7 @@ final class TvServer {
   /** Runs {@code set} when stream number {@code mine} is still the wanted one; otherwise {@code undo}, and fails. */
   private void publish(long mine, Runnable set, Runnable undo) throws IOException {
     synchronized (stateLock) {
-      if (!stopped && generation == mine) { set.run(); return; }
+      if (!stopped && generation == mine) { set.run(); lastUsed = System.currentTimeMillis(); return; }
     }
     undo.run();
     throw new IOException("Another stream was started");
@@ -455,6 +559,12 @@ final class TvServer {
       return th;
     });
     s.setExecutor(t.workers);
+    t.watcher = Executors.newSingleThreadScheduledExecutor(r -> {
+      Thread th = new Thread(r, "cosmistream-tv-watch");
+      th.setDaemon(true);
+      return th;
+    });
+    t.watcher.scheduleWithFixedDelay(() -> t.watch(System.currentTimeMillis()), 10, 10, java.util.concurrent.TimeUnit.SECONDS);
     installCleanup();
     s.start();
     return t;
@@ -470,6 +580,7 @@ final class TvServer {
     }
     http.stop(0);
     workers.shutdown();
+    watcher.shutdown();
     if (old.isEmpty()) return;
     Thread t = new Thread(() -> old.forEach(Runnable::run), "cosmistream-tv-stop");
     t.start(); // not a daemon: quitting right after still finishes it
@@ -500,6 +611,7 @@ final class TvServer {
         return;
       }
       if (!"POST".equals(method)) { send(ex, 405, Map.of("error", "POST only")); return; }
+      if (pair && !mayPair(ex.getRequestHeaders().getFirst("Origin"))) { send(ex, 403, Map.of("error", "not allowed")); return; }
       byte[] raw = ex.getRequestBody().readNBytes(64 * 1024 + 1);
       if (raw.length > 64 * 1024) { send(ex, 413, Map.of("error", "too large")); return; }
       Answer a;
@@ -520,6 +632,15 @@ final class TvServer {
     }
   }
 
+  /**
+   * Keeps web pages from trying PINs: a browser names the page's site. TV apps are local files (no site, "null",
+   * file://, app://) or, in TizenBrew, served by the TV itself (http://127.0.0.1:8081).
+   */
+  static boolean mayPair(String origin) {
+    if (origin == null || !origin.regionMatches(true, 0, "http", 0, 4)) return true;
+    return origin.matches("(?i)https?://(127\\.0\\.0\\.1|localhost|\\[::1])(:\\d+)?");
+  }
+
   /** Answers a paired TV's request. */
   private Answer route(String pathAndQuery, java.net.InetAddress peer, String pcBase) throws IOException {
     int qm = pathAndQuery.indexOf('?');
@@ -532,7 +653,13 @@ final class TvServer {
       Object src = sources.get(path.substring("/api/play/".length()));
       if (src == null) return new Answer(404, Map.of("error", "Unknown source; reload the sources", "gone", true));
       java.util.Set<String> audioOk = audioList(q.get("audio"));
-      return new Answer(200, pollJob(path, progress -> play(src, tvHost, progress, audioOk, pcBase)));
+      return pollJob(path + " " + tvHost, q.get("job"), (mine, progress) -> play(mine, src, tvHost, progress, audioOk, pcBase, q.get("start")));
+    }
+    if (path.equals("/api/stop")) {
+      String stream = q.get("stream");
+      if (stream == null || !stream.matches("\\d{1,18}")) return new Answer(400, Map.of("error", "stream required"));
+      stopStream(Long.parseLong(stream));
+      return new Answer(200, Map.of());
     }
     if (path.equals("/api/relay")) {
       // A live channel for a player without built-in HLS (the TV app in a PC browser): hls.js needs CORS, which
@@ -552,8 +679,8 @@ final class TvServer {
       if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) return new Answer(400, Map.of("error", "infoHash required"));
       Integer fidx = intOrNull(q.get("fileIdx"));
       java.util.Set<String> audioOk = audioList(q.get("audio"));
-      return new Answer(200, pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx,
-          progress -> playTorrent(TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, audioOk, pcBase)));
+      return pollJob("torrent:" + hash.toLowerCase(Locale.ROOT) + ":" + fidx + " " + tvHost, q.get("job"), (mine, progress) ->
+          playTorrent(mine, TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, audioOk, pcBase, q.get("start")));
     }
     return new Answer(404, Map.of("error", "not found"));
   }
@@ -759,6 +886,7 @@ final class TvServer {
       m.put("mime", "application/x-mpegURL");
       m.put("subtitles", List.of());
       m.put("title", v.title());
+      m.put("stream", mine);
       return m;
     }
     if (mp4 == null) throw new IOException("This YouTube video has no stream the TV can play");
@@ -820,7 +948,7 @@ final class TvServer {
    * unchanged (the audio is fine, ffmpeg is missing, or the TV didn't say what it decodes).
    */
   private Map<String, Object> convertAudioIfNeeded(long mine, String input, java.util.Set<String> audioOk, String pcBase,
-                                                   java.util.function.Consumer<String> progress) throws IOException {
+                                                   java.util.function.Consumer<String> progress, String start) throws IOException {
     if (audioOk == null || pcBase == null) return null;
     String ffmpeg = ffmpegBinary();
     if (ffmpeg == null) return null;
@@ -828,15 +956,19 @@ final class TvServer {
     String codec = probeAudio(mine, ffmpeg, input);
     if (codec == null || audioOk.contains(codec)) return null;
     if (progress != null) progress.accept("Converting " + codec.toUpperCase(java.util.Locale.ROOT) + " audio for the TV…");
-    Path dir = Files.createTempDirectory(HLS_FOLDER + "-" + ProcessHandle.current().pid() + "-");
+    Files.createDirectories(hlsRoot());
+    if (Files.getFileStore(hlsRoot()).getUsableSpace() < 2 * MIN_FREE) return null; // no room: the file as it is
+    Path dir = Files.createTempDirectory(hlsRoot(), HLS_FOLDER + "-" + ProcessHandle.current().pid() + "-");
     String token = java.util.UUID.randomUUID().toString().replace("-", "");
     Process p;
     try {
-      p = new ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input,
-        "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k",
+      List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error"));
+      cmd.addAll(throttle(ffmpeg, start));
+      cmd.addAll(List.of("-i", input, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k",
         "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
         "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments",
-        "-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString())
+        "-hls_segment_filename", dir.resolve("seg%05d.m4s").toString(), dir.resolve("index.m3u8").toString()));
+      p = new ProcessBuilder(cmd)
         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     } catch (IOException e) {
       deleteFolder(dir);
@@ -859,6 +991,7 @@ final class TvServer {
           m.put("mime", "application/x-mpegURL");
           m.put("subtitles", List.of());
           m.put("converted", codec);
+          m.put("stream", mine);
           return m;
         }
       } catch (IOException ignored) {
@@ -871,6 +1004,29 @@ final class TvServer {
     }
     endConversion(c);
     throw new IOException("Converting the audio took too long");
+  }
+
+  private static final Map<String, Boolean> CAN_BURST = new ConcurrentHashMap<>();
+
+  /**
+   * Input options that hold ffmpeg to little more than playback speed, everything up to where the TV resumes first.
+   * None when the TV didn't say where that is (it couldn't resume far in) or ffmpeg is older than 6.1.
+   */
+  private static List<String> throttle(String ffmpeg, String start) {
+    Integer from = intOrNull(start);
+    if (from == null || from < 0 || !CAN_BURST.computeIfAbsent(ffmpeg, f -> {
+      try {
+        Process p = new ProcessBuilder(f, "-hide_banner", "-h", "long").redirectErrorStream(true).start();
+        try (var in = p.getInputStream()) {
+          return new String(in.readNBytes(1 << 20), StandardCharsets.UTF_8).contains("-readrate_initial_burst");
+        } finally {
+          p.destroy();
+        }
+      } catch (IOException e) {
+        return false;
+      }
+    })) return List.of();
+    return List.of("-readrate", "1.5", "-readrate_initial_burst", Long.toString(from + 120L));
   }
 
   private void endConversion(Conversion c) {
@@ -893,12 +1049,17 @@ final class TvServer {
       }
       Path f = c.dir().resolve(parts[3]);
       if (!Files.isRegularFile(f)) { ex.sendResponseHeaders(404, -1); return; }
-      byte[] body = Files.readAllBytes(f);
+      lastUsed = System.currentTimeMillis();
+      // The playlist is rewritten as ffmpeg goes, so it is read in one piece; listed segments no longer change.
+      byte[] playlist = parts[3].endsWith(".m3u8") ? Files.readAllBytes(f) : null;
       ex.getResponseHeaders().set("Content-Type", parts[3].endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
           : parts[3].endsWith(".mp4") ? "video/mp4" : "video/iso.segment");
       ex.getResponseHeaders().set("Cache-Control", "no-cache");
-      ex.sendResponseHeaders(200, body.length);
-      try (var out = ex.getResponseBody()) { out.write(body); }
+      ex.sendResponseHeaders(200, playlist != null ? playlist.length : Files.size(f));
+      try (var out = ex.getResponseBody()) {
+        if (playlist != null) out.write(playlist);
+        else Files.copy(f, out);
+      }
     } finally {
       ex.close();
     }
@@ -906,33 +1067,32 @@ final class TvServer {
 
   // ---------- Playback ----------
 
-  private Map<String, Object> play(Object src, String tvHost, java.util.function.Consumer<String> progress,
-                                   java.util.Set<String> audioOk, String pcBase) throws IOException {
+  private Map<String, Object> play(long mine, Object src, String tvHost, java.util.function.Consumer<String> progress,
+                                   java.util.Set<String> audioOk, String pcBase, String start) throws IOException {
     if (src instanceof StremioAddons.Stream st) {
-      if (st.isTorrent()) return playTorrent(TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(), tvHost, progress, audioOk, pcBase);
-      return relayed(begin(), st.url(), Map.of(), tvHost, "stream", false);
+      if (st.isTorrent()) return playTorrent(mine, TorrentStreamer.magnetFor(st.infoHash(), st.sources()), st.fileIdx(), tvHost, progress, audioOk, pcBase, start);
+      return relayed(mine, st.url(), Map.of(), tvHost, "stream", false);
     }
     if (src instanceof CloudStreamStreamer.DiscoveredStream ds) {
-      long mine = begin();
       PlayerOverlay.Source s = CloudStreamStreamer.resolveToPlayable(ds);
       return relayed(mine, s.url(), headersOf(s.props()), tvHost, "stream", false);
     }
     throw new IOException("unsupported source");
   }
 
-  private Map<String, Object> playTorrent(String magnet, Integer fileIdx, String tvHost,
+  private Map<String, Object> playTorrent(long mine, String magnet, Integer fileIdx, String tvHost,
                                           java.util.function.Consumer<String> progress,
-                                          java.util.Set<String> audioOk, String pcBase) throws IOException {
+                                          java.util.Set<String> audioOk, String pcBase, String start) throws IOException {
     if (!TorrentStreamer.isAvailable()) {
       throw new IOException("Torrent streaming isn't available on this PC (" + Platform.displayName() + " " + Platform.arch() + ")");
     }
-    long mine = begin();
     synchronized (openLock) {
       if (!current(mine)) throw new IOException("Another stream was started"); // while this one waited its turn
       TorrentStreamer.installShutdownHook();
-      TorrentStreamer.Stream s = TorrentStreamer.open(magnet, fileIdx, false, false, 90, progress);
+      TorrentStreamer.Stream s = TorrentStreamer.open(magnet, fileIdx, false, false, 90, progress,
+          () -> !current(mine));
       publish(mine, () -> torrent = s, () -> { try { s.close(); } catch (Exception ignored) {} });
-      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), audioOk, pcBase, progress);
+      Map<String, Object> converted = convertAudioIfNeeded(mine, s.url(), audioOk, pcBase, progress, start);
       if (converted != null) return converted;
       return relayed(mine, s.url(), Map.of(), tvHost, s.fileName(), false);
     }
@@ -949,23 +1109,13 @@ final class TvServer {
     m.put("url", r.url());
     m.put("mime", mimeOf(name + " " + url));
     m.put("subtitles", List.of());
+    m.put("stream", mine);
     return m;
   }
 
   /** mpv-style props ("user-agent", "referrer", "http-header-fields") → HTTP request headers for the relay. */
   static Map<String, String> headersOf(Map<String, String> props) {
-    Map<String, String> h = new LinkedHashMap<>();
-    if (props == null) return h;
-    if (props.get("user-agent") != null) h.put("User-Agent", props.get("user-agent"));
-    if (props.get("referrer") != null) h.put("Referer", props.get("referrer"));
-    String fields = props.get("http-header-fields");
-    if (fields != null) {
-      for (String f : fields.split(",(?=[A-Za-z-]+:)")) {
-        int c = f.indexOf(':');
-        if (c > 0) h.put(f.substring(0, c).trim(), f.substring(c + 1).trim());
-      }
-    }
-    return h;
+    return CastRelay.headersFromMpvProps(props);
   }
 
   static String mimeOf(String s) {

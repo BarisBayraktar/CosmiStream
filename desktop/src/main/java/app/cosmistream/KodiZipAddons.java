@@ -65,6 +65,9 @@ final class KodiZipAddons {
 
   private KodiZipAddons() {}
 
+  /** Held while the index is read, changed and written back: several installs can run at once. */
+  private static final Object LOCK = new Object();
+
   static Path addonsDir(Path configDir) { return configDir.resolve("kodi-addons"); }
   static Path indexFile(Path configDir) { return configDir.resolve("kodi-addons.json"); }
 
@@ -104,16 +107,18 @@ final class KodiZipAddons {
     Path dir = addonsDir(configDir);
     Files.createDirectories(dir);
     Path dest = dir.resolve(safeId + ".zip");
-    Files.copy(sourceZip, dest, StandardCopyOption.REPLACE_EXISTING);
+    synchronized (LOCK) {
+      Files.copy(sourceZip, dest, StandardCopyOption.REPLACE_EXISTING);
 
-    KodiZipAddon stored = new KodiZipAddon(parsed.id(), parsed.name(), parsed.version(), parsed.provider(),
-        parsed.description(), parsed.provides(), parsed.repoInfoUrl(), parsed.repoDatadirUrl(),
-        dest.toAbsolutePath().toString(), true);
-    List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
-    all.removeIf(a -> a.id().equalsIgnoreCase(stored.id()));
-    all.add(stored);
-    saveInstalled(configDir, all);
-    return stored;
+      KodiZipAddon stored = new KodiZipAddon(parsed.id(), parsed.name(), parsed.version(), parsed.provider(),
+          parsed.description(), parsed.provides(), parsed.repoInfoUrl(), parsed.repoDatadirUrl(),
+          dest.toAbsolutePath().toString(), true);
+      List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
+      all.removeIf(a -> a.id().equalsIgnoreCase(stored.id()));
+      all.add(stored);
+      saveInstalled(configDir, all);
+      return stored;
+    }
   }
 
   private static final Pattern ADDON_ID_RE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$");
@@ -191,6 +196,19 @@ final class KodiZipAddons {
   }
 
   static void saveInstalled(Path configDir, List<KodiZipAddon> list) throws IOException {
+    synchronized (LOCK) {
+      writeIndex(configDir, list);
+    }
+  }
+
+  /** Changes the index as one step, so an install running meanwhile isn't overwritten. */
+  static void update(Path configDir, java.util.function.UnaryOperator<List<KodiZipAddon>> change) throws IOException {
+    synchronized (LOCK) {
+      writeIndex(configDir, change.apply(new ArrayList<>(loadInstalled(configDir))));
+    }
+  }
+
+  private static void writeIndex(Path configDir, List<KodiZipAddon> list) throws IOException {
     List<Object> arr = new ArrayList<>();
     for (KodiZipAddon a : list) {
       Map<String, Object> m = new LinkedHashMap<>();
@@ -208,20 +226,30 @@ final class KodiZipAddons {
     }
     Files.createDirectories(configDir);
     Path file = indexFile(configDir);
-    Path tmp = configDir.resolve("kodi-addons.json.tmp");
-    Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
-    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    Path tmp = Files.createTempFile(configDir, "kodi-addons-", ".tmp");
+    try {
+      Files.writeString(tmp, Json.write(arr), StandardCharsets.UTF_8);
+      try {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(tmp);
+    }
   }
 
   static void remove(Path configDir, String id) throws IOException {
-    List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
-    for (KodiZipAddon a : all) {
-      if (a.id().equalsIgnoreCase(id) && !a.zipPath().isBlank()) {
-        try { Files.deleteIfExists(Path.of(a.zipPath())); } catch (IOException ignored) {}
+    synchronized (LOCK) {
+      List<KodiZipAddon> all = new ArrayList<>(loadInstalled(configDir));
+      for (KodiZipAddon a : all) {
+        if (a.id().equalsIgnoreCase(id) && !a.zipPath().isBlank()) {
+          try { Files.deleteIfExists(Path.of(a.zipPath())); } catch (IOException ignored) {}
+        }
       }
+      all.removeIf(a -> a.id().equalsIgnoreCase(id));
+      saveInstalled(configDir, all);
     }
-    all.removeIf(a -> a.id().equalsIgnoreCase(id));
-    saveInstalled(configDir, all);
   }
 
   /** Safely extracts an uploaded Kodi ZIP archive scoped strictly under ~/.kodi/addons/<addon.id>. */
