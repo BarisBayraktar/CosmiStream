@@ -193,6 +193,8 @@ final class CastRelay implements Closeable {
       if (!publicOnly) {
         try {
           requirePublic(upstream);
+        } catch (java.net.UnknownHostException e) {
+          return true; // no answer right now: stay strict and ask again next time
         } catch (IOException e) {
           onInternet = false;
         }
