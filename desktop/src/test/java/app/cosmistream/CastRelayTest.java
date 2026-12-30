@@ -36,6 +36,7 @@ public final class CastRelayTest {
     updateInPlace();
     updateAssetsAndScripts();
     tvServer();
+    lanHosts();
     redaction();
     gzipCap();
     if (failures > 0) throw new AssertionError(failures + " check(s) failed");
@@ -287,6 +288,19 @@ public final class CastRelayTest {
     check(tv.pollJob("b", null, quick).body().equals(b.body()) && starts.get() == 2, "the same stream again: " + starts);
     tv.pollJob("c", null, quick);
     check(tv.pollJob("b", null, quick).status() == 200 && starts.get() == 4, "chosen again later: started again " + starts);
+  }
+
+  private static void lanHosts() {
+    for (String h : List.of("localhost", "nas", "server.local", "box.lan", "pi.home.arpa", "127.0.0.1", "10.1.2.3",
+        "172.20.0.5", "192.168.1.10", "169.254.1.1", "100.64.0.9", "[::1]", "[fe80::1%25eth0]", "fd12::1",
+        "[::ffff:192.168.1.1]")) {
+      check(JellyfinClient.isLikelyLanHost(h), "on the home network: " + h);
+    }
+    for (String h : List.of("example.com", "10.example.com", "192.168.1.1.nip.io", "127.attacker.net", "8.8.8.8",
+        "172.32.0.1", "100.128.0.1", "[2001:4860:4860::8888]", "2001:4860:4860::8888", "[::ffff:8.8.8.8]",
+        "[64:ff9b::808:808]", "134744072", "0x08080808", "")) {
+      check(!JellyfinClient.isLikelyLanHost(h), "not on the home network: " + h);
+    }
   }
 
   private static void redaction() {

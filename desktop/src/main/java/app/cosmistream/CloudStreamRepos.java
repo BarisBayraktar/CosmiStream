@@ -54,12 +54,21 @@ final class CloudStreamRepos {
       List<String> tvTypes,
       int status,
       String repoName,
-      String localPath
+      String localPath,
+      /** The list's "sha256-<hex>" of the .cs3, or "". Only a listing has it: it is checked while downloading. */
+      String fileHash
   ) {
+    Plugin(String internalName, String name, String description, int version, int apiVersion, String url, String iconUrl,
+        String language, List<String> authors, List<String> tvTypes, int status, String repoName, String localPath) {
+      this(internalName, name, description, version, apiVersion, url, iconUrl, language, authors, tvTypes, status, repoName,
+          localPath, "");
+    }
+
     boolean isOnline() { return status == 1; }
     boolean isInstalled() { return localPath != null && !localPath.isBlank() && Files.isRegularFile(Path.of(localPath)); }
     Plugin withLocalPath(String path) {
-      return new Plugin(internalName, name, description, version, apiVersion, url, iconUrl, language, authors, tvTypes, status, repoName, path == null ? "" : path);
+      return new Plugin(internalName, name, description, version, apiVersion, url, iconUrl, language, authors, tvTypes, status, repoName, path == null ? "" : path,
+          fileHash);
     }
   }
 
@@ -315,7 +324,7 @@ final class CloudStreamRepos {
       List<String> authors = strList(m.get("authors"));
       List<String> tvTypes = strList(m.get("tvTypes"));
       out.add(new Plugin(internal, name, desc, ver, apiVer, url, icon, lang, authors, tvTypes, status,
-          repoName == null ? "" : repoName, ""));
+          repoName == null ? "" : repoName, "", clean(Json.str(m, "fileHash"))));
     }
     return out;
   }
@@ -325,7 +334,10 @@ final class CloudStreamRepos {
     if (p == null || p.url().isBlank()) throw new IOException("No .cs3 download URL for " + (p == null ? "plugin" : p.name()));
     if (!isAllowedDownloadUrl(p.url())) throw new IOException("Plugin download must use https://");
     byte[] bytes = StremioAddons.fetchBytes(p.url(), "application/octet-stream, application/zip, */*", MAX_CS3_BYTES);
-    if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
+    // Lists without a hash (or with another kind) are taken as they come.
+    boolean wrongHash = p.fileHash().regionMatches(true, 0, "sha256-", 0, 7)
+        && !p.fileHash().substring(7).equalsIgnoreCase(sha256Hex(bytes));
+    if (wrongHash || bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') {
       throw new IOException("Downloaded file for " + p.name() + " is not a valid .cs3 archive");
     }
     Path dir = pluginsDir(configDir);

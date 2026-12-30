@@ -423,7 +423,8 @@ final class BackupManager {
     // Restore Kodi add-ons & repositories (including embedded ZIP payloads when present)
     List<Object> kodiRaw = Json.arr(root.get("kodiAddons"));
     if (kodiRaw != null && !kodiRaw.isEmpty()) {
-      List<KodiZipAddons.KodiZipAddon> merged = new ArrayList<>(KodiZipAddons.loadInstalled(configDir));
+      // Collected first and merged in one step, so an install running meanwhile isn't overwritten.
+      List<KodiZipAddons.KodiZipAddon> restored = new ArrayList<>(), listedOnly = new ArrayList<>();
       for (Object o : kodiRaw) {
         Map<String, Object> m = Json.obj(o);
         if (m == null) continue;
@@ -441,8 +442,7 @@ final class BackupManager {
               try {
                 Files.write(tmp, zipBytes);
                 KodiZipAddons.KodiZipAddon imported = KodiZipAddons.importZip(configDir, tmp);
-                merged.removeIf(cur -> cur.id().equalsIgnoreCase(imported.id()));
-                merged.add(new KodiZipAddons.KodiZipAddon(
+                restored.add(new KodiZipAddons.KodiZipAddon(
                     imported.id(), imported.name(), imported.version(), imported.provider(),
                     imported.description(), imported.provides(), imported.repoInfoUrl(),
                     imported.repoDatadirUrl(), imported.zipPath(), !Boolean.FALSE.equals(m.get("enabled"))));
@@ -451,18 +451,27 @@ final class BackupManager {
               }
             }
           } catch (Exception ignored) {}
-        } else if (merged.stream().noneMatch(cur -> cur.id().equalsIgnoreCase(id))) {
+        } else {
           List<String> provs = new ArrayList<>();
           List<Object> pa = Json.arr(m.get("provides"));
           if (pa != null) for (Object x : pa) if (x instanceof String s && !s.isBlank()) provs.add(s);
-          merged.add(new KodiZipAddons.KodiZipAddon(
+          listedOnly.add(new KodiZipAddons.KodiZipAddon(
               id, nz(Json.str(m, "name"), id), nz(Json.str(m, "version"), ""),
               nz(Json.str(m, "provider"), ""), nz(Json.str(m, "description"), ""),
               provs, nz(Json.str(m, "repoInfoUrl"), ""), nz(Json.str(m, "repoDatadirUrl"), ""),
               "", !Boolean.FALSE.equals(m.get("enabled"))));
         }
       }
-      KodiZipAddons.saveInstalled(configDir, merged);
+      KodiZipAddons.update(configDir, all -> {
+        for (KodiZipAddons.KodiZipAddon r : restored) {
+          all.removeIf(cur -> cur.id().equalsIgnoreCase(r.id()));
+          all.add(r);
+        }
+        for (KodiZipAddons.KodiZipAddon l : listedOnly) {
+          if (all.stream().noneMatch(cur -> cur.id().equalsIgnoreCase(l.id()))) all.add(l);
+        }
+        return all;
+      });
     }
 
     return Json.str(root, "themeId");

@@ -954,27 +954,32 @@ final class JellyfinClient {
     return scheme + "://" + hostPart + port + path;
   }
 
-  private static boolean isLikelyLanHost(String host) {
+  /**
+   * Whether plain http to {@code host} stays in the home network: it picks http for an address typed without a scheme
+   * and holds back the warning, so when in doubt the answer is no. Names aren't resolved; addresses are judged as the
+   * cast relay does.
+   */
+  static boolean isLikelyLanHost(String host) {
     if (host == null || host.isBlank()) return false;
     String h = host.trim().toLowerCase(Locale.ROOT);
     if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
-    if (h.equals("localhost") || h.equals("::1") || h.startsWith("127.") || h.startsWith("10.")
-        || h.startsWith("192.168.") || h.startsWith("169.254.")
-        || (h.contains(":") && (h.startsWith("fc") || h.startsWith("fd"))) // IPv6 ULA, not "fdroid.example.com"
-        || h.startsWith("fe80:") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")
-        || h.endsWith(".internal") || !h.contains(".")) {
-      return true;
-    }
-    if (h.startsWith("172.")) {
-      String[] parts = h.split("\\.");
-      if (parts.length == 4) {
-        try {
-          int b = Integer.parseInt(parts[1]);
-          if (b >= 16 && b <= 31) return true;
-        } catch (NumberFormatException ignored) {}
+    if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+    // Only real address literals are parsed, so nothing is looked up here. "10.example.com" is a name.
+    boolean v6 = h.indexOf(':') >= 0;
+    if (v6 || h.matches("((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)")) {
+      try {
+        int zone = h.indexOf('%');
+        return !CastRelay.isPublicAddress(java.net.InetAddress.getByName(zone < 0 ? h : h.substring(0, zone)));
+      } catch (java.net.UnknownHostException e) {
+        return false;
       }
     }
-    return false;
+    if (h.equals("localhost") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")
+        || h.endsWith(".home.arpa") || h.endsWith(".internal")) {
+      return true;
+    }
+    // A bare machine name. Numbers aren't one: "134744072" and "0x8080808" are ways to write 8.8.8.8.
+    return !h.contains(".") && !h.matches("\\d*|0x[0-9a-f]*");
   }
 
   /** Removes characters that would break a quoted header parameter or a comma-separated mpv list. */

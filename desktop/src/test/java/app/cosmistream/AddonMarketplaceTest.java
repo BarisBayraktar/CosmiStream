@@ -41,6 +41,7 @@ public final class AddonMarketplaceTest {
     sameSource(mine);
     installedPlugins();
     kodiInstallsAtOnce();
+    downloadHash();
     if (failures > 0) throw new AssertionError(failures + " check(s) failed");
     System.out.println("AddonMarketplaceTest: ok");
   }
@@ -119,6 +120,42 @@ public final class AddonMarketplaceTest {
     check(KodiZipAddons.loadInstalled(dir).size() == 12, "no add-on lost");
     KodiZipAddons.update(dir, all -> all.stream().map(a -> a.withEnabled(false)).toList());
     check(KodiZipAddons.loadInstalled(dir).stream().noneMatch(KodiZipAddons.KodiZipAddon::enabled), "update");
+  }
+
+  private static void downloadHash() throws Exception {
+    byte[] cs3 = "PK\003\004 plugin".getBytes(StandardCharsets.UTF_8);
+    Path dir = Files.createTempDirectory("hash");
+    HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+    http.createContext("/", x -> {
+      x.sendResponseHeaders(200, cs3.length);
+      x.getResponseBody().write(cs3);
+      x.close();
+    });
+    http.start();
+    try {
+      String url = "http://127.0.0.1:" + http.getAddress().getPort() + "/A.cs3";
+      String good = CloudStreamRepos.sha256Hex(cs3);
+      for (String hash : new String[] {"", "md5-abc", "sha256-" + good, "sha256-" + good.toUpperCase()}) {
+        CloudStreamRepos.downloadPlugin(dir, listed(url, hash));
+      }
+      for (String hash : new String[] {"sha256-" + "0".repeat(64), "sha256-", "SHA256-" + good.substring(1)}) {
+        Path other = Files.createTempDirectory("hash");
+        try {
+          CloudStreamRepos.downloadPlugin(other, listed(url, hash));
+          check(false, "wrong hash refused: " + hash);
+        } catch (java.io.IOException expected) {
+          check(CloudStreamRepos.loadInstalled(other).isEmpty() && !Files.exists(CloudStreamRepos.pluginsDir(other)),
+              "nothing written for " + hash);
+        }
+      }
+    } finally {
+      http.stop(0);
+    }
+  }
+
+  private static CloudStreamRepos.Plugin listed(String url, String hash) {
+    return CloudStreamRepos.parsePluginsJson("[{\"internalName\":\"A\",\"url\":\"" + url + "\",\"fileHash\":\"" + hash
+        + "\"}]", "r").get(0);
   }
 
   private static CloudStreamRepos.Plugin plugin(String id, String name, int version, String url, String lang, String repo, String type) {
