@@ -24,7 +24,8 @@ take() { # <artifact> <allowed file name or pattern>...
       echo "::error::unexpected file in ${dir#"$src"/}: $name" >&2
       exit 1
     fi
-    mv -n -- "$f" "$out/" # -n: a natives jar that is already there stays
+    # A natives jar that is already there stays (not mv -n: on Ubuntu 24.04 it fails when it skips a file).
+    [ -e "$out/$name" ] || mv -- "$f" "$out/"
   done
 }
 take CosmiStream-Android android-app-{arm64-v8a,armeabi-v7a,x86,x86_64,universal}-release.apk \

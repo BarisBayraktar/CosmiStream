@@ -358,8 +358,9 @@ abstract class ExtractKodiPython : DefaultTask() {
     }
 
     private companion object {
+        // A renamed library is found by the SONAME inside it. libandroid-support.so has none, so it keeps its name.
         val LIBRARIES = mapOf(
-            "libpython3.12.so.1.0" to "libkpy_python.so", "libandroid-support.so" to "libkpy_support.so",
+            "libpython3.12.so.1.0" to "libkpy_python.so", "libandroid-support.so" to "libandroid-support.so",
             "libz.so.1" to "libkpy_z.so", "libcrypto.so.3" to "libkpy_crypto.so", "libssl.so.3" to "libkpy_ssl.so",
             "libsqlite3.so" to "libsqlite3.so", "libbz2.so.1.0" to "libkpy_bz2.so", "liblzma.so.5" to "libkpy_lzma.so",
             "libffi.so" to "libkpy_ffi.so", "libexpat.so.1" to "libkpy_expat.so"

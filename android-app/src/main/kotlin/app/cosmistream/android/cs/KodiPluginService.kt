@@ -165,7 +165,7 @@ open class KodiPluginService : Service() {
         const val TAG = "KodiPlugin"
         const val SCRIPT = "kodi/_cosmi_sandbox.py"
         val LIBRARIES = listOf(
-            "libkpy_support.so", "libkpy_z.so", "libkpy_crypto.so", "libkpy_ssl.so", "libsqlite3.so",
+            "libandroid-support.so", "libkpy_z.so", "libkpy_crypto.so", "libkpy_ssl.so", "libsqlite3.so",
             "libkpy_bz2.so", "libkpy_lzma.so", "libkpy_ffi.so", "libkpy_expat.so"
         )
     }
