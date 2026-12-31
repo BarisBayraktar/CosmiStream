@@ -95,7 +95,7 @@ exec "$JAVA_BIN" \
   --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \
   -Dcosmistream.libre=@LIBRE@ \
   -Dcosmistream.home="$HERE" \
-  -Xmx2g -XX:+UseG1GC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 \
+  -Xms64m -Xmx2g -XX:+UseG1GC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
   -cp "$HERE/lib/*" \

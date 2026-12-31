@@ -3,4 +3,6 @@
     <!-- View tags of placeholder titles (CosmiStreamActivity.fitWordmark). -->
     <item name="wordmark_fit" type="id" />
     <item name="wordmark_min_px" type="id" />
+    <!-- Marks the lists filled by CosmiStreamActivity.addRowsProgressively. -->
+    <item name="page_rows" type="id" />
 </resources>

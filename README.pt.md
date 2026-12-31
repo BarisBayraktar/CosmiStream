@@ -210,6 +210,16 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.6**
+
+- Android, Android TV: Instalar ou remover um plugin não faz mais a lista pular, e as páginas mantêm a posição ao
+  atualizar
+- Desktop: Usa menos memória, e os plugins do CloudStream recém-instalados ficam prontos em menos da metade do tempo
+- Desktop: Rolagem mais fluida em Início, Descobrir e TV ao vivo
+- TV ao vivo: o próximo programa não é mais o que já está no ar
+- Selos "Nos cinemas" e "No teatro" nos pôsteres
+- A partir da próxima atualização, as Novidades aparecem no idioma do aplicativo
+
 **0.7.5**
 
 - **Apps Android menores**: o app do celular tem cerca de 37 MB a menos e o do Android TV cerca de 15 MB.

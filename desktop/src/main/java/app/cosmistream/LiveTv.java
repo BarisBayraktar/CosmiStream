@@ -2428,11 +2428,17 @@ final class LiveTv {
       int w = getWidth();
       int h = getHeight() - 8;
       int y0 = 4;
-      g2.setColor(hovered || selected ? Theme.SURFACE_ALT : Theme.SURFACE);
-      g2.fill(new RoundRectangle2D.Float(0, y0, w, h, 20, 20));
-      g2.setColor(selected ? Theme.alpha(Theme.GOLD, 190) : Theme.alpha(Theme.TEXT, hovered ? 26 : 12));
-      g2.setStroke(new BasicStroke(selected ? 1.6f : 1f));
-      g2.draw(new RoundRectangle2D.Float(0.8f, y0 + 0.8f, w - 1.6f, h - 1.6f, 20, 20));
+      // The smoothed shapes are the same in every row, so they are drawn once and shared; only the text is drawn anew.
+      Color fill = hovered || selected ? Theme.SURFACE_ALT : Theme.SURFACE;
+      Color edge = selected ? Theme.alpha(Theme.GOLD, 190) : Theme.alpha(Theme.TEXT, hovered ? 26 : 12);
+      float edgeW = selected ? 1.6f : 1f;
+      PosterLayers.paint(g2, 0, y0, w, h, List.of("live-row", fill, edge, edgeW), p -> {
+        p.setColor(fill);
+        p.fill(new RoundRectangle2D.Float(0, 0, w, h, 20, 20));
+        p.setColor(edge);
+        p.setStroke(new BasicStroke(edgeW));
+        p.draw(new RoundRectangle2D.Float(0.8f, 0.8f, w - 1.6f, h - 1.6f, 20, 20));
+      });
 
       long nowMs = System.currentTimeMillis();
       XmltvEpg.NowNext epg = epgGuide.isEmpty() ? null : epgGuide.nowNext(ch.tvgId(), ch.tvgName(), ch.name(), nowMs);
@@ -2445,17 +2451,22 @@ final class LiveTv {
       BufferedImage logo = logoUrl == null ? null
           : Artwork.get(logoUrl, (int) Math.ceil(LOGO_PX * g2.getTransform().getScaleX()));
       if (logo != null) {
-        g2.setColor(Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.90f));
-        g2.fillRoundRect(tx, ty, ts, ts, 16, 16);
+        Color tile = Theme.blend(Theme.SURFACE_ALT, Color.WHITE, 0.90f);
+        PosterLayers.paint(g2, tx, ty, ts, ts, List.of("live-tile", tile), p -> {
+          p.setColor(tile);
+          p.fillRoundRect(0, 0, ts, ts, 16, 16);
+        });
         double sc = Math.min((ts - 10.0) / logo.getWidth(), (ts - 10.0) / logo.getHeight());
         int lw = Math.max(1, (int) Math.round(logo.getWidth() * sc));
         int lh = Math.max(1, (int) Math.round(logo.getHeight() * sc));
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g2.drawImage(logo, tx + (ts - lw) / 2, ty + (ts - lh) / 2, lw, lh, null);
       } else {
-        g2.setColor(Theme.alpha(Theme.GOLD, 38));
-        g2.fillRoundRect(tx, ty, ts, ts, 16, 16);
-        Theme.drawIcon(g2, Theme.Icon.TV, tx + 15, ty + 15, 28, Theme.GOLD);
+        PosterLayers.paint(g2, tx, ty, ts, ts, List.of("live-no-logo", Theme.GOLD), p -> {
+          p.setColor(Theme.alpha(Theme.GOLD, 38));
+          p.fillRoundRect(0, 0, ts, ts, 16, 16);
+          Theme.drawIcon(p, Theme.Icon.TV, 15, 15, 28, Theme.GOLD);
+        });
       }
 
       boolean hasEpgIcon = !epgGuide.isEmpty();
@@ -2526,21 +2537,19 @@ final class LiveTv {
       }
 
       // Action icons: Schedule (if EPG loaded) + Favourite star + Play circle
-      if (hasEpgIcon) {
-        int gx = w - GUIDE_BTN_RIGHT + 6;
-        Theme.drawIcon(g2, Theme.Icon.CALENDAR, gx, y0 + (h - 22) / 2.0, 22,
-            epg != null ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 85 : 42));
-      }
       boolean fav = favourites.containsKey(ch.key());
-      int sx = w - STAR_RIGHT + 6;
-      Theme.drawIcon(g2, Theme.Icon.STAR, sx, y0 + (h - 24) / 2.0, 24, fav ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 95 : 46));
-
-      int ps = 44;
-      int px = w - ps - 16;
-      int py = y0 + (h - ps) / 2;
-      g2.setColor(hovered || selected ? Theme.GOLD : Theme.alpha(Theme.GOLD, 210));
-      g2.fillOval(px, py, ps, ps);
-      Theme.drawIcon(g2, Theme.Icon.PLAY, px + 12, py + 12, 20, Theme.NAVY_TEXT);
+      Color guideC = !hasEpgIcon ? Theme.alpha(Theme.TEXT, 0) : epg != null ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 85 : 42);
+      Color starC = fav ? Theme.GOLD : Theme.alpha(Theme.TEXT, hovered ? 95 : 46);
+      Color playC = hovered || selected ? Theme.GOLD : Theme.alpha(Theme.GOLD, 210);
+      int aw = GUIDE_BTN_RIGHT;
+      PosterLayers.paint(g2, w - aw, y0, aw, h, List.of("live-actions", hasEpgIcon, guideC, starC, playC, Theme.NAVY_TEXT), p -> {
+        if (hasEpgIcon) Theme.drawIcon(p, Theme.Icon.CALENDAR, 6, (h - 22) / 2.0, 22, guideC);
+        Theme.drawIcon(p, Theme.Icon.STAR, aw - STAR_RIGHT + 6, (h - 24) / 2.0, 24, starC);
+        int ps = 44, px = aw - ps - 16, py = (h - ps) / 2;
+        p.setColor(playC);
+        p.fillOval(px, py, ps, ps);
+        Theme.drawIcon(p, Theme.Icon.PLAY, px + 12, py + 12, 20, Theme.NAVY_TEXT);
+      });
       g2.dispose();
     }
 
@@ -2552,8 +2561,10 @@ final class LiveTv {
       int pw = fm.stringWidth(text) + 14;
       int ph = 19;
       int py = baseline - 14;
-      g2.setColor(bg);
-      g2.fillRoundRect(x, py, pw, ph, ph, ph);
+      PosterLayers.paint(g2, x, py, pw, ph, List.of("live-pill", bg), p -> {
+        p.setColor(bg);
+        p.fillRoundRect(0, 0, pw, ph, ph, ph);
+      });
       g2.setColor(fg);
       g2.drawString(text, x + 7, py + (ph + fm.getAscent() - fm.getDescent()) / 2);
       g2.setFont(old);

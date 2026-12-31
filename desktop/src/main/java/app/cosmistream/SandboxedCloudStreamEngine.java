@@ -466,16 +466,20 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
 
   /** [converter]: a short run on one core, where the full compiler and a second collector thread only cost more. */
   private List<String> workerCommand(Path home, boolean sni, boolean converter) {
+    List<Path> jars = new ArrayList<>(classpath);
+    // The bridge, last in the list, has faster versions of two dex2jar classes that need a third of the memory.
+    if (converter) java.util.Collections.rotate(jars, 1);
     StringBuilder cp = new StringBuilder();
-    for (Path p : classpath) {
+    for (Path p : jars) {
       if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
       cp.append(p.toAbsolutePath().normalize());
     }
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
     // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
+    // -Xms: Java would start with 1/64 of the computer's memory, and fill that before it first collects garbage.
     return List.of(java,
-        "-Xmx1g", converter ? "-XX:+UseSerialGC" : "-XX:+UseParallelGC",
+        "-Xmx1g", converter ? "-Xms64m" : "-Xms24m", converter ? "-XX:+UseSerialGC" : "-XX:+UseParallelGC",
         converter ? "-XX:TieredStopAtLevel=1" : "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
         "-XX:-UsePerfData", "-Xshare:auto",
         "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",

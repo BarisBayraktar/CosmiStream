@@ -218,6 +218,17 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.6**
+
+- Android, Android TV: Instalowanie i usuwanie wtyczki nie powoduje już przeskakiwania listy, a strony zachowują
+  pozycję przy odświeżaniu
+- Pulpit: Zużywa mniej pamięci, a świeżo zainstalowane wtyczki CloudStream są gotowe w mniej niż połowę
+  dotychczasowego czasu
+- Pulpit: Płynniejsze przewijanie na stronie głównej, w Odkrywaj i w TV na żywo
+- TV na żywo: następny program nie jest już tym, który właśnie trwa
+- Oznaczenia „W kinach” i „W teatrze” na plakatach
+- Od następnej aktualizacji Co nowego jest wyświetlane w języku aplikacji
+
 **0.7.5**
 
 - **Mniejsze aplikacje na Androida**: aplikacja na telefon jest mniejsza o około 37 MB, a na Android TV o około 15

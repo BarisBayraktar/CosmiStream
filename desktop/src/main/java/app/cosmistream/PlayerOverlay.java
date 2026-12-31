@@ -5119,8 +5119,16 @@ final class PlayerOverlay extends JPanel {
   static String fmt(double sec) {
     if (Double.isNaN(sec) || sec < 0 || Double.isInfinite(sec)) return "0:00";
     long s = (long) sec;
-    return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+    // The player asks for the same second many times: mpv reports the position several times in each.
+    TimeText hit = TIME_TEXTS[(int) (s & 15)];
+    if (hit != null && hit.sec == s) return hit.text;
+    String text = s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+    TIME_TEXTS[(int) (s & 15)] = new TimeText(s, text);
+    return text;
   }
+
+  private record TimeText(long sec, String text) {}
+  private static final TimeText[] TIME_TEXTS = new TimeText[16];
 
   static String rate(long bytesPerSec) {
     if (bytesPerSec >= 1024 * 1024) return I18n.num(bytesPerSec / (1024.0 * 1024), 1) + " MB/s";
@@ -5134,6 +5142,7 @@ final class PlayerOverlay extends JPanel {
   }
 
   private static String speedText(double s) {
+    if (s == 1.0) return "1\u00D7";
     return (s == Math.rint(s) ? String.format(Locale.ROOT, "%.0f", s) : I18n.num(s, 2).replaceAll("0$", "")) + "\u00D7";
   }
 

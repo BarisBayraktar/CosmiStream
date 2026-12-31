@@ -30,8 +30,13 @@
     var children = [img, el('div.poster-fallback', { text: meta.name || '' })];
     if (opts.progress) children.push(el('div.poster-progress', null, el('div', { style: { width: Math.round(opts.progress * 100) + '%' } })));
     if (opts.badge) children.push(el('div.poster-badge', { text: opts.badge }));
+    var poster = el('div.poster', null, children);
+    CS.cinemas.showing(meta, function () {
+      var label = CS.cinemas.onStage(meta.name) ? 'In theater' : 'In cinema';
+      poster.appendChild(el('div.poster-cinema' + (opts.progress ? '.raised' : ''), { text: CS.t(label) }));
+    });
     var card = el('div.card' + (opts.wide ? '.wide' : ''), null, [
-      el('div.poster', null, children),
+      poster,
       el('div.card-title', { text: opts.title || meta.name || '' }),
       opts.subtitle ? el('div.card-sub', { text: opts.subtitle }) : null
     ]);

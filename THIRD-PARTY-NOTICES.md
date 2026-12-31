@@ -240,6 +240,10 @@ Only when you use CloudStream plugins, CosmiStream downloads these files, pinned
 | asm-util-9.11.1.jar | BSD-3-Clause | <https://repo1.maven.org/maven2/org/ow2/asm/asm-util/9.11.1/asm-util-9.11.1.jar> |
 | slf4j-api-2.0.18.jar | MIT | <https://repo1.maven.org/maven2/org/slf4j/slf4j-api/2.0.18/slf4j-api-2.0.18.jar> |
 
+The desktop app itself carries modified copies of two dex-ir classes (`UnSSATransformer`, `Ir2JRegAssignTransformer`; dex2jar,
+Copyright (c) 2009-2013 Panxiaobo and contributors, Apache-2.0), changed to use less memory. The changes are named in
+their sources in `desktop/cloudstream-bridge/src/com/googlecode/dex2jar/ir/ts/`.
+
 ## Samsung Tizen and LG webOS TV app (and the web app in the desktop tarballs)
 
 | Component | Version | Licence | Source |

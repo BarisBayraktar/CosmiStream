@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * assets over HTTPS, and supports atomic AppImage replacement.
  */
 final class AutoUpdateClient {
-  static final String CURRENT_VERSION = "0.7.5";
+  static final String CURRENT_VERSION = "0.7.6";
   static final String RELEASES_API_URL =
       // Newest release first, pre-releases included (/releases/latest skips them). The update is the first one; the
       // older ones are only read for their notes (What's new since the installed version).
@@ -181,7 +181,8 @@ final class AutoUpdateClient {
         return UpdateInfo.upToDate();
       }
       String title = Json.str(rel, "name");
-      String notes = notesSince(CURRENT_VERSION, parsed instanceof java.util.List<?> arr ? arr : java.util.List.of(rel));
+      String notes = notesSince(CURRENT_VERSION, parsed instanceof java.util.List<?> arr ? arr : java.util.List.of(rel),
+          notesByVersion(translatedNotes(tag, I18n.currentCode())));
       String htmlUrl = Json.str(rel, "html_url");
       if (!isAllowedUpdateUrl(htmlUrl)) {
         htmlUrl = RELEASES_PAGE_URL;
@@ -219,8 +220,48 @@ final class AutoUpdateClient {
   }
 
 
-  /** The notes of every listed release newer than {@code current}, newest first, each starting with its version. */
-  static String notesSince(String current, java.util.List<?> releases) {
+  /** Where the notes in a language are (release-notes/tr.md as of the release), or null. (Android: ReleaseNotes.translationUrl.) */
+  static String translationUrl(String tag, String language) {
+    if ("en".equals(language) || !language.matches("[a-z]{2}") || !tag.matches("v?\\d+(\\.\\d+)+([.-][0-9A-Za-z.]+)?")) return null;
+    return "https://codefloe.com/BarisBayraktar/CosmiStream/raw/tag/" + tag + "/release-notes/" + language + ".md";
+  }
+
+  /** That file's text; "" when there is none, and the notes are then shown as published. */
+  private static String translatedNotes(String tag, String language) {
+    String url = translationUrl(tag, language);
+    if (url == null) return "";
+    try {
+      HttpResponse<InputStream> res = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8))
+          .header("User-Agent", "CosmiStream/" + CURRENT_VERSION).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+      byte[] bytes = readBounded(res.body(), MAX_SUMS_BYTES);
+      return res.statusCode() == 200 ? new String(bytes, StandardCharsets.UTF_8) : "";
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      return "";
+    } catch (Exception ex) {
+      return "";
+    }
+  }
+
+  /** A release-notes file by version: each version's notes start with a line "0.7.6: summary". */
+  static java.util.Map<String, String> notesByVersion(String translated) {
+    java.util.Map<String, StringBuilder> found = new java.util.HashMap<>();
+    StringBuilder notes = null;
+    for (String line : translated.replace("\r", "").split("\n")) {
+      Matcher version = Pattern.compile("(\\d+(?:\\.\\d+)+)(?::\\s.*)?").matcher(line);
+      if (version.matches()) notes = found.computeIfAbsent(version.group(1), v -> new StringBuilder());
+      if (notes != null) notes.append(line).append('\n');
+    }
+    java.util.Map<String, String> out = new java.util.HashMap<>();
+    found.forEach((version, text) -> out.put(version, text.toString().strip()));
+    return out;
+  }
+
+  /**
+   * The notes of every listed release newer than {@code current}, newest first, each starting with its version;
+   * {@code translated} holds the ones there are in the app's language.
+   */
+  static String notesSince(String current, java.util.List<?> releases, java.util.Map<String, String> translated) {
     StringBuilder out = new StringBuilder();
     for (Object o : releases) {
       java.util.Map<String, Object> rel = Json.obj(o);
@@ -229,7 +270,7 @@ final class AutoUpdateClient {
       if (tag == null || body == null || body.isBlank()) continue;
       String version = tag.replaceFirst("^[vV]", "");
       if (!isNewer(current, version)) continue;
-      String notes = body.strip().replaceFirst("^Release (?=\\d)", "");
+      String notes = translated.getOrDefault(version, body).strip().replaceFirst("^Release (?=\\d)", "");
       if (!notes.startsWith(version)) notes = version + "\n\n" + notes;
       if (out.length() > 0) out.append("\n\n");
       out.append(notes);

@@ -123,6 +123,7 @@ COMMON=(
   --java-options "--add-exports=java.desktop/sun.font=ALL-UNNAMED"
   --java-options "$PEER_OPENS"
   --java-options "-Dcosmistream.home=\$APPDIR"
+  --java-options "-Xms64m"
   --java-options "-Xmx2g"
   --java-options "-XX:+UseG1GC"
   --java-options "-XX:MinHeapFreeRatio=10"

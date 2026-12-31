@@ -597,6 +597,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var addonsMarketTab = false
     /** Redraws the Marketplace results on screen, leaving the search field (and its keyboard) alone. */
     private var marketRefill: (() -> Boolean)? = null
+    /** Draws the card of one CloudStream plugin again, by its key; false when it isn't on the page. */
+    private var marketRedraw: ((String) -> Boolean)? = null
 
     /** A view's identity across rebuilds where its label repeats or changes (see [focusKeyOf]). */
     private class FocusKey(val key: String)
@@ -691,6 +693,47 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(it, lp(MATCH, WRAP))
     }
 
+    /** The rows a list had when its page is built again in place, and how tall they were. */
+    private class RowsBefore(val count: Int, val height: Int)
+
+    /**
+     * While a page is built again where the user is: what each of its lists ([addRowsProgressively]) had, in order. They
+     * start with as many rows, or the page would be too short for a moment and jump up.
+     */
+    private var rowsBefore: ArrayDeque<RowsBefore>? = null
+
+    private fun rowsOf(root: View) = ArrayDeque(viewsOf(root, LinearLayout::class.java)
+        .filter { it.getTag(R.id.page_rows) == true }
+        .map { RowsBefore(it.childCount, it.getChildAt(0)?.height ?: 0) })
+
+    private fun rebuildInPlace(root: View, build: () -> Unit) {
+        rowsBefore = rowsOf(root)
+        try { build() } finally { rowsBefore = null }
+    }
+
+    /** Runs [action] when [view] is laid out but not drawn yet, so nothing is seen at the wrong place first. */
+    private fun beforeNextDraw(view: View, action: () -> Unit) {
+        view.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                view.viewTreeObserver.removeOnPreDrawListener(this)
+                action()
+                return true
+            }
+        })
+    }
+
+    /** Puts a page built again back to [y], before it is first drawn; retried while its content still fills in. */
+    private fun keepScroll(page: ScrollView, y: Int) {
+        val input = userInputSerial
+        var tries = 0
+        fun restore() {
+            if (!page.isAttachedToWindow || page !== activeShellScroll || userInputSerial != input) return
+            page.scrollTo(0, y)
+            if (page.scrollY < y && ++tries < 30) page.postOnAnimation { restore() }
+        }
+        beforeNextDraw(page) { restore() }
+    }
+
     /** Rebuilds only the Discover / Library content, keeping the focused control and the page's place. */
     private fun refillTab() {
         val box = rootContainer.findViewWithTag<LinearLayout>(TAG_TAB_CONTENT)
@@ -710,8 +753,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 box.isFocusable = true
                 box.requestFocus()
             }
-            box.removeAllViews()
-            if (activeTab == Tab.EXPLORE) buildSearch(box) else buildLibrary(box)
+            rebuildInPlace(box) {
+                box.removeAllViews()
+                if (activeTab == Tab.EXPLORE) buildSearch(box) else buildLibrary(box)
+            }
         }
         box.post {
             // The control that had focus is gone (or not built yet): the first one of the page takes it.
@@ -722,16 +767,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         shellCache?.let {
             shellCache = ShellCache(it.key, shellGeneration, shellFingerprint(), it.root, it.scroll, it.back, it.jfHome, jfLibSection, it.hero)
         }
-        // Grids fill in over a few frames: retry until the page reaches where it was.
-        if (page != null && scrollY > 0) {
-            var tries = 0
-            fun restore() {
-                if (!page.isAttachedToWindow || page !== activeShellScroll) return
-                page.scrollTo(0, scrollY)
-                if (page.scrollY < scrollY && ++tries < 30) page.postOnAnimation { restore() }
-            }
-            page.post { restore() }
-        }
+        if (page != null && scrollY > 0) keepScroll(page, scrollY)
     }
     /** Add-on stream results by "type|videoId|manifests" with the time they were fetched. */
     private val streamCache = HashMap<String, Triple<Long, List<AddonStream>, List<String>>>()
@@ -871,6 +907,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // Offline metadata (Cinemeta answers kept on disk; not in backups, rebuilt as titles are opened).
         MetaDiskCache.dir = java.io.File(noBackupFilesDir, "metadata-cache")
+        InCinemas.file = java.io.File(noBackupFilesDir, "in-cinemas.tsv")
         StreamDiskCache.dir = java.io.File(cacheDir, "stream-cache")
         AddonManifests.dir = java.io.File(cacheDir, "addon-manifests")
         applicationContext.let { ctx ->
@@ -2770,7 +2807,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             else if (android.os.SystemClock.uptimeMillis() < deadline) root.postDelayed({ restore() }, 250L)
         }
         tryFocus(false)
-        root.post { restore() }
+        beforeNextDraw(root) { restore() }
     }
 
     private fun resetTransientState() {
@@ -2782,6 +2819,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         jfLibSection = null
         stopListeningToRadio()
         marketRefill = null // it holds the whole Marketplace page and its bitmaps
+        marketRedraw = null
+        settingsLeftScroll?.let { settingsNavScrollY = it.scrollY }
         settingsLeftScroll = null
         searchRunnable?.let { mainHandler.removeCallbacks(it) }
         searchRunnable = null
@@ -2945,7 +2984,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         // A rebuild of the shell that is showing (a Settings menu entry, a toggle, a filter): focus goes back to the
         // same control afterwards (found by its label), not to the rail.
         val refocusKey = if (screenTag == TAG_SHELL) currentFocus?.let { f -> shownPage()?.let { focusPlace(it, f) } } else null
-        val savedScrollY = if (screenTag == TAG_SHELL && shellKey == lastShellKey) activeShellScroll?.scrollY ?: 0 else 0
+        val samePage = if (screenTag == TAG_SHELL && shellKey == lastShellKey) shownPage() else null
+        val savedScrollY = if (samePage != null) activeShellScroll?.scrollY ?: 0 else 0
+        val stripsBefore = samePage?.let { p -> viewsOf(p, HorizontalScrollView::class.java).map { it.scrollX } }.orEmpty()
+        rowsBefore = samePage?.takeIf { savedScrollY > 0 }?.let { rowsOf(it) }
         activeShellScroll = null
         resetTransientState() // remembers the page being left under its own key
         lastShellKey = shellKey
@@ -2960,7 +3002,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         } else if (tv && activeTab == Tab.HOME) {
             buildTvHome()
         } else {
-            val scroll = ScrollView(this).apply {
+            val scroll = SteadyScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 isFillViewport = true
                 overScrollMode = View.OVER_SCROLL_NEVER
@@ -2990,6 +3032,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             scroll.addView(body)
             scroll
         }
+        rowsBefore = null
 
         val root: View = if (tv) {
             // Netflix / Prime Video / Max TV shell: full-bleed canvas with an expandable translucent left icon rail.
@@ -3046,16 +3089,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             shellCache = ShellCache(shellKey, shellGeneration, shellFingerprint(), root, activeShellScroll, backAction,
                 jfHomeSection, jfLibSection, lastHeroViews)
         }
-        if (savedScrollY > 0) {
-            val sv = activeShellScroll
-            // Grids fill in over a few frames (addRowsProgressively): retry until the content reaches the position.
-            var tries = 0
-            fun restore() {
-                if (sv == null || !sv.isAttachedToWindow || sv !== activeShellScroll) return
-                sv.scrollTo(0, savedScrollY)
-                if (sv.scrollY < savedScrollY && ++tries < 30) sv.postOnAnimation { restore() }
+        if (savedScrollY > 0) activeShellScroll?.let { keepScroll(it, savedScrollY) }
+        // The rows of chips too: a filter picked at their end must not send them back to their start.
+        if (stripsBefore.any { it > 0 }) {
+            val strips = viewsOf(contentView, HorizontalScrollView::class.java)
+            if (strips.size == stripsBefore.size) beforeNextDraw(contentView) {
+                strips.forEachIndexed { i, strip -> strip.scrollTo(stripsBefore[i], 0) }
             }
-            sv?.post { restore() }
         }
     }
 
@@ -3361,7 +3401,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         )
 
         val tv = isAndroidTv()
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isFillViewport = true
             if (tv) { clipChildren = false; clipToPadding = false }
         }
@@ -3914,7 +3954,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(if (tv) 28 else 18), dp(6), dp(if (tv) 28 else 18), dp(12) + bottomInset)
                 if (tv) { clipChildren = false; clipToPadding = false }
             }
-            val leftScroll = ScrollView(this).apply {
+            val leftScroll = SteadyScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 if (tv) { clipChildren = false; clipToPadding = false }
@@ -3927,7 +3967,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             leftScroll.addView(leftCol)
 
-            val rightScroll = ScrollView(this).apply {
+            val rightScroll = SteadyScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 if (tv) { clipChildren = false; clipToPadding = false }
@@ -3940,7 +3980,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             outer.addView(split, lp(MATCH, 0) { weight = 1f })
             root.addView(outer, FrameLayout.LayoutParams(MATCH, MATCH))
         } else {
-            val scroll = ScrollView(this).apply { isFillViewport = true }
+            val scroll = SteadyScrollView(this).apply { isFillViewport = true }
             val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
             pageHeader(body, if (isNew) "Create Profile" else "Edit profile", showBack = true) { editorReturn() }
             body.addView(text(
@@ -4750,6 +4790,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         h.libBadge.visibility = if (item.id in libraryIds) View.VISIBLE else View.GONE
         h.badges.removeAllViews()
         traktPosterBadge(h.badges, item)
+        cinemaPosterBadge(h.badges, item) { h.item === item }
         bindArt(h.art, item.poster, h.w, (h.w * 1.5f).toInt()) {
             if (h.item === item) {
                 h.wordmark.visibility = View.GONE
@@ -5971,6 +6012,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         }
         traktPosterBadge(card, item)
+        cinemaPosterBadge(card, item) { true }
         bindArt(art, item.poster, widthPx, artH) {
             wordmark.visibility = View.GONE
             art.setFade(Color.argb(90, 0, 0, 0), 0.8f)
@@ -6058,13 +6100,16 @@ class CosmiStreamActivity : AppCompatActivity() {
      */
     private fun addRowsProgressively(container: LinearLayout, rowCount: Int, gap: Int, rowHeight: Int = 0, through: Int = -1,
                                      buildRow: (Int) -> View) {
+        container.setTag(R.id.page_rows, true)
+        val was = rowsBefore?.removeFirstOrNull()
         // On TV only the rows near the screen exist (see [LazyRows]). [through] is a row that must exist at once.
         if (isAndroidTv() && rowCount > GRID_ROWS_NOW) {
-            LazyRows(container, rowCount, gap, GRID_ROWS_NOW, GRID_ROWS_PER_FRAME, buildRow, rowHeight, through)
+            LazyRows(container, rowCount, gap, GRID_ROWS_NOW, GRID_ROWS_PER_FRAME, buildRow,
+                if (rowHeight > 0) rowHeight else was?.height ?: 0, through)
             return
         }
         fun add(r: Int) = container.addView(buildRow(r), lp(MATCH, WRAP) { bottomMargin = gap })
-        val now = minOf(rowCount, maxOf(GRID_ROWS_NOW, through + 1))
+        val now = minOf(rowCount, maxOf(GRID_ROWS_NOW, through + 1, was?.count ?: 0))
         for (r in 0 until now) add(r)
         if (now >= rowCount) return
         var next = now
@@ -6905,7 +6950,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = true)
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -8995,7 +9040,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = true)
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -10260,9 +10305,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Focus stays in the section until the new cards are laid out, then goes to the same one.
         if (hadFocus) container.requestFocus()
         val input = userInputSerial
-        container.post {
+        beforeNextDraw(container) {
             val newStrips = viewsOf(container, HorizontalScrollView::class.java)
             if (newStrips.size == strips.size) newStrips.forEachIndexed { i, s -> s.scrollTo(strips[i], s.scrollY) }
+        }
+        container.post {
             if (place != null && userInputSerial == input) findByFocusPlace(container, place, true)?.requestFocus()
         }
     }
@@ -10612,7 +10659,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var error: String? = null
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -10747,7 +10794,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = true)
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -11348,7 +11395,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var error: String? = null
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -11549,7 +11596,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var error: String? = null
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val scroll = SteadyScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val body = vbox()
         pageHeader(body, "", showBack = true) { onBack() }
         val head = hbox().apply { gravity = Gravity.TOP; setPadding(dp(20), 0, dp(20), 0) }
@@ -11728,7 +11775,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var advancedFrom = -1
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val scroll = SteadyScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val body = vbox()
         pageHeader(body, "Now playing", showBack = true) { onExit() }
         val coverW = minOf((screenW() * 0.62f).toInt(), (screenH() * 0.42f).toInt(), dp(340))
@@ -13326,6 +13373,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val panes = settingsPanes ?: return false
         if (screenTag != TAG_SHELL || activeTab != Tab.SETTINGS || !panes.content.isAttachedToWindow) return false
         marketRefill = null
+        marketRedraw = null
         lastShellKey = "$activeTab|$page"
         // Only the marked row changes; the menu is built again when either row is missing (a search hides it).
         val old = panes.nav.findViewWithTag<LinearLayout>("settings_nav_${panes.page}")
@@ -13356,7 +13404,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(if (tv) dp(12) else dp(16), topInset + dp(10), if (tv) dp(24) else dp(16), 0)
         }
 
-        val leftScroll = ScrollView(this).apply {
+        val leftScroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -13368,10 +13416,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         leftScroll.addView(leftBody)
         if (settingsNavScrollY > 0) {
             val savedLeftY = settingsNavScrollY
-            leftScroll.post { leftScroll.scrollTo(0, savedLeftY) }
+            beforeNextDraw(leftScroll) { leftScroll.scrollTo(0, savedLeftY) }
         }
 
-        val rightScroll = ScrollView(this).apply {
+        val rightScroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -14571,7 +14619,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
             val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-            val scroll = ScrollView(this)
+            val scroll = SteadyScrollView(this)
             val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(28)) }
 
             pageHeader(body, repo.name, showBack = true) { onExit() }
@@ -14901,7 +14949,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
             val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-            val scroll = ScrollView(this)
+            val scroll = SteadyScrollView(this)
             val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(28)) }
 
             val titleLine = addon.name + if (addon.version.isNotEmpty()) "  v${addon.version}" else ""
@@ -15271,7 +15319,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (added) "Installed $label" else "$label is already installed",
             Toast.LENGTH_SHORT
         ).show()
-        if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS) renderShell()
+        if (marketplaceShowing()) updateMarketplace()
+        else if (screenTag == TAG_SHELL && activeTab == Tab.SETTINGS) renderShell()
     }
 
     /**
@@ -15397,8 +15446,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 lp(WRAP, WRAP) { setMargins(dp(20), 0, dp(20), dp(12)) })
         }
 
+        var redraw: (String) -> Boolean = { false }
+
         /** [focusCard]: the card (by position) to focus, for "Load more"; otherwise focus stays where it was. */
         fun refillResults(focusCard: Int = -1) {
+            redraw = { false }
             val focusedView = resultsHost.findFocus()
             val focused = focusedView?.let { focusKeyOf(it) }
             // Which card of the list holds focus, if one does.
@@ -15458,8 +15510,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 ).apply { setPadding(dp(20), 0, dp(20), dp(8)) })
 
                 val shown = filtered.take(marketLimit)
-                val installed = app.cosmistream.android.cs.CsRepos.loadInstalled(this)
+                fun loadInstalled() = app.cosmistream.android.cs.CsRepos.loadInstalled(this)
                     .associateBy { it.internalName.lowercase(Locale.ROOT) }
+                var installed = loadInstalled()
                 val cards = vbox().apply { setPadding(hMargin, 0, hMargin, 0) }
                 val kodiInstalled = lazy { KodiZipAddons.loadInstalled(this) }
                 resultsHost.addView(cards)
@@ -15470,6 +15523,22 @@ class CosmiStreamActivity : AppCompatActivity() {
                     else marketplaceCard(e as AddonMarketplace.Entry, kodiInstalled)
                 }
                 col = cards
+                redraw = redraw@{ key ->
+                    val i = shown.indexOfFirst { it is CloudStreamMarket.Item && it.key == key }
+                    if (i < 0) return@redraw false
+                    installed = loadInstalled() // also for the cards that are built later
+                    val place = cards.getChildAt(i) ?: return@redraw true
+                    val holder = if (place is LazyRows.Slot) place else cards
+                    val old = (if (place is LazyRows.Slot) place.getChildAt(0) else place) ?: return@redraw true
+                    val item = shown[i] as CloudStreamMarket.Item
+                    val card = cloudStreamCard(item, installed[key])
+                    val hadFocus = old.findFocus()?.let { focusKeyOf(it) }
+                    // The new card is in before the old one goes, so focus moves straight from one to the other.
+                    holder.addView(card, holder.indexOfChild(old), old.layoutParams)
+                    if (hadFocus != null) (findByFocusKey(card, hadFocus) ?: findByFocusKey(card, "cs:$key:action"))?.requestFocus()
+                    holder.removeView(old)
+                    true
+                }
 
                 if (filtered.size > shown.size) {
                     resultsHost.addView(marketButton("Load more (${filtered.size - shown.size} remaining)", false, "market:more") {
@@ -15507,8 +15576,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         refillResults()
         body.addView(resultsHost, lp(MATCH, WRAP))
         marketRefill = {
-            resultsHost.isAttachedToWindow.also { if (it) refillResults() }
+            resultsHost.isAttachedToWindow.also { if (it) rebuildInPlace(resultsHost) { refillResults() } }
         }
+        marketRedraw = { key -> resultsHost.isAttachedToWindow && redraw(key) }
     }
 
     private fun marketplaceShowing(): Boolean = screenTag == TAG_SHELL && activeTab == Tab.SETTINGS &&
@@ -15661,7 +15731,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             about, status, p.description) { actions ->
             fun action(label: String, primary: Boolean, slot: String, install: Boolean) {
                 val button = marketButton(label, primary, "cs:${item.key}:$slot") {
-                    if (p.internalName !in csBusy) installCloudStreamPlugin(p, install) { _, _ -> updateMarketplace() }
+                    if (p.internalName !in csBusy) installCloudStreamPlugin(p, install) { _, _ ->
+                        if (!marketplaceShowing() || marketRedraw?.invoke(item.key) != true) updateMarketplace()
+                    }
                 }
                 actions.addView(button, lp(WRAP, WRAP) { marginEnd = dp(8) })
             }
@@ -15776,7 +15848,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     finished()
                     if (isDestroyed || isFinishing) return@post
                     toast("Install failed: ${ex.message ?: "error"}")
-                    if (marketplaceShowing()) renderShell()
+                    updateMarketplace()
                 }
             }
         }
@@ -15869,7 +15941,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             KodiZipAddons.remove(this@CosmiStreamActivity, installedKodi.id)
                             browseBtn.requestFocus() // the rebuilt card's Install button takes this focus
                             if (installedKodi.isRepository) loadMarketplaceAsync(refresh = true)
-                            renderShell()
+                            updateMarketplace()
                         }
                         .setNegativeButton("Cancel", null)
                         .show()
@@ -15918,7 +15990,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         streamCache.clear()
                         loadAddonHomeCatalogs()
                         Toast.makeText(this@CosmiStreamActivity, AppI18n.t("Removed ${entry.name}"), Toast.LENGTH_SHORT).show()
-                        renderShell()
+                        updateMarketplace()
                     } else {
                         checkAndInstallAddon(normUrl, entry.name)
                     }
@@ -16837,7 +16909,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val exit: () -> Unit = { openSettings(PAGE_THEME) }
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = SteadyScrollView(this).apply { isFillViewport = true }
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(32)) }
         pageHeader(body, "Theme Studio", showBack = true) { exit() }
         body.addView(text("Craft a custom CosmiStream palette with live preview and contrast verification", 13.5f, mutedColor()).apply {
@@ -17271,7 +17343,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle(AppI18n.t("Export JSON"))
-            .setView(ScrollView(this).apply { addView(view) })
+            .setView(SteadyScrollView(this).apply { addView(view) })
             .setPositiveButton(AppI18n.t("Share")) { _, _ ->
                 val share = Intent(Intent.ACTION_SEND).apply {
                     type = "application/json"
@@ -17402,7 +17474,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         syncUi(updateHex = true)
         AlertDialog.Builder(this)
             .setTitle(AppI18n.t(title))
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(SteadyScrollView(this).apply { addView(content) })
             .setPositiveButton(AppI18n.t("Apply")) { _, _ ->
                 val typed = parseHexOrNull(hexIn.text.toString())
                 onPick(typed ?: current)
@@ -17673,7 +17745,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         screenTag = "live:$title"
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this)
+        val scroll = SteadyScrollView(this)
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
         pageHeader(body, title, showBack = true) { onBack() }
         build(body)
@@ -18274,7 +18346,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) { clipChildren = false; clipToPadding = false }
@@ -18424,7 +18496,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         rerender = { renderRadioNowPlaying(onBack) }
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this)
+        val scroll = SteadyScrollView(this)
         val body = vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, bottomInset + dp(24)) }
         pageHeader(body, "Radio", showBack = true) { onBack() }
         val logoSize = minOf(dp(260), screenW() - dp(80))
@@ -18757,7 +18829,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) { clipChildren = false; clipToPadding = false }
@@ -18809,7 +18881,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) { clipChildren = false; clipToPadding = false }
@@ -18850,7 +18922,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) { clipChildren = false; clipToPadding = false }
@@ -19178,7 +19250,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) {
@@ -19463,7 +19535,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) {
@@ -20342,7 +20414,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
         val tv = isAndroidTv()
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply {
+        val scroll = SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             if (tv) {
@@ -20902,7 +20974,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Restore backup?")
-            .setView(ScrollView(this).apply { addView(col) })
+            .setView(SteadyScrollView(this).apply { addView(col) })
             .setPositiveButton("Restore") { _, _ ->
                 val allowedKodi = kodiZips.filterIndexed { i, _ -> kodiChecks[i].isChecked }
                     .map { it.id.lowercase(Locale.ROOT) }.toSet()
@@ -20986,7 +21058,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this)
+        val scroll = SteadyScrollView(this)
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
         buildLiveTvSection(body, showBack = true, onExit = onExit)
         scroll.addView(body)
@@ -21690,7 +21762,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         container.addView(epgBtns)
         container.addView(liveCopyNotice())
 
-        val scroll = ScrollView(this).apply { addView(container) }
+        val scroll = SteadyScrollView(this).apply { addView(container) }
         dlg = AlertDialog.Builder(this)
             .setTitle("Playlist & TV Guide (EPG)")
             .setView(scroll)
@@ -21887,7 +21959,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         dialog = AlertDialog.Builder(this)
             .setTitle("${ch.name} — Schedule")
-            .setView(ScrollView(this).apply { addView(col) })
+            .setView(SteadyScrollView(this).apply { addView(col) })
             .setNegativeButton("Close", null)
             .setPositiveButton("Watch Live") { _, _ -> onWatch() }
             .show()
@@ -22288,7 +22360,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         dialog = AlertDialog.Builder(this)
             .setTitle(AppI18n.t("Recordings"))
-            .setView(ScrollView(this).apply { addView(col) })
+            .setView(SteadyScrollView(this).apply { addView(col) })
             .setNegativeButton("Close", null)
             .show()
         mainHandler.postDelayed(refresher, 3000)
@@ -22321,7 +22393,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         container.addView(liveCopyNotice())
         AlertDialog.Builder(this)
             .setTitle("Stalker portal")
-            .setView(ScrollView(this).apply { addView(container) })
+            .setView(SteadyScrollView(this).apply { addView(container) })
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Sign in", null)
             .show()
@@ -22370,7 +22442,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         container.addView(liveCopyNotice())
         AlertDialog.Builder(this)
             .setTitle("Xtream Codes login")
-            .setView(ScrollView(this).apply { addView(container) })
+            .setView(SteadyScrollView(this).apply { addView(container) })
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Log in", null)
             .show()
@@ -23982,7 +24054,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var lastTorrentStatus: TorrentStreamer.Status? = null
         var torrentFile: String? = null
         // Like the desktop player's Torrent health panel: bars, a word, progress and the same rows.
-        val health = ScrollView(this).apply {
+        val health = SteadyScrollView(this).apply {
             background = rounded(Color.argb(235, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -24138,7 +24210,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val sheetTabs = if (tvPlayer) null else
             PlayerTabs(listOf(episodesChip, sourcesChip, audioChip, subsChip, speedChip, qualityChip, downloadChip, shareChip, moreChip))
         if (sheetTabs != null) sheet.addView(sheetTabs, lp(MATCH, WRAP) { bottomMargin = dp(8) }) else sheet.addView(sheetTitle)
-        val sheetScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val sheetScroll = SteadyScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val sheetList = vbox()
         sheetScroll.addView(sheetList)
         sheet.addView(sheetScroll, lp(MATCH, WRAP))
@@ -25676,7 +25748,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         point(R.drawable.ic_info, "Make sure you may watch it",
             "You're responsible for making sure you're allowed to watch it.")
         // Only this part scrolls on a short screen: the buttons are always in view.
-        body.addView(ScrollView(this).apply {
+        body.addView(SteadyScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(points)
         }, lp(MATCH, WRAP) { weight = 1f })
@@ -26981,7 +27053,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applySystemBarAppearance(lightContent = !isLight(bgColor()))
 
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor()) }
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true }
+        val scroll = SteadyScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true }
         val body = vbox().apply { setPadding(0, 0, 0, bottomInset + dp(24)) }
         pageHeader(body, "Downloads", showBack = true) { onExit() }
         val summary = text("", 13.5f, mutedColor(), tfMedium).apply { setPadding(dp(24), 0, dp(24), dp(10)) }
@@ -27922,7 +27994,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         col.addView(field, lp(MATCH, WRAP))
         val signInDialog = AlertDialog.Builder(this)
             .setTitle(AppI18n.t("$service sign-in"))
-            .setView(ScrollView(this).apply { addView(col) })
+            .setView(SteadyScrollView(this).apply { addView(col) })
             .setNegativeButton("Cancel") { _, _ -> if (service == "AniList") AnimeTracking.cancelAnilistSignIn(this) }
             .setOnCancelListener { if (service == "AniList") AnimeTracking.cancelAnilistSignIn(this) }
             .setPositiveButton("Done") { _, _ ->
@@ -28125,6 +28197,30 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(icon(R.drawable.ic_check, 14, Color.WHITE), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
             contentDescription = "Watched"
         }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
+    }
+
+    /**
+     * Poster badge of a film that is in cinemas now, or on stage for a filmed theatre production. Added later when that
+     * has to be looked up first, if the card still shows this film ([current]).
+     */
+    private fun cinemaPosterBadge(card: FrameLayout, item: ShowItem, current: () -> Boolean) {
+        if (item.isSeries || item.isChannel || !item.hasImdbId) return
+        val add = { if (current()) addCinemaBadge(card, item) }
+        if (InCinemas.showing(item.id, item.released, Trakt.credentials(this)?.clientId, add)) add()
+    }
+
+    private fun addCinemaBadge(card: FrameLayout, item: ShowItem) {
+        val stage = WebVideos.isStageProduction(item.title)
+        val chip = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Color.argb(205, 10, 12, 18), 6)
+            setPadding(dp(6), dp(3), dp(7), dp(3))
+            addView(icon(if (stage) R.drawable.ic_theater else R.drawable.ic_movie, 13, Color.WHITE), lp(dp(13), dp(13)) { marginEnd = dp(4) })
+            addView(text(if (stage) "In theater" else "In cinema", 11f, Color.WHITE, tfBold).apply { maxLines = 1 })
+        }
+        // Above the progress line of a film that was started.
+        val bottom = dp(if (progressFor(item) in 1..99) 15 else 8)
+        card.addView(chip, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, dp(8), bottom) })
     }
 
     /** Details watched action slot (works locally and mirrors to Trakt when signed in). */
@@ -28756,6 +28852,35 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (screenTag == TAG_SHELL && (activeTab == Tab.HOME || activeTab == Tab.SETTINGS)) rerender()
     }
 
+    /** The release notes in the app's language, from the newest release's files; as published (English) when it has none. */
+    private fun inAppLanguage(releases: List<Pair<String, String>>): List<Pair<String, String>> {
+        val newest = releases.firstOrNull()?.first ?: return releases
+        if (!ReleaseAssetMatcher.isNewer(CURRENT_VERSION, newest.removePrefix("v"))) return releases
+        val url = ReleaseNotes.translationUrl(newest, AppI18n.currentCode) ?: return releases
+        return runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
+            }
+            try {
+                if (conn.responseCode != 200) return releases
+                val text = CharArray(256 * 1024)
+                var n = 0
+                conn.inputStream.bufferedReader().use { r ->
+                    while (n < text.size) {
+                        val got = r.read(text, n, text.size - n)
+                        if (got < 0) break
+                        n += got
+                    }
+                }
+                ReleaseNotes.translate(releases, String(text, 0, n))
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(releases)
+    }
+
     private fun checkForUpdates(interactive: Boolean) {
         executor.execute {
             runCatching {
@@ -28777,9 +28902,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // The update is the first entry; the older ones are only read for their notes.
                 val releases = org.json.JSONArray(body)
                 val json = releases.optJSONObject(0) ?: JSONObject()
-                val notes = ReleaseNotes.since(CURRENT_VERSION, (0 until releases.length()).mapNotNull { i ->
+                val published = (0 until releases.length()).mapNotNull { i ->
                     releases.optJSONObject(i)?.takeIf { !it.isNull("body") }?.let { it.optString("tag_name") to it.optString("body") }
-                })
+                }
+                val notes = ReleaseNotes.since(CURRENT_VERSION, inAppLanguage(published))
                 val tag = json.optString("tag_name").removePrefix("v").removePrefix("V")
                 val htmlUrl = json.optString("html_url", RELEASES_PAGE_URL)
                 var apkUrl: String? = null
@@ -28888,7 +29014,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val ink = if (light) textColor() else Color.parseColor("#FFF8E7")
         val divider = blend(surfaceColor(), textColor(), if (light) 0.12f else 0.10f)
         fun note(value: String, sizeSp: Float, color: Int, face: Typeface) = text("", sizeSp, color, face).apply {
-            text = value // as published, not translated
+            text = value // already in the app's language, or as published
             setLineSpacing(0f, 1.22f)
         }
         ReleaseNotes.lines(notes).forEachIndexed { i, line ->

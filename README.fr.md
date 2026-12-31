@@ -210,6 +210,17 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.6**
+
+- Android, Android TV: Installer ou supprimer un plugin ne fait plus sauter la liste, et les pages gardent leur
+  position quand elles s'actualisent
+- Bureau: Utilise moins de mémoire, et les plugins CloudStream tout juste installés sont prêts en moins de la moitié
+  du temps
+- Bureau: Défilement plus fluide dans Accueil, Découvrir et TV en direct
+- TV en direct : le programme suivant n'est plus celui en cours
+- Badges « Au cinéma » et « Au théâtre » sur les affiches
+- Dès la prochaine mise à jour, les Nouveautés s'affichent dans la langue de l'application
+
 **0.7.5**
 
 - **Applications Android plus légères** : environ 37 Mo de moins sur téléphone et 15 Mo sur Android TV.

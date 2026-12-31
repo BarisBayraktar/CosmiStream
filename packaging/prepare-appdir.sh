@@ -62,7 +62,7 @@ exec "$JAVA_BIN" \
   --add-exports=java.desktop/sun.awt=ALL-UNNAMED \
   --add-exports=java.desktop/sun.font=ALL-UNNAMED \
   --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED \
-  -Xmx2g -XX:+UseG1GC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 \
+  -Xms64m -Xmx2g -XX:+UseG1GC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
   -cp "$HERE/usr/lib/*" \

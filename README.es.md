@@ -210,6 +210,17 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.6**
+
+- Android, Android TV: Instalar o quitar un plugin ya no hace saltar la lista, y las páginas conservan su posición
+  al actualizarse
+- Escritorio: Usa menos memoria, y los plugins de CloudStream recién instalados están listos en menos de la mitad de
+  tiempo
+- Escritorio: Desplazamiento más fluido en Inicio, Descubrir y TV en vivo
+- TV en vivo: el programa siguiente ya no es el que se está emitiendo
+- Insignias «En cines» y «En el teatro» en los carteles
+- A partir de la próxima actualización, las Novedades se muestran en el idioma de la aplicación
+
 **0.7.5**
 
 - **Apps de Android más pequeñas**: la del teléfono ocupa unos 37 MB menos y la de Android TV unos 15 MB menos.

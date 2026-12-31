@@ -30,6 +30,37 @@ class ReleaseNotesTest {
     }
 
     @Test
+    fun translatedNotesReplaceTheirReleaseOnly() {
+        val tr = "0.7.3: TV modu\n\nMasaüstü\n- Bir\n\n0.7.0: eski\n"
+        assertEquals(
+            "0.7.3: TV modu\n\nMasaüstü\n• Bir\n\n0.7.2\n\nFranchises\n• Star Trek",
+            ReleaseNotes.since("0.7.1", ReleaseNotes.translate(releases, tr))
+        )
+        assertEquals(releases, ReleaseNotes.translate(releases, "<html>not found</html>"))
+    }
+
+    @Test
+    fun translationUrls() {
+        assertEquals("https://codefloe.com/BarisBayraktar/CosmiStream/raw/tag/v0.7.6/release-notes/tr.md",
+            ReleaseNotes.translationUrl("v0.7.6", "tr"))
+        assertEquals(null, ReleaseNotes.translationUrl("v0.7.6", "en"))
+        assertEquals(null, ReleaseNotes.translationUrl("v1/../../x", "tr"))
+    }
+
+    /** Every release ships its notes in every language of the apps. */
+    @Test
+    fun thisVersionIsTranslated() {
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, "VERSION").isFile }
+        val version = java.io.File(root, "VERSION").readText().trim()
+        for (lang in listOf("ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh")) {
+            val text = java.io.File(root, "release-notes/$lang.md").readText()
+            val lines = ReleaseNotes.lines(ReleaseNotes.since("0.0.1", ReleaseNotes.translate(listOf("v$version" to "missing"), text)))
+            assertEquals(ReleaseNotes.Kind.SUMMARY, lines.getOrNull(1)?.kind, "$lang: $lines")
+            assertEquals(true, lines.count { it.kind == ReleaseNotes.Kind.SECTION } > 0 && lines.none { it.kind == ReleaseNotes.Kind.TEXT }, "$lang: $lines")
+        }
+    }
+
+    @Test
     fun linesByKind() {
         val notes = "0.7.4: Marketplace and more\n\nDesktop\n• New: a tab\n• Fixed\n\nThanks for testing.\n\n0.7.3\n\n• One"
         assertEquals(

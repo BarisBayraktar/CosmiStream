@@ -23,6 +23,33 @@ object ReleaseNotes {
         return if (lines.size <= MAX_LINES) lines.joinToString("\n") else lines.take(MAX_LINES).joinToString("\n") + "\n…"
     }
 
+    private const val TRANSLATIONS = "https://codefloe.com/BarisBayraktar/CosmiStream/raw/tag/"
+    private val TAG = Regex("v?\\d+(\\.\\d+)+([.-][0-9A-Za-z.]+)?")
+
+    /**
+     * Where the notes in [language] are: release-notes/<language>.md as it was in the release [tag]. Null for English
+     * (the releases page has it) and for a tag that doesn't look like a version.
+     */
+    fun translationUrl(tag: String, language: String): String? =
+        if (language == "en" || !language.matches(Regex("[a-z]{2}")) || !TAG.matches(tag)) null
+        else "$TRANSLATIONS$tag/release-notes/$language.md"
+
+    /**
+     * [releases] with the notes found in [translated], a release-notes/<language>.md: every version's notes, each
+     * starting with a line "0.7.6: summary". A release it doesn't have keeps its own. (Desktop: AutoUpdateClient.translate.)
+     */
+    fun translate(releases: List<Pair<String, String>>, translated: String): List<Pair<String, String>> {
+        val byVersion = HashMap<String, StringBuilder>()
+        var notes: StringBuilder? = null
+        for (line in translated.replace("\r", "").lines()) {
+            VERSION.find(line)?.let { notes = byVersion.getOrPut(it.groupValues[1]) { StringBuilder() } }
+            notes?.append(line)?.append('\n')
+        }
+        return releases.map { (tag, body) ->
+            tag to (byVersion[tag.trim().removePrefix("v").removePrefix("V")]?.toString()?.trim() ?: body)
+        }
+    }
+
     enum class Kind { VERSION, SUMMARY, SECTION, BULLET, TEXT }
 
     data class Line(val kind: Kind, val text: String)

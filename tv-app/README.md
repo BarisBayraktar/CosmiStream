@@ -15,6 +15,7 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
 - **Profiles.** "Choose a profile" with the same built-in pictures as the other CosmiStream apps, and a drawn
   background of your choice (Settings → Themes), tinted to the theme.
 - **Home.** Shows Continue watching plus Cinemeta rows: popular movies and series, documentaries and animation.
+  Posters of films in cinemas now carry an "In cinema" badge (release dates from Trakt, no account needed).
   A hero area at the top shows the focused title.
 - **Documentaries and Cartoons.** Cinemeta genre rows (popular and top rated films and series). With CosmiStream
   on your PC connected, rows from the free documentary (ihavenotv) and cartoon (SuperCartoons) sites come first;

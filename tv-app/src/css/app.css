@@ -119,6 +119,11 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
   position: absolute; top: 0.4rem; left: 0.4rem; z-index: 2; font-size: 0.7rem; padding: 0.15rem 0.45rem;
   border-radius: 0.3rem; background: var(--gold); color: #10131C;
 }
+.poster-cinema {
+  position: absolute; bottom: 0.4rem; left: 0.4rem; z-index: 2; font-size: 0.7rem; font-weight: bold;
+  padding: 0.15rem 0.45rem; border-radius: 0.3rem; background: rgba(10, 12, 18, 0.8); color: #FFFFFF;
+}
+.poster-cinema.raised { bottom: 0.7rem; }
 .card-title {
   font-size: 0.9rem; color: var(--muted); margin-top: 0.55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }

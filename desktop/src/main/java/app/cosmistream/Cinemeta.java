@@ -299,6 +299,7 @@ final class Cinemeta {
     MediaCatalog.MediaCard card = new MediaCatalog.MediaCard(id, name.trim(), series ? "Series" : "Movie", year, rating,
         "HD", genre, runtime, synopsis, null, null, null, 0.0, top, bottom, null);
     MediaCatalog.KNOWN.merge(id, card, Cinemeta::richer);
+    if (!series) InCinemas.released(id, Json.str(m, "released"));
     return card;
   }
 

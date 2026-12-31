@@ -102,7 +102,19 @@ final class XmltvEpg {
     int channelCount() { return Math.max(byId.size(), programmesByChannel.size()); }
     int programmeCount() { return totalProgrammes; }
 
+    private record Asked(String tvgId, String tvgName, String channelName) {}
+    /** The channels asked about and their id here, or "": lists ask again for each row at every repaint. */
+    private final Map<Asked, String> resolved = new java.util.concurrent.ConcurrentHashMap<>();
+
     String resolveChannelId(String tvgId, String tvgName, String channelName) {
+      String id = resolved.computeIfAbsent(new Asked(tvgId, tvgName, channelName), a -> {
+        String found = findChannelId(tvgId, tvgName, channelName);
+        return found == null ? "" : found;
+      });
+      return id.isEmpty() ? null : id;
+    }
+
+    private String findChannelId(String tvgId, String tvgName, String channelName) {
       if (tvgId != null && !tvgId.isBlank()) {
         String k = tvgId.trim().toLowerCase(Locale.ROOT);
         if (programmesByChannel.containsKey(k) || byId.containsKey(k)) return k;
@@ -425,6 +437,7 @@ final class XmltvEpg {
 
     for (List<Programme> list : programmes.values()) {
       list.sort(Comparator.comparingLong(Programme::startMs));
+      totalProgs -= dropRepeats(list);
     }
     // Ensure channel IDs that only appeared in <programme> are also indexable by normalized key.
     for (String cid : programmes.keySet()) {
@@ -433,6 +446,18 @@ final class XmltvEpg {
     }
     return new Guide(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(nameToId),
         Collections.unmodifiableMap(programmes), totalProgs);
+  }
+
+  /** Some guides list a programme twice, which made it its own "Next": one per start time stays (list sorted by it). */
+  static int dropRepeats(List<Programme> list) {
+    int before = list.size();
+    long[] last = {Long.MIN_VALUE};
+    list.removeIf(p -> {
+      boolean again = p.startMs() == last[0];
+      last[0] = p.startMs();
+      return again;
+    });
+    return before - list.size();
   }
 
   private static void registerAliases(Map<String, String> nameToId, String id, List<String> names) {

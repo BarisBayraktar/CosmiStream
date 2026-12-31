@@ -5136,6 +5136,8 @@ public final class CosmiStream {
         Graphics2D art = (Graphics2D) g2.create();
         art.clip(clip);
         paintArt(art, card, 3, 3, cw - 6, artH - 6, false);
+        String cinema = cinemaBadge(card);
+        if (cinema != null) paintCinemaBadge(art, cinema, 3 + Theme.s(8), artH - 3 - Theme.s(8), cw - 6 - Theme.s(16));
         art.dispose();
         // Stremio-style full-width 2-line caption underneath: bold title, then "★ rating • year • genres"
         g2.setFont(Theme.font(Font.BOLD, 14.5f));
@@ -6315,6 +6317,88 @@ public final class CosmiStream {
   /** A Home-style horizontal poster strip for other pages. */
   JComponent posterStrip(List<MediaCatalog.MediaCard> items) { return horizontalPosterStrip(items); }
 
+  /** The art of a poster card with its rating, watched marks and cinema badge, in rounded corners. */
+  private static void paintPosterArt(Graphics2D g, MediaCatalog.MediaCard item, double ax, double ay, double aw, double ah,
+                                     boolean watched, int watchedEps, int totalEps, String cinema) {
+    Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 20, 20);
+    Graphics2D a2 = (Graphics2D) g.create();
+    a2.clip(art);
+    boolean realArt = paintArt(a2, item, ax, ay, aw, ah, false);
+    a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.5), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 170)));
+    a2.fill(art);
+    if (!realArt) paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
+    // Rating chip (only with a rating)
+    if (item.rating() != null && !item.rating().isBlank()) {
+      a2.setFont(Theme.font(Font.BOLD, 11f));
+      FontMetrics fm = a2.getFontMetrics();
+      int rh = Theme.s(22);
+      String shownRating = I18n.decimal(item.rating().trim()); // 7,5 in Turkish
+      int rw = fm.stringWidth(shownRating) + Theme.s(30);
+      int rx = (int) (ax + aw - rw - Theme.s(8));
+      int ry = (int) (ay + Theme.s(8));
+      a2.setColor(new Color(0, 0, 0, 160));
+      a2.fillRoundRect(rx, ry, rw, rh, rh / 2, rh / 2);
+      int is = Theme.s(12);
+      Theme.drawIcon(a2, Theme.Icon.STAR, rx + Theme.s(7), ry + (rh - is) / 2.0, is, new Color(245, 197, 24));
+      a2.setColor(Color.WHITE);
+      a2.drawString(shownRating, rx + Theme.s(23), ry + (rh + fm.getAscent() - fm.getDescent()) / 2);
+    }
+    if (watched) {
+      a2.setColor(new Color(34, 197, 94, 240));
+      double o = Theme.s(8.0);
+      double cd = Theme.s(24.0);
+      a2.fill(new Ellipse2D.Double(ax + o, ay + o, cd, cd));
+      a2.setColor(new Color(255, 255, 255, 180));
+      a2.setStroke(new BasicStroke(1.2f));
+      a2.draw(new Ellipse2D.Double(ax + o + 0.6, ay + o + 0.6, cd - 1.2, cd - 1.2));
+      double ci = Theme.s(14.0);
+      Theme.drawIcon(a2, Theme.Icon.CHECK, ax + o + (cd - ci) / 2, ay + o + (cd - ci) / 2, ci, Color.WHITE);
+    } else if (watchedEps > 0) {
+      String badge = totalEps > 0 ? (watchedEps + "/" + totalEps) : String.valueOf(watchedEps);
+      a2.setFont(Theme.font(Font.BOLD, 11f));
+      FontMetrics bfm = a2.getFontMetrics();
+      int bh = Theme.s(22);
+      int bw = bfm.stringWidth(badge) + Theme.s(26);
+      int bx = (int) (ax + Theme.s(8));
+      int by = (int) (ay + Theme.s(8));
+      a2.setColor(new Color(0, 0, 0, 185));
+      a2.fillRoundRect(bx, by, bw, bh, bh / 2, bh / 2);
+      a2.setColor(new Color(34, 197, 94, 210));
+      a2.setStroke(new BasicStroke(1f));
+      a2.drawRoundRect(bx, by, bw, bh, bh / 2, bh / 2);
+      int bi = Theme.s(12);
+      Theme.drawIcon(a2, Theme.Icon.CHECK, bx + Theme.s(6), by + (bh - bi) / 2.0, bi, new Color(34, 197, 94));
+      a2.setColor(Color.WHITE);
+      a2.drawString(badge, bx + Theme.s(20), by + (bh + bfm.getAscent() - bfm.getDescent()) / 2);
+    }
+    if (cinema != null) paintCinemaBadge(a2, cinema, ax + Theme.s(8), ay + ah - Theme.s(8), aw - Theme.s(16));
+    a2.dispose();
+  }
+
+  /** "In cinema" for a film that is there now ("In theater" for a filmed stage production), else null. */
+  static String cinemaBadge(MediaCatalog.MediaCard item) {
+    if (!"Movie".equalsIgnoreCase(item.type()) || !InCinemas.showing(item.id())) return null;
+    return CINEMA_BADGES.computeIfAbsent(item.title(), t -> TheaterUi.isStageProduction(t) ? "In theater" : "In cinema");
+  }
+
+  /** By title, for films in cinemas only: asked at each repaint of a card. */
+  private static final Map<String, String> CINEMA_BADGES = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** The badge with its lower left corner at {@code x}, {@code bottom}. */
+  private static void paintCinemaBadge(Graphics2D g, String label, double x, double bottom, double maxWidth) {
+    g.setFont(Theme.font(Font.BOLD, 11f));
+    FontMetrics fm = g.getFontMetrics();
+    int h = Theme.s(22), icon = Theme.s(13), gap = Theme.s(6), pad = Theme.s(7);
+    String text = ellipsize(I18n.t(label), fm, (int) maxWidth - icon - gap - 2 * pad);
+    int w = fm.stringWidth(text) + icon + gap + 2 * pad;
+    int bx = (int) Math.round(x), by = (int) Math.round(bottom) - h;
+    g.setColor(new Color(0, 0, 0, 175));
+    g.fillRoundRect(bx, by, w, h, Theme.s(8), Theme.s(8));
+    Theme.drawIcon(g, "In theater".equals(label) ? Theme.Icon.MASKS : Theme.Icon.FILM, bx + pad, by + (h - icon) / 2.0, icon, Color.WHITE);
+    g.setColor(Color.WHITE);
+    g.drawString(text, bx + pad + icon + gap, by + (h + fm.getAscent() - fm.getDescent()) / 2);
+  }
+
   private JComponent buildPosterCard(MediaCatalog.MediaCard item) {
     final boolean[] hov = {false};
     boolean isSeries = "Series".equalsIgnoreCase(item.type());
@@ -6335,58 +6419,12 @@ public final class CosmiStream {
         if (hov[0] && !TvPop.on()) {
           ax -= 3; ay -= 3; aw += 6; ah += 6;
         }
-        Shape art = new RoundRectangle2D.Double(ax, ay, aw, ah, 20, 20);
-        Graphics2D a2 = (Graphics2D) g2.create();
-        a2.clip(art);
-        boolean realArt = paintArt(a2, item, ax, ay, aw, ah, false);
-        a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.5), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 170)));
-        a2.fill(art);
-        if (!realArt) paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
-        // Rating chip (only with a rating)
-        if (item.rating() != null && !item.rating().isBlank()) {
-          a2.setFont(Theme.font(Font.BOLD, 11f));
-          FontMetrics fm = a2.getFontMetrics();
-          int rh = Theme.s(22);
-          String shownRating = I18n.decimal(item.rating().trim()); // 7,5 in Turkish
-          int rw = fm.stringWidth(shownRating) + Theme.s(30);
-          int rx = (int) (ax + aw - rw - Theme.s(8));
-          int ry = (int) (ay + Theme.s(8));
-          a2.setColor(new Color(0, 0, 0, 160));
-          a2.fillRoundRect(rx, ry, rw, rh, rh / 2, rh / 2);
-          int is = Theme.s(12);
-          Theme.drawIcon(a2, Theme.Icon.STAR, rx + Theme.s(7), ry + (rh - is) / 2.0, is, new Color(245, 197, 24));
-          a2.setColor(Color.WHITE);
-          a2.drawString(shownRating, rx + Theme.s(23), ry + (rh + fm.getAscent() - fm.getDescent()) / 2);
-        }
-        if (watched) {
-          a2.setColor(new Color(34, 197, 94, 240));
-          double o = Theme.s(8.0);
-          double cd = Theme.s(24.0);
-          a2.fill(new Ellipse2D.Double(ax + o, ay + o, cd, cd));
-          a2.setColor(new Color(255, 255, 255, 180));
-          a2.setStroke(new BasicStroke(1.2f));
-          a2.draw(new Ellipse2D.Double(ax + o + 0.6, ay + o + 0.6, cd - 1.2, cd - 1.2));
-          double ci = Theme.s(14.0);
-          Theme.drawIcon(a2, Theme.Icon.CHECK, ax + o + (cd - ci) / 2, ay + o + (cd - ci) / 2, ci, Color.WHITE);
-        } else if (watchedEps > 0) {
-          String badge = totalEps > 0 ? (watchedEps + "/" + totalEps) : String.valueOf(watchedEps);
-          a2.setFont(Theme.font(Font.BOLD, 11f));
-          FontMetrics bfm = a2.getFontMetrics();
-          int bh = Theme.s(22);
-          int bw = bfm.stringWidth(badge) + Theme.s(26);
-          int bx = (int) (ax + Theme.s(8));
-          int by = (int) (ay + Theme.s(8));
-          a2.setColor(new Color(0, 0, 0, 185));
-          a2.fillRoundRect(bx, by, bw, bh, bh / 2, bh / 2);
-          a2.setColor(new Color(34, 197, 94, 210));
-          a2.setStroke(new BasicStroke(1f));
-          a2.drawRoundRect(bx, by, bw, bh, bh / 2, bh / 2);
-          int bi = Theme.s(12);
-          Theme.drawIcon(a2, Theme.Icon.CHECK, bx + Theme.s(6), by + (bh - bi) / 2.0, bi, new Color(34, 197, 94));
-          a2.setColor(Color.WHITE);
-          a2.drawString(badge, bx + Theme.s(20), by + (bh + bfm.getAscent() - bfm.getDescent()) / 2);
-        }
-        a2.dispose();
+        String cinema = cinemaBadge(item);
+        double bw = aw, bh = ah;
+        PosterLayers.paint(g2, ax, ay, aw, ah,
+            List.of(item, System.identityHashCode(artImage(item, aw, ah, false)), watched, watchedEps, totalEps,
+                cinema == null ? "" : I18n.t(cinema), I18n.decimal("0.5"), Theme.s(1000)),
+            d -> paintPosterArt(d, item, 0, 0, bw, bh, watched, watchedEps, totalEps, cinema));
         if (hov[0] && !TvPop.on()) {
           g2.setColor(Theme.GOLD);
           g2.setStroke(new BasicStroke(2.4f));
@@ -8958,16 +8996,18 @@ public final class CosmiStream {
         Theme.enableAA(g2);
         int w = getWidth();
         int h = getHeight();
-        g2.setColor(Theme.BG);
-        g2.fillRect(0, 0, w, h);
-        paintArt(g2, item, 0, 0, w, h, true);
         Color bg = Theme.BG;
-        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 245), (float) (w * 0.62), 0, Theme.alpha(bg, 60)));
-        g2.fillRect(0, 0, w, h);
-        g2.setPaint(new GradientPaint(0, (float) (h * 0.45), Theme.alpha(bg, 0), 0, h, Theme.alpha(bg, 250)));
-        g2.fillRect(0, 0, w, h);
-        g2.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 170), 0, 140, Theme.alpha(bg, 0)));
-        g2.fillRect(0, 0, w, 140);
+        PosterLayers.paintBackdrop(g2, w, h, List.of(item, System.identityHashCode(artImage(item, w, h, true)), bg), d -> {
+          d.setColor(bg);
+          d.fillRect(0, 0, w, h);
+          paintArt(d, item, 0, 0, w, h, true);
+          d.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 245), (float) (w * 0.62), 0, Theme.alpha(bg, 60)));
+          d.fillRect(0, 0, w, h);
+          d.setPaint(new GradientPaint(0, (float) (h * 0.45), Theme.alpha(bg, 0), 0, h, Theme.alpha(bg, 250)));
+          d.fillRect(0, 0, w, h);
+          d.setPaint(new GradientPaint(0, 0, Theme.alpha(bg, 170), 0, 140, Theme.alpha(bg, 0)));
+          d.fillRect(0, 0, w, 140);
+        });
         g2.dispose();
       }
     };
@@ -10614,6 +10654,7 @@ public final class CosmiStream {
     if (dv) self[0].useDolbyVision(dvUMedia); // in-app Dolby Vision / HDR10+ (mpv gpu-next or embedded UMedia)
     activePlayer = self[0];
     Artwork.playerOpened();
+    PosterLayers.clear();
     frame.setContentPane(activePlayer);
     frame.revalidate();
     frame.repaint();

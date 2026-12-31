@@ -210,6 +210,16 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.6**
+
+- Android, Android TV: Installing or removing a plugin no longer makes the list jump, and pages keep their place
+  when they refresh
+- Desktop: Uses less memory, and newly installed CloudStream plugins are ready in less than half the time
+- Desktop: Smoother scrolling on Home, Discover and Live TV
+- Live TV: the next programme is no longer the one already on
+- "In cinema" and "In theater" badges on posters
+- From the next update on, What's new is shown in the app's language
+
 **0.7.5**
 
 - **Smaller Android apps**: the phone app is about 37 MB smaller, the Android TV app about 15 MB.

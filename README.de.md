@@ -217,6 +217,16 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.6**
+
+- Android, Android TV: Beim Installieren oder Entfernen eines Plugins springt die Liste nicht mehr; Seiten bleiben
+  beim Aktualisieren an ihrer Stelle
+- Desktop: Braucht weniger Speicher; neu installierte CloudStream-Plugins sind in weniger als der halben Zeit bereit
+- Desktop: Flüssigeres Scrollen auf der Startseite, in Entdecken und Live-TV
+- Live-TV: Als nächste Sendung erscheint nicht mehr die gerade laufende
+- Abzeichen „Im Kino“ und „Im Theater“ auf Postern
+- Ab dem nächsten Update erscheinen die Neuigkeiten in der Sprache der App
+
 **0.7.5**
 
 - **Kleinere Android-Apps**: Die Handy-App ist etwa 37 MB kleiner, die Android-TV-App etwa 15 MB.

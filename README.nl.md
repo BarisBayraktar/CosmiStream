@@ -213,6 +213,17 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.6**
+
+- Android, Android TV: Een plug-in installeren of verwijderen laat de lijst niet meer verspringen, en pagina's
+  houden hun plek bij het vernieuwen
+- Desktop: Gebruikt minder geheugen, en pas geïnstalleerde CloudStream-plug-ins zijn in minder dan de helft van de
+  tijd klaar
+- Desktop: Vloeiender scrollen in Home, Ontdekken en Live-tv
+- Live-tv: het volgende programma is niet langer het programma dat al bezig is
+- Badges 'In de bioscoop' en 'In het theater' op posters
+- Vanaf de volgende update verschijnt Nieuw in deze versie in de taal van de app
+
 **0.7.5**
 
 - **Kleinere Android-apps**: de telefoonapp is ongeveer 37 MB kleiner, de Android TV-app ongeveer 15 MB.

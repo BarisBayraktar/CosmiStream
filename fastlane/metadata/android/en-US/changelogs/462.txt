@@ -1,0 +1,3 @@
+- Installing or removing a plugin no longer makes the list jump, and pages keep their place when they refresh
+- "In cinema" and "In theater" badges on posters
+- From the next update on, What's new is shown in the app's language

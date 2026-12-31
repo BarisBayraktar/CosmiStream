@@ -23,6 +23,8 @@
 
   var TABLES = {
     tr: {
+      "In cinema": "Sinemada",
+      "In theater": "Tiyatroda",
       // Navigation and rows
       'Home': 'Ana Sayfa',
       'Search': 'Ara',
@@ -286,6 +288,8 @@
       "On": "Açık"
     },
     ar: {
+      "In cinema": "في السينما",
+      "In theater": "في المسرح",
       "Home": "الرئيسية",
       "Search": "بحث",
       "Settings": "الإعدادات",
@@ -525,6 +529,8 @@
       "On": "تشغيل"
     },
     de: {
+      "In cinema": "Im Kino",
+      "In theater": "Im Theater",
       "Home": "Startseite",
       "Search": "Suche",
       "Settings": "Einstellungen",
@@ -764,6 +770,8 @@
       "On": "An"
     },
     es: {
+      "In cinema": "En cines",
+      "In theater": "En el teatro",
       "Home": "Inicio",
       "Search": "Buscar",
       "Settings": "Ajustes",
@@ -1003,6 +1011,8 @@
       "On": "Activado"
     },
     fr: {
+      "In cinema": "Au cinéma",
+      "In theater": "Au théâtre",
       "Home": "Accueil",
       "Search": "Recherche",
       "Settings": "Paramètres",
@@ -1242,6 +1252,8 @@
       "On": "Activé"
     },
     it: {
+      "In cinema": "Al cinema",
+      "In theater": "A teatro",
       "Home": "Home",
       "Search": "Cerca",
       "Settings": "Impostazioni",
@@ -1481,6 +1493,8 @@
       "On": "Attivato"
     },
     ja: {
+      "In cinema": "劇場公開中",
+      "In theater": "舞台上演中",
       "Home": "ホーム",
       "Search": "検索",
       "Settings": "設定",
@@ -1720,6 +1734,8 @@
       "On": "オン"
     },
     ko: {
+      "In cinema": "영화관 상영 중",
+      "In theater": "공연 중",
       "Home": "홈",
       "Search": "검색",
       "Settings": "설정",
@@ -1959,6 +1975,8 @@
       "On": "켜기"
     },
     nl: {
+      "In cinema": "In de bioscoop",
+      "In theater": "In het theater",
       "Home": "Start",
       "Search": "Zoeken",
       "Settings": "Instellingen",
@@ -2198,6 +2216,8 @@
       "On": "Aan"
     },
     pl: {
+      "In cinema": "W kinach",
+      "In theater": "W teatrze",
       "Home": "Główna",
       "Search": "Szukaj",
       "Settings": "Ustawienia",
@@ -2437,6 +2457,8 @@
       "On": "Wł."
     },
     pt: {
+      "In cinema": "Nos cinemas",
+      "In theater": "No teatro",
       "Home": "Início",
       "Search": "Pesquisar",
       "Settings": "Configurações",
@@ -2676,6 +2698,8 @@
       "On": "Ligado"
     },
     ru: {
+      "In cinema": "В кино",
+      "In theater": "В театре",
       "Home": "Главная",
       "Search": "Поиск",
       "Settings": "Настройки",
@@ -2915,6 +2939,8 @@
       "On": "Вкл."
     },
     zh: {
+      "In cinema": "影院上映",
+      "In theater": "剧院上演",
       "Home": "首页",
       "Search": "搜索",
       "Settings": "设置",

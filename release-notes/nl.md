@@ -1,0 +1,13 @@
+0.7.6: minder geheugen op de pc, lijsten die op hun plek blijven, bioscoopbadges
+
+Android, Android TV
+- Een plug-in installeren of verwijderen laat de lijst niet meer verspringen, en pagina's houden hun plek bij het vernieuwen
+
+Desktop
+- Gebruikt minder geheugen, en pas geïnstalleerde CloudStream-plug-ins zijn in minder dan de helft van de tijd klaar
+- Vloeiender scrollen in Home, Ontdekken en Live-tv
+- Live-tv: het volgende programma is niet langer het programma dat al bezig is
+
+Alle apps
+- Badges 'In de bioscoop' en 'In het theater' op posters
+- Android, Android TV, PC: Vanaf de volgende update verschijnt Nieuw in deze versie in de taal van de app
