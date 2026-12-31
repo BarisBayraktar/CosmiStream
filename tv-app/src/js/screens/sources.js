@@ -43,6 +43,7 @@
       seeds: m ? Number(m[1]) : null,
       languages: CS.languages.ofText(all),
       picture: CS.display.ofText(all),
+      hdrKind: CS.display.kindOf(all),
       url: st.url || '',
       infoHash: st.url ? '' : infoHash,
       fileIdx: st.fileIdx,
@@ -70,6 +71,7 @@
       seeds: null,
       languages: langs,
       picture: CS.display.ofText(text),
+      hdrKind: CS.display.kindOf(text),
       kind: src.kind || 'http',
       viaServer: true,
       infoHash: src.infoHash ? String(src.infoHash).toLowerCase() : '',
@@ -290,6 +292,7 @@
       p.source = source;
       p.sourceLabel = it.provider + (it.quality ? ' \u00B7 ' + it.quality : '');
       p.sourceKind = it.kind;
+      p.hdr = it.hdrKind || '';
       p.startAt = 0;
       CS.app.push('player', p);
     }

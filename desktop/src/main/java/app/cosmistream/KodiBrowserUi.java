@@ -664,8 +664,6 @@ final class KodiBrowserUi {
   private String promptInput(String heading, String prefill) {
     final String[] result = {null};
     JDialog dlg = new JDialog(app.frame(), heading, true);
-    Theme.fitDialog(dlg, 440, 195);
-    dlg.setLocationRelativeTo(app.frame());
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
@@ -685,10 +683,9 @@ final class KodiBrowserUi {
         BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
         Theme.pad(8, 12, 8, 12)
     ));
-    body.add(tf, BorderLayout.CENTER);
+    body.add(Dialogs.natural(tf), BorderLayout.CENTER);
 
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    footer.setOpaque(false);
+    JPanel footer = Dialogs.footer();
     Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
     cancel.addActionListener(e -> dlg.dispose());
     Theme.PillButton ok = new Theme.PillButton("Search", Theme.PillButton.Style.PRIMARY_GOLD).compact();
@@ -700,6 +697,8 @@ final class KodiBrowserUi {
     body.add(footer, BorderLayout.SOUTH);
 
     dlg.setContentPane(body);
+    Theme.fitDialog(dlg, 440, 0);
+    dlg.setLocationRelativeTo(app.frame());
     dlg.setVisible(true);
     return result[0];
   }
@@ -707,8 +706,6 @@ final class KodiBrowserUi {
   Integer promptSelect(String heading, List<String> options) {
     final Integer[] chosen = {null};
     JDialog dlg = new JDialog(app.frame(), heading, true);
-    Theme.fitDialog(dlg, 460, Math.min(520, 140 + options.size() * 48));
-    dlg.setLocationRelativeTo(app.frame());
 
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
@@ -743,14 +740,15 @@ final class KodiBrowserUi {
     }
     body.add(Theme.modernScroll(list, false), BorderLayout.CENTER);
 
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    footer.setOpaque(false);
+    JPanel footer = Dialogs.footer();
     Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
     cancel.addActionListener(e -> dlg.dispose());
     footer.add(cancel);
     body.add(footer, BorderLayout.SOUTH);
 
     dlg.setContentPane(body);
+    Theme.fitDialog(dlg, 460, Math.min(520, 140 + options.size() * 48));
+    dlg.setLocationRelativeTo(app.frame());
     dlg.setVisible(true);
     return chosen[0];
   }

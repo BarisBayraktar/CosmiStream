@@ -115,9 +115,32 @@ final class PlayerOverlay extends JPanel {
      * callee owns it from now on (closes it when the external player exits).
      */
     default void openExternal(String title, Source source, TorrentStreamer.Stream torrent) {}
+
+    /** Adds what is playing to Downloads; answers what to show over the video (null: nothing). */
+    default String download(DownloadRequest request) { return null; }
+
+    /** The player that was handed {@code waiting} by {@link #download} let go of its torrent. */
+    default void playerClosed(Object waiting) {}
+
+    /** Where downloads are saved (Settings), also subtitles; null when there is no such folder. */
+    default Path downloadFolder() { return null; }
   }
 
+  /**
+   * "Download video": what is playing. A torrent can't be downloaded while the player streams it, so its download
+   * goes to {@code waiting} and is started by {@link Services#playerClosed}. {@code keepProxy}: the download needs the
+   * add-on's local server, which must not stop with the player.
+   */
+  record DownloadRequest(String title, String source, Media media, Context context, String url, Map<String, String> headers,
+                         TorrentStreamer.Stream torrent, java.util.function.Consumer<Object> waiting,
+                         Runnable keepProxy) {}
+
   static volatile Services services;
+
+  /** A player is open. */
+  static boolean playing() {
+    synchronized (PlayerOverlay.class) { return current != null; }
+  }
 
   /**
    * A skippable range (e.g. a SponsorBlock segment): drawn on the seek bar; {@code auto} segments are skipped when
@@ -247,6 +270,11 @@ final class PlayerOverlay extends JPanel {
   private double speed = 1.0;
   /** mpv's {@code audio-spdif} list for this player ("" = no passthrough). */
   private String spdif = "";
+  /**
+   * The sound output refused passthrough since the app started: not tried again with every video (it costs a moment of
+   * silence each time) until the setting is changed or the app starts again, e.g. with a receiver connected.
+   */
+  static volatile boolean passthroughRefused;
 
   /** The formats Settings → Player → Audio passthrough sends to the receiver undecoded, as mpv names them. */
   static final String[] SPDIF_CODECS = {"ac3", "eac3", "dts", "dts-hd", "truehd"};
@@ -335,6 +363,7 @@ final class PlayerOverlay extends JPanel {
   private final JLabel titleLabel = new JLabel();
   private final JLabel statusLabel = new JLabel(" ");
   private final SignalChip signalChip = new SignalChip();
+  private final HdrBadge hdrBadge = new HdrBadge();
   private final Theme.PillButton qualityBtn = new Theme.PillButton("Quality", Theme.PillButton.Style.GLASS);
   private final Card upNextBar = new Card(new BorderLayout(16, 0));
   private final JLabel upNextTitle = new JLabel(" ");
@@ -345,6 +374,13 @@ final class PlayerOverlay extends JPanel {
   private final GlyphButton castBtn = new GlyphButton(Glyph.CAST, I18n.t("Share, cast & open externally"), 40);
   /** Set when the torrent was handed to an external player, which then owns (and closes) it. */
   private boolean torrentHandedOff;
+  /** Download of the torrent playing, started once the player has closed (see {@link DownloadRequest}). */
+  private Object waitingDownload;
+  /** "Download subtitles" was picked before the online ones were found: shows its list when they are. */
+  private boolean subtitleMenuWanted;
+  private boolean hdrHinted;
+  /** A download reads from the add-on's local server: it outlives this player. */
+  private boolean proxyKept;
   private CastSession castSession;
   private CastRelay castRelay;
   private JDialog castDialog;
@@ -620,6 +656,7 @@ final class PlayerOverlay extends JPanel {
       String hdrPolicy = prefs.getProperty("hdr.policy", prefs.getProperty("player.hdrPolicy", "AUTO")).toUpperCase(Locale.ROOT);
       boolean forceSdr = hdrPolicy.equals("FORCE_SDR") || hdrPolicy.equals("SDR_TONEMAP");
       boolean waylandHdr = !forceSdr;
+      hdrHinted = preferWayland && !allowEmbed;
       embedded = wid != null;
       // Native Wayland mpv (HDR / VRR) inside the player where the compositor can place its window over the video.
       waylandPlacerBackend = preferWayland && wid == null && floating ? WaylandVideoPlacer.backend() : null;
@@ -688,7 +725,7 @@ final class PlayerOverlay extends JPanel {
       // Surround sound vs stereo downmix
       boolean surround = !"false".equalsIgnoreCase(prefs.getProperty("player.surroundSound", "true"));
       extra.add(surround ? "--audio-channels=auto-safe" : "--audio-channels=stereo");
-      spdif = spdifCodecs(prefs);
+      spdif = passthroughRefused ? "" : spdifCodecs(prefs);
       if (!spdif.isEmpty()) extra.add("--audio-spdif=" + spdif);
       // Hardware-accelerated decoding (also respects Streaming -> Transcode profile & VapourSynth copy mode)
       boolean hwdecOn = !"false".equalsIgnoreCase(prefs.getProperty("player.hwdec", "true"));
@@ -797,6 +834,7 @@ final class PlayerOverlay extends JPanel {
               return;
             }
             mpv = started;
+            started.onAudioRefused(() -> SwingUtilities.invokeLater(this::dropPassthrough));
             if (waylandFallback && embedded) {
               embedded = false;
               showRemotePanel();
@@ -868,6 +906,16 @@ final class PlayerOverlay extends JPanel {
   }
 
   /** After a file loaded: external subtitles, then tell the context. */
+  /** The output can't play the bitstream (Bluetooth, speakers): mpv decodes instead, for as long as this player lives. */
+  private void dropPassthrough() {
+    if (spdif.isEmpty() || mpv == null || mpv.isVlc()) return;
+    spdif = "";
+    mpv.setPropertyString("audio-spdif", "");
+    boolean known = passthroughRefused;
+    passthroughRefused = true;
+    if (!known) mpv.showText(I18n.display("This audio output can't do passthrough: playing decoded sound"), 5000);
+  }
+
   private void onFileLoaded() {
     // This file's name (for the subtitle search and the remembered delay), and its remembered subtitle delay.
     playingFileName = null;
@@ -1092,6 +1140,10 @@ final class PlayerOverlay extends JPanel {
         onlineStatus = result.isEmpty() ? "none found" : result.size() + " found";
         rebuildTracksPanel();
         maybeAutoLoadOnline();
+        if (subtitleMenuWanted) {
+          subtitleMenuWanted = false;
+          showSubtitleDownloads(castBtn.isShowing() ? castBtn : null, null);
+        }
       });
     }, "cosmistream-online-subs");
     t.setDaemon(true);
@@ -1274,6 +1326,8 @@ final class PlayerOverlay extends JPanel {
     }
     if (torrent != null) item.accept("Download with torrent client", () -> openExternally(torrent.magnetUri()));
     else if (share != null && !needsHeaders) item.accept("Download in browser", () -> openExternally(share));
+    if (canDownloadVideo()) item.accept("Download video", this::downloadVideo);
+    if (canDownloadSubtitles()) item.accept("Download subtitles\u2026", () -> showSubtitleDownloads(anchor, null));
     if (!items.isEmpty()) items.add(null);
     if (castSession != null) {
       item.accept("Cast controls…", () -> showCastControls(null));
@@ -1286,6 +1340,180 @@ final class PlayerOverlay extends JPanel {
     items.add(null);
     item.accept("Open in external player", this::handOffToExternalPlayer);
     showGlassMenu(items, null, anchor); // above the button in the bottom bar
+  }
+
+  // ---------------------------------------------------------------- HDR, downloads
+
+  static final String[] HDR_POLICIES = {"AUTO", "PASSTHROUGH", "TONE_MAP", "FORCE_SDR"};
+
+  private static String hdrPolicyOf(Properties prefs) {
+    String p = prefs.getProperty("hdr.policy", prefs.getProperty("player.hdrPolicy", "AUTO")).toUpperCase(Locale.ROOT);
+    return p.equals("SDR_TONEMAP") ? "FORCE_SDR" : List.of(HDR_POLICIES).contains(p) ? p : "AUTO";
+  }
+
+  static String hdrLabel(String policy) {
+    return switch (policy) {
+      case "PASSTHROUGH" -> "HDR: Always on";
+      case "TONE_MAP" -> "HDR: Tone map";
+      case "FORCE_SDR" -> "HDR: Off (SDR)";
+      default -> "HDR: Auto";
+    };
+  }
+
+  /**
+   * mpv's settings for {@code policy}, all of them every time so that a change leaves nothing of the one before.
+   * {@code hinted}: mpv was started telling the display about HDR (native Wayland), which Auto keeps.
+   */
+  static List<String[]> hdrProperties(String policy, boolean hinted, boolean measurePeak) {
+    boolean sdr = policy.equals("FORCE_SDR");
+    boolean map = policy.equals("TONE_MAP");
+    List<String[]> out = new ArrayList<>();
+    out.add(new String[]{"target-colorspace-hint", "no"});
+    // "auto" is unknown to mpv before 0.40, whose default is the "no" set above.
+    if (!sdr) out.add(new String[]{"target-colorspace-hint", policy.equals("PASSTHROUGH") || hinted ? "yes" : "auto"});
+    out.add(new String[]{"target-prim", sdr ? "bt.709" : "auto"});
+    out.add(new String[]{"target-trc", sdr ? "bt.1886" : "auto"});
+    out.add(new String[]{"tone-mapping", sdr || map ? "bt.2446a" : "auto"});
+    out.add(new String[]{"hdr-compute-peak", map || measurePeak ? "yes" : "auto"});
+    return out;
+  }
+
+  /** HDR can be changed while playing (mpv only). */
+  private boolean canChangeHdr() { return mpv != null && !mpv.isVlc(); }
+
+  private void setHdrPolicy(String policy) {
+    prefs.setProperty("hdr.policy", policy);
+    if (!canChangeHdr()) return;
+    for (String[] p : hdrProperties(policy, hdrHinted, dolbyVisionMode)) mpv.setPropertyString(p[0], p[1]);
+    osd(I18n.display(hdrLabel(policy)));
+    rebuildTracksPanel();
+  }
+
+  private void showHdrMenu(Point at, Component above) {
+    List<Object[]> items = new ArrayList<>();
+    String cur = hdrPolicyOf(prefs);
+    for (String p : HDR_POLICIES) {
+      items.add(new Object[]{hdrLabel(p), p.equals(cur) ? "\u2713" : "", (Runnable) () -> setHdrPolicy(p)});
+    }
+    showGlassMenu(items, at, above);
+  }
+
+  private boolean canDownloadVideo() {
+    if (services == null || (ctx != null && ctx.channelGuide() != null)) return false;
+    if (ctx instanceof JellyfinPlayback || ctx instanceof YouTubePlayback) return true;
+    if (fileLoaded && !(duration > 0)) return false; // live
+    String u = source.url();
+    // Also from this computer's own address: some add-ons serve their videos through a small server here.
+    return torrent != null || (u != null && u.matches("(?i)https?://.*"));
+  }
+
+  private void downloadVideo() {
+    Services sv = services;
+    if (sv == null) return;
+    boolean own = ctx instanceof JellyfinPlayback || ctx instanceof YouTubePlayback;
+    if (torrent == null && !own && isPlaylistUrl(source.url())) {
+      osd(I18n.display("This stream is a live / adaptive playlist and can't be saved as a file"));
+      return;
+    }
+    String from = torrent != null ? "Torrent" : source.label();
+    String said = sv.download(new DownloadRequest(title, from, ctx == null ? null : ctx.media(), ctx, source.url(), streamHeaders(),
+        torrent, it -> waitingDownload = it, () -> proxyKept = true));
+    if (said != null && mpv != null) mpv.showText(I18n.display(said), 4000);
+  }
+
+  /** HLS / DASH: the link is a list of pieces, not the video. */
+  static boolean isPlaylistUrl(String url) {
+    if (url == null) return false;
+    String p = url.split("[?#]", 2)[0].toLowerCase(Locale.ROOT);
+    return p.endsWith(".m3u8") || p.endsWith(".m3u") || p.endsWith(".mpd");
+  }
+
+  private boolean canDownloadSubtitles() {
+    if (services == null || services.downloadFolder() == null) return false;
+    Media m = subtitleMedia();
+    return (m != null && m.subtitlesLookup()) || playingExternalSub() != null;
+  }
+
+  /** The subtitle showing, when it is a file of its own on the web (one inside the video comes with the video). */
+  private MpvTracks.Track playingExternalSub() {
+    for (MpvTracks.Track t : MpvTracks.ofType(tracks, "sub")) {
+      if (t.id() == sid && t.external() && t.externalFile() != null && t.externalFile().matches("(?i)https?://.*")) return t;
+    }
+    return null;
+  }
+
+  /** The subtitles that can be saved: the one showing, then online ones, preferred languages first. */
+  private void showSubtitleDownloads(Component anchor, Point at) {
+    Services sv = services;
+    if (sv == null) return;
+    Media m = subtitleMedia();
+    if (onlineSubs == null && m != null && m.subtitlesLookup()) {
+      subtitleMenuWanted = true;
+      requestOnlineSubtitles();
+      osd(I18n.display("Searching for subtitles\u2026"));
+      return;
+    }
+    List<Object[]> items = new ArrayList<>();
+    MpvTracks.Track now = playingExternalSub();
+    if (now != null) {
+      items.add(new Object[]{now.label(), "\u2713", (Runnable) () -> saveSubtitle(now.externalFile(), now.lang())});
+    }
+    if (onlineSubs != null) {
+      for (Map.Entry<String, List<OnlineSubtitles.Sub>> g : OnlineSubtitles.grouped(onlineSubs, sv.subtitleLanguages()).entrySet()) {
+        int n = 0;
+        for (OnlineSubtitles.Sub sub : g.getValue()) {
+          if (n == 3 || items.size() >= 12) break;
+          if (now != null && sub.url().equals(now.externalFile())) continue;
+          n++;
+          String name = I18n.display(OnlineSubtitles.languageName(sub.lang()));
+          String label = sub.title().isBlank() ? name : name + " \u00B7 " + sub.title();
+          items.add(new Object[]{label.length() > 60 ? label.substring(0, 59) + "\u2026" : label, "",
+              (Runnable) () -> saveSubtitle(sub.url(), sub.lang())});
+        }
+      }
+    }
+    if (items.isEmpty()) {
+      osd(I18n.display("No subtitles found"));
+      return;
+    }
+    showGlassMenu(items, at, anchor);
+  }
+
+  /** Saves a subtitle next to the downloads, named after the video so that players find it. */
+  private void saveSubtitle(String url, String lang) {
+    Services sv = services;
+    Path dir = sv == null ? null : sv.downloadFolder();
+    if (dir == null) return;
+    Media m = ctx == null ? null : ctx.media();
+    String base = torrent != null ? torrent.fileName().replaceFirst("\\.[A-Za-z0-9]{2,4}$", "")
+        : (m != null && m.title() != null ? m.title() : title)
+            + (m != null && m.isEpisode() && m.season() != null && m.episode() != null
+                ? String.format(Locale.ROOT, " S%02dE%02d", m.season(), m.episode()) : "");
+    String code = lang == null || lang.isBlank() ? "" : "." + OnlineSubtitles.normalize(lang);
+    Map<String, String> headers = sameHost(url, source.url()) ? streamHeaders() : Map.of();
+    Thread t = new Thread(() -> {
+      String said;
+      try {
+        Path saved = SubtitleFiles.save(url, headers, dir, base + code);
+        said = I18n.t("Subtitles saved to %s").formatted(saved);
+      } catch (IOException | RuntimeException ex) {
+        said = I18n.t("Couldn't save the subtitles: %s").formatted(ex.getMessage() != null ? ex.getMessage() : ex.toString());
+      }
+      String text = said;
+      SwingUtilities.invokeLater(() -> { if (!stopped && mpv != null) mpv.showText(text, 4000); });
+    }, "cosmistream-save-subtitle");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private static boolean sameHost(String a, String b) {
+    try {
+      java.net.URI x = java.net.URI.create(a), y = java.net.URI.create(b);
+      return x.getHost() != null && x.getHost().equalsIgnoreCase(y.getHost()) && x.getPort() == y.getPort()
+          && x.getScheme().equalsIgnoreCase(y.getScheme());
+    } catch (RuntimeException ex) {
+      return false;
+    }
   }
 
   private void copyToClipboard(String text, String done) {
@@ -1310,7 +1538,7 @@ final class PlayerOverlay extends JPanel {
   }
 
   private void message(String text) {
-    JOptionPane.showMessageDialog(frame, I18n.t(text), "CosmiStream", JOptionPane.INFORMATION_MESSAGE);
+    Dialogs.message(frame, Dialogs.Kind.INFO, null, I18n.t(text));
   }
 
   /** Stops the embedded player and continues in the external player at the current position. */
@@ -1496,7 +1724,7 @@ final class PlayerOverlay extends JPanel {
 
     Theme.PillButton ipBtn = new Theme.PillButton(I18n.t("Enter IP…"), Theme.PillButton.Style.OUTLINE).compact();
     ipBtn.addActionListener(e -> {
-      String ip = JOptionPane.showInputDialog(dlg, I18n.t("%s receiver IP address (optionally ip:port):").formatted(what), "");
+      String ip = Dialogs.input(dlg, "Enter IP…", I18n.t("%s receiver IP address (optionally ip:port):").formatted(what), "", "Connect");
       if (ip == null || ip.isBlank()) return;
       ip = ip.trim();
       int port = kind == CastDiscovery.Kind.CHROMECAST ? CastDiscovery.CHROMECAST_PORT : CastDiscovery.FCAST_PORT;
@@ -1939,7 +2167,7 @@ final class PlayerOverlay extends JPanel {
 
   private void applySubtitleStyle() {
     for (Map.Entry<String, String> e : subtitleStyle(prefs).entrySet()) mpv.setPropertyString(e.getKey(), e.getValue());
-    liftedMargin = -1; // a new mpv / style: set the margin again
+    liftedMargin = osdMargin = -1; // a new mpv / style: set the margins again
     liftSubtitles();
   }
 
@@ -2007,10 +2235,11 @@ final class PlayerOverlay extends JPanel {
     spinner.setRunning(false);
     if (openingStage != null) openingStage.stopImmediately();
     if (mpv != null) mpv.close();
-    KodiRuntime.stopActiveProxy();
+    if (!proxyKept) KodiRuntime.stopActiveProxy();
     if (watchTogether != null) { watchTogether.close(); watchTogether = null; }
     endCast();
     if (torrent != null && !torrentHandedOff) torrent.close();
+    if (waitingDownload != null && services != null) services.playerClosed(waitingDownload);
     if (!Double.isNaN(volume)) prefs.setProperty("player.volume", String.valueOf(Math.round(volume)));
     rememberSubDelay();
   }
@@ -2095,7 +2324,7 @@ final class PlayerOverlay extends JPanel {
   private void failAndGoBack(String heading, String message) {
     if (stopped) return;
     goBack();
-    JOptionPane.showMessageDialog(frame, message, heading, JOptionPane.ERROR_MESSAGE);
+    Dialogs.message(frame, Dialogs.Kind.ERROR, heading, message);
   }
 
   /** mpv \u2192 EDT bridge: queue every update and drain them in one EDT task (time-pos changes per frame). */
@@ -2241,8 +2470,10 @@ final class PlayerOverlay extends JPanel {
           tracks = MpvTracks.parseTracks(v);
           tracksChanged = true;
           int[] dv = MpvTracks.dolbyVision(v);
-          if (dv != null && dolbyVisionProfile == null) {
-            dolbyVisionProfile = dv;
+          boolean found = dv != null && dolbyVisionProfile == null;
+          // Follows the file: the next one may be SDR.
+          dolbyVisionProfile = dv;
+          if (found) {
             // Dolby Vision found in the file itself (the name may not say so): per-frame peak detection for
             // dynamic tone mapping. The DoVi RPU / FEL are applied by gpu-next (mpv's default VO since 0.41).
             if (mpv != null && !mpv.isVlc()) mpv.setPropertyString("hdr-compute-peak", "yes");
@@ -2274,6 +2505,7 @@ final class PlayerOverlay extends JPanel {
     checkIntro();
     checkSegments();
     refreshAll();
+    refreshHdrBadge();
     if (loadErrorPending != null) {
       String err = loadErrorPending;
       loadErrorPending = null;
@@ -2651,6 +2883,13 @@ final class PlayerOverlay extends JPanel {
     };
   }
 
+  private void refreshHdrBadge() {
+    boolean dv = dolbyVisionProfile != null;
+    boolean moved = hdrBadge.set(HdrBadge.kindOf(videoParams, dv), HdrBadge.sentAsHdr(videoTargetParams),
+        hdrStatus(videoParams, videoTargetParams, dv));
+    if (moved && floating && streamActions.isVisible()) chromeLayer.relayout();
+  }
+
   private void refreshHealth() {
     if (torrent == null) return;
     TorrentStreamer.Stats s = torrentStats;
@@ -2690,6 +2929,11 @@ final class PlayerOverlay extends JPanel {
     topLeft.add(back, BorderLayout.WEST);
     topLeft.add(titleWrap, BorderLayout.CENTER);
 
+    hdrBadge.addActionListener(e -> {
+      if (canChangeHdr()) showHdrMenu(null, hdrBadge);
+      else toggleSide("stream");
+    });
+    streamActions.add(nf(hdrBadge));
     if (torrent != null) {
       signalChip.set(0, "Connecting\u2026");
       signalChip.addActionListener(e -> toggleSide("stream"));
@@ -3156,6 +3400,9 @@ final class PlayerOverlay extends JPanel {
     right.add(nf(shotBtn));
     castBtn.addActionListener(e -> showShareCastMenu(castBtn));
     right.add(nf(castBtn));
+    Theme.CircleIconButton externalBtn = new Theme.CircleIconButton(Theme.Icon.EXTERNAL, "Open in external player", 40);
+    externalBtn.addActionListener(e -> handOffToExternalPlayer());
+    right.add(nf(externalBtn));
     pipBtn.addActionListener(e -> setPip(!pipMode));
     right.add(nf(pipBtn));
     right.add(nf(fullscreenBtn));
@@ -3426,6 +3673,19 @@ final class PlayerOverlay extends JPanel {
     }
     if (!video.isEmpty() && realVideo.isEmpty()) {
       videoColumn.add(new OptionRow("Off", "Audio only", vid == 0, () -> selectTrack("video", 0)));
+    }
+    if (canChangeHdr()) {
+      sectionHeader(videoColumn, "HDR", null, VIDEO_ACCENT);
+      String cur = hdrPolicyOf(prefs);
+      for (String p : HDR_POLICIES) {
+        String about = switch (p) {
+          case "PASSTHROUGH" -> "Sends HDR to the screen as it is";
+          case "TONE_MAP" -> "Adapts HDR scene by scene to what the screen can show";
+          case "FORCE_SDR" -> "Always shows HDR video as SDR";
+          default -> "HDR when the screen supports it";
+        };
+        videoColumn.add(new OptionRow(I18n.display(hdrLabel(p)), I18n.display(about), p.equals(cur), () -> setHdrPolicy(p)));
+      }
     }
     sectionHeader(videoColumn, "Playback", null, VIDEO_ACCENT);
     videoColumn.add(stepper("Speed", speedLabel, () -> stepSpeed(-1), () -> stepSpeed(1),
@@ -4159,11 +4419,15 @@ final class PlayerOverlay extends JPanel {
     items.add(new Object[]{pipMode ? "Exit picture-in-picture" : "Picture-in-picture", "P", (Runnable) () -> setPip(!pipMode)});
     items.add(null);
     items.add(new Object[]{"Subtitles & audio\u2026", "T", (Runnable) () -> toggleSide("tracks")});
+    if (canChangeHdr()) items.add(new Object[]{hdrLabel(hdrPolicyOf(prefs)), "", (Runnable) () -> showHdrMenu(at, null)});
     items.add(new Object[]{"Slower", "[", (Runnable) () -> stepSpeed(-1)});
     items.add(new Object[]{"Faster", "]", (Runnable) () -> stepSpeed(1)});
     items.add(new Object[]{"Screenshot", "S", (Runnable) this::takeScreenshot});
     items.add(new Object[]{"Stream info", "", (Runnable) () -> toggleSide("stream")});
     if (ctx != null && !ctx.sources().isEmpty()) items.add(new Object[]{"Sources", "", (Runnable) () -> toggleSide("sources")});
+    if (canDownloadVideo() || canDownloadSubtitles()) items.add(null);
+    if (canDownloadSubtitles()) items.add(new Object[]{"Download subtitles\u2026", "", (Runnable) () -> showSubtitleDownloads(null, at)});
+    if (canDownloadVideo()) items.add(new Object[]{"Download video", "", (Runnable) this::downloadVideo});
     items.add(null);
     items.add(new Object[]{"Back", "Esc", (Runnable) this::goBack});
     showGlassMenu(items, at, null);
@@ -4563,6 +4827,9 @@ final class PlayerOverlay extends JPanel {
   /** mpv's own bottom margin for subtitles (in its 720-line script space). */
   private static final int SUB_MARGIN_Y = 22;
   private int liftedMargin = -1;
+  /** mpv's messages ("Resumed at 3:17…") sit at the top centre; their top margin, in the same script space. */
+  private static final int OSD_MARGIN_Y = 16;
+  private int osdMargin = -1;
 
   /**
    * Subtitles move up while the controls lie over the video, so the controls never cover them, and drop back when
@@ -4573,6 +4840,14 @@ final class PlayerOverlay extends JPanel {
     if (stopped || mpv == null || mpv.isVlc()) return;
     int margin = SUB_MARGIN_Y;
     int videoH = videoCanvas.getHeight();
+    // mpv's messages stay below the title: they were drawn behind it.
+    int top = OSD_MARGIN_Y;
+    int coveredTop = chromeShown ? coveredTop() : 0;
+    if (coveredTop > 0 && videoH > 0) top += (int) Math.round(Math.min(coveredTop, videoH * 0.4) * 720.0 / videoH);
+    if (top != osdMargin) {
+      osdMargin = top;
+      mpv.setPropertyString("osd-margin-y", Integer.toString(top));
+    }
     int covered = chromeShown ? coveredBottom() : 0;
     if (covered > 0 && videoH > 0) {
       margin += (int) Math.round(Math.min(covered, videoH * 0.4) * 720.0 / videoH);
@@ -4580,6 +4855,20 @@ final class PlayerOverlay extends JPanel {
     if (margin == liftedMargin) return;
     liftedMargin = margin;
     mpv.setPropertyString("sub-margin-y", Integer.toString(margin));
+  }
+
+  /** How many pixels of the video's top the title (and the age rating below it) covers on screen. */
+  private int coveredTop() {
+    int covered = 0;
+    try {
+      int videoTop = videoCanvas.getLocationOnScreen().y;
+      for (JComponent c : new JComponent[]{topLeft, ratingCard}) {
+        if (c != null && c.isShowing()) covered = Math.max(covered, c.getLocationOnScreen().y + c.getHeight() - videoTop);
+      }
+    } catch (java.awt.IllegalComponentStateException e) {
+      return 0; // not on screen (any more)
+    }
+    return covered;
   }
 
   /** How many pixels of the video's bottom the controls bar covers on screen (0: none, or not showing). */
@@ -4699,10 +4988,12 @@ final class PlayerOverlay extends JPanel {
     frame.addComponentListener(chromeFollower);
     frameWatcher = new java.awt.event.WindowAdapter() {
       @Override public void windowActivated(java.awt.event.WindowEvent e) {
+        otherAppActive = false;
         setChromeSuspended(false);
         activity();
       }
       @Override public void windowDeiconified(java.awt.event.WindowEvent e) {
+        otherAppActive = false;
         setChromeSuspended(false);
         activity();
       }
@@ -4712,7 +5003,10 @@ final class PlayerOverlay extends JPanel {
         Window to = e.getOppositeWindow();
         boolean ours = false;
         for (Window o = to; o != null; o = o.getOwner()) if (o == frame) ours = true;
-        if (!ours) setChromeSuspended(true);
+        if (!ours) {
+          otherAppActive = true;
+          setChromeSuspended(true);
+        }
       }
     };
     frame.addWindowListener(frameWatcher);
@@ -4747,6 +5041,9 @@ final class PlayerOverlay extends JPanel {
     glassBlurRegion = "";
   }
 
+  /** Our window was active and another application's took over (WINDOW_DEACTIVATED). */
+  private boolean otherAppActive;
+
   private boolean isIconified() {
     return (frame.getExtendedState() & Frame.ICONIFIED) != 0;
   }
@@ -4761,11 +5058,14 @@ final class PlayerOverlay extends JPanel {
 
   /**
    * Safety net for missed WINDOW_ACTIVATED events: resumes the chrome once our window is active again, or when the
-   * pointer moves over the (visible, non-minimised) video.
+   * pointer moves over the (visible, non-minimised) video. Not after another application took over: showing the
+   * controls again raised them, and with them the video and the app's window, over the window in use.
    */
   private void reconcileChromeSuspended(boolean pointerActivity) {
     if (!chromeSuspended || chromeWindow == null || isIconified()) return;
-    if (pointerActivity || ourWindowActive()) setChromeSuspended(false);
+    boolean active = ourWindowActive();
+    if (active) otherAppActive = false;
+    if (active || (pointerActivity && !otherAppActive)) setChromeSuspended(false);
   }
 
   private void setChromeSuspended(boolean s) {

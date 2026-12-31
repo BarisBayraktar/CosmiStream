@@ -54,6 +54,8 @@ final class JellyfinPlayback implements PlayerOverlay.Context {
   private final Map<String, Integer> subIndexByUrl = new java.util.concurrent.ConcurrentHashMap<>();
   private volatile boolean stopped;
 
+  JellyfinClient.Item item() { return item; }
+
   private JellyfinPlayback(JellyfinClient client, JellyfinClient.Item item, JellyfinClient.PlaybackInfo info,
                            Executor io, Host host) {
     this.client = client;

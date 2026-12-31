@@ -213,6 +213,17 @@ En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/Cosm
 sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
 çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
 
+**0.7.5**
+
+- **Daha küçük Android uygulamaları**: telefon uygulaması yaklaşık 37 MB, Android TV uygulaması yaklaşık 15 MB
+  küçüldü.
+- **Ana sayfadan devam**: bir bölüm bitince sonraki bölüm aynı kaynaktan başlar.
+- **Harici oynatıcı**: masaüstünde ve Android'de oynatıcıda kendi düğmesi var. Telefonda oynatıcıda daha az düğme ve
+  sekmeli bir panel vardır; eşitleme, görüntü ve HDR Daha fazla altındadır.
+- **HDR rozeti**: oynatıcı HDR10, HDR10+, HLG veya Dolby Vision'ı gösterir.
+- Marketplace'te topluluğun CloudStream depoları; bir başlık yeniden açıldığında kaynak listesi artık eksilmez.
+- Yeni güncelleme, yenilikler ve ileti pencereleri ile birçok çeviri.
+
 **0.7.4**
 
 - **Eklentiler verilerinizden uzak tutulur**: Android'de CloudStream eklentileri yalıtılmış bir işlemde çalışır;

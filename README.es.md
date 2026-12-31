@@ -210,6 +210,17 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.5**
+
+- **Apps de Android más pequeñas**: la del teléfono ocupa unos 37 MB menos y la de Android TV unos 15 MB menos.
+- **Continuar desde Inicio**: al terminar un episodio, el siguiente empieza desde la misma fuente.
+- **Reproductor externo**: un botón propio en el reproductor, en el escritorio y en Android. En teléfonos el
+  reproductor tiene menos botones y un panel con pestañas; sincronización, imagen y HDR están en Más.
+- **Distintivo HDR**: el reproductor muestra HDR10, HDR10+, HLG o Dolby Vision.
+- Repositorios de CloudStream de la comunidad en el Marketplace; las listas de fuentes ya no pierden entradas al
+  volver a abrir un título.
+- Nuevas ventanas de actualización, novedades y mensajes, y muchas traducciones.
+
 **0.7.4**
 
 - **Los complementos, lejos de tus datos**: en Android, los plugins de CloudStream se ejecutan en un proceso

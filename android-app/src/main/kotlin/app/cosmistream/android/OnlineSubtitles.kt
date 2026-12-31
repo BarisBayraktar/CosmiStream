@@ -1,7 +1,11 @@
 package app.cosmistream.android
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -132,5 +136,33 @@ internal object OnlineSubtitles {
         tmp.writeBytes(bytes)
         if (!tmp.renameTo(file)) { tmp.delete(); throw IOException("Couldn't save the subtitle") }
         return file
+    }
+
+    /**
+     * Copies a downloaded subtitle to the shared Download/CosmiStream folder (before Android 10 the app's own movie
+     * folder, which needs no permission) as [name] plus its type. Returns where it is. Blocking.
+     */
+    fun saveToDownloads(ctx: Context, from: File, name: String): String {
+        val file = (DownloadMath.sanitizeFileName(name) ?: "Subtitle") + "." + from.extension
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val dir = Downloads.baseDir(ctx).apply { mkdirs() }
+            return from.copyTo(File(dir, file), overwrite = true).path
+        }
+        val folder = Environment.DIRECTORY_DOWNLOADS + "/CosmiStream"
+        val cr = ctx.contentResolver
+        // No type a subtitle has is known to every Android version, and a wrong one gets an extension added.
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+        }
+        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Couldn't create the file")
+        try {
+            (cr.openOutputStream(uri) ?: throw IOException("Couldn't create the file")).use { out -> from.inputStream().use { it.copyTo(out) } }
+        } catch (e: Exception) {
+            runCatching { cr.delete(uri, null, null) }
+            throw e
+        }
+        return "$folder/$file"
     }
 }

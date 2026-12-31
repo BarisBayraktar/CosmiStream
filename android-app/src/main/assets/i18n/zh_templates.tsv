@@ -290,3 +290,8 @@ Connected as {0}  ·  episodes you finish update your list	已以 {0} 身份连�
 Approve CosmiStream on the {0} page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.	请在浏览器中打开的 {0} 页面上批准 CosmiStream。当浏览器询问是否打开 CosmiStream 时，选择允许即可完成。
 Couldn't load some repositories: {0}	部分仓库无法加载：{0}
 ↓ {0}  ·  stream needs ~{1}	↓ {0}  ·  流需要约 {1}
+Local profile · {0} profiles	本地个人资料 · {0} 个
+Added {0}	已添加：{0}
+Queue · {0} / {1}	队列 · {0} / {1}
+Updating {0} / {1}…	正在更新 {0} / {1}…
+YouTube changed something the extractor doesn't understand yet ({0}). An app update usually fixes this.	YouTube 更改了应用尚不支持的内容（{0}）。通常更新应用即可解决。

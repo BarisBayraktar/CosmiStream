@@ -1826,3 +1826,51 @@ Seekable	Przewijalny
 Output	Wyjście
 Waiting for peer statistics	Oczekiwanie na statystyki peerów
 Finished	Ukończono
+You share while you watch	Oglądając, udostępniasz
+While it plays or downloads, your device also uploads to other people.	Podczas odtwarzania lub pobierania urządzenie wysyła też dane do innych osób.
+Your IP address is visible	Twój adres IP jest widoczny
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	Widzą go wszyscy udostępniający ten torrent oraz każdy, kto go monitoruje. Rozważ użycie zaufanej sieci VPN.
+Make sure you may watch it	Upewnij się, że możesz to oglądać
+HDR: Auto	HDR: Automatycznie
+HDR: Always on	HDR: Zawsze włączone
+HDR: Tone map	HDR: Mapowanie tonów
+HDR: Off (SDR)	HDR: Wyłączone (SDR)
+Sends HDR to the screen as it is	Wysyła HDR na ekran bez zmian
+Adapts HDR to what the screen can show	Dostosowuje HDR do możliwości ekranu
+Always shows HDR video as SDR	Zawsze pokazuje wideo HDR jako SDR
+HDR when the screen supports it	HDR, gdy ekran je obsługuje
+This screen doesn't report HDR support	Ten ekran nie zgłasza obsługi HDR
+HDR can't be changed for this video	Nie można zmienić HDR dla tego wideo
+Download video	Pobierz wideo
+Download subtitles	Pobierz napisy
+Keeps downloading while you watch	Pobiera dalej podczas oglądania
+Choose the ones to save	Wybierz, które zapisać
+Looking up the title…	Wyszukiwanie tytułu…
+Needs the title's IMDb id	Wymaga identyfikatora IMDb tytułu
+Subtitles saved to	Napisy zapisano w
+Couldn't save the subtitles	Nie udało się zapisać napisów
+Local profile · 1 profile	Profil lokalny · 1 profil
+Community repositories	Repozytoria społeczności
+Hide community repositories	Ukryj repozytoria społeczności
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Z wiki CloudStream, pisanej przez wolontariuszy. CosmiStream nie sprawdza tych repozytoriów, a niektóre oferują filmy i seriale bez zezwolenia.
+Loading community repositories…	Wczytywanie repozytoriów społeczności…
+Couldn't load the CloudStream wiki	Nie udało się wczytać wiki CloudStream
+The wiki warns about unwanted features in this repository	Wiki ostrzega przed niechcianymi funkcjami w tym repozytorium
+Added	Dodano
+This removes the profile and its photo from this device.	Usuwa profil i jego zdjęcie z tego urządzenia.
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	Wtyczki CloudStream i dodatki Kodi to programy napisane przez osoby trzecie. Działają wewnątrz CosmiStream i mają dostęp do Twoich kont, sieci i tego, co oglądasz. CosmiStream ich nie sprawdza.\n\nDodawaj repozytoria i dodatki tylko z zaufanych źródeł.
+Repository	Repozytorium
+Warning	Ostrzeżenie
+External player	Zewnętrzny odtwarzacz
++ Add URL	+ Dodaj URL
+Online (Built-in)	Online (wbudowane)
+‹ Prev CH	‹ Poprz. kanał
+Autoplay: on	Autoodtwarzanie: wł.
+Autoplay: off	Autoodtwarzanie: wył.
+Next video	Następny film
+Sponsor	Sponsor
+views	wyświetleń
+watching	widzów
+subscribers	subskrybentów
+videos	filmów
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	Konto Google nie jest używane: subskrypcje, historia i Do obejrzenia zostają na tym urządzeniu. Filmy są odtwarzane bezpośrednio z YouTube bez reklam; filmy z ograniczeniem wiekowym, tylko dla członków i zablokowane w regionie nie są odtwarzane.

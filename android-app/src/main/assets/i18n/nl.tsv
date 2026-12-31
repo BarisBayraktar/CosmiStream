@@ -1826,3 +1826,51 @@ Seekable	Doorzoekbaar
 Output	Uitvoer
 Waiting for peer statistics	Wachten op peerstatistieken
 Finished	Voltooid
+You share while you watch	Je deelt terwijl je kijkt
+While it plays or downloads, your device also uploads to other people.	Tijdens het afspelen of downloaden uploadt je apparaat ook naar anderen.
+Your IP address is visible	Je IP-adres is zichtbaar
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	Iedereen die deze torrent deelt kan het zien, net als iedereen die hem in de gaten houdt. Overweeg een VPN die je vertrouwt.
+Make sure you may watch it	Controleer of je het mag bekijken
+HDR: Auto	HDR: Automatisch
+HDR: Always on	HDR: Altijd aan
+HDR: Tone map	HDR: Tone mapping
+HDR: Off (SDR)	HDR: Uit (SDR)
+Sends HDR to the screen as it is	Stuurt HDR ongewijzigd naar het scherm
+Adapts HDR to what the screen can show	Past HDR aan op wat het scherm kan tonen
+Always shows HDR video as SDR	Toont HDR-video altijd als SDR
+HDR when the screen supports it	HDR als het scherm het ondersteunt
+This screen doesn't report HDR support	Dit scherm meldt geen HDR-ondersteuning
+HDR can't be changed for this video	HDR kan voor deze video niet worden gewijzigd
+Download video	Video downloaden
+Download subtitles	Ondertitels downloaden
+Keeps downloading while you watch	Downloadt door terwijl je kijkt
+Choose the ones to save	Kies welke je wilt opslaan
+Looking up the title…	Titel opzoeken…
+Needs the title's IMDb id	Heeft de IMDb-id van de titel nodig
+Subtitles saved to	Ondertitels opgeslagen in
+Couldn't save the subtitles	Ondertitels opslaan mislukt
+Local profile · 1 profile	Lokaal profiel · 1 profiel
+Community repositories	Communityrepository's
+Hide community repositories	Communityrepository's verbergen
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Uit de CloudStream-wiki, geschreven door vrijwilligers. CosmiStream controleert deze repository's niet en sommige bieden films en series zonder toestemming aan.
+Loading community repositories…	Communityrepository's laden…
+Couldn't load the CloudStream wiki	Kan de CloudStream-wiki niet laden
+The wiki warns about unwanted features in this repository	De wiki waarschuwt voor ongewenste functies in deze repository
+Added	Toegevoegd
+This removes the profile and its photo from this device.	Verwijdert het profiel en de foto van dit apparaat.
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	CloudStream-plug-ins en Kodi-add-ons zijn programma's van derden. Ze draaien in CosmiStream en hebben toegang tot je accounts, je netwerk en wat je bekijkt. CosmiStream controleert ze niet.\n\nVoeg alleen repository's en add-ons toe van bronnen die je vertrouwt.
+Repository	Repository
+Warning	Waarschuwing
+External player	Externe speler
++ Add URL	+ URL toevoegen
+Online (Built-in)	Online (ingebouwd)
+‹ Prev CH	‹ Vorig kanaal
+Autoplay: on	Automatisch afspelen: aan
+Autoplay: off	Automatisch afspelen: uit
+Next video	Volgende video
+Sponsor	Sponsor
+views	weergaven
+watching	kijkers
+subscribers	abonnees
+videos	video's
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	Er wordt geen Google-account gebruikt: abonnementen, geschiedenis en Later bekijken blijven op dit apparaat. Video's komen rechtstreeks van YouTube zonder advertenties; video's met leeftijdsgrens, alleen voor leden of geblokkeerd in je regio worden niet afgespeeld.

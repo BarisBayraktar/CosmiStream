@@ -365,7 +365,7 @@ final class DownloadsUi {
       case FAILED -> parts.add(it.error != null ? it.error : "Unknown error");
       case QUEUED -> {
         if (it.done > 0 && it.total > 0) parts.add(Math.round(it.progress() * 100) + "% of " + Downloads.size(it.total));
-        else parts.add("waiting for a free slot");
+        else parts.add(it.note != null ? it.note : "waiting for a free slot");
       }
       default -> {
         if (it.total > 0) {
@@ -388,17 +388,17 @@ final class DownloadsUi {
   }
 
   private void confirmCancel(Downloads.Item it) {
-    int ok = JOptionPane.showConfirmDialog(app.frame(),
-        "Cancel downloading \"" + it.title + "\" and delete the partial file?", "Cancel download",
-        JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-    if (ok == JOptionPane.OK_OPTION) downloads.cancel(it);
+    if (Dialogs.confirmLoss(app.frame(), "Cancel download?",
+        new Object[]{it.title, "What has been downloaded so far is deleted."}, "Keep downloading", "Cancel download")) {
+      downloads.cancel(it);
+    }
   }
 
   private void confirmDelete(Downloads.Item it) {
-    int ok = JOptionPane.showConfirmDialog(app.frame(),
-        "Delete \"" + (it.fileName != null ? it.fileName : it.title) + "\" from disk?", "Delete file",
-        JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-    if (ok == JOptionPane.OK_OPTION) downloads.remove(it, true);
+    if (Dialogs.confirmLoss(app.frame(), "Delete file",
+        "Delete \"" + (it.fileName != null ? it.fileName : it.title) + "\" from disk?", "Cancel", "Delete")) {
+      downloads.remove(it, true);
+    }
   }
 
   /** Opens {@code dir} in the file manager (in the background; nothing happens when it doesn't exist). */

@@ -202,7 +202,7 @@ final class Cinemeta {
         .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
   }
 
-  /** {name, year, image} from IMDb's suggestion API for one id; empty array on any failure. */
+  /** {name, year, image, stars, kind} from IMDb's suggestion API for one id; empty array on any failure. */
   private static String[] imdbBasics(String id) {
     try {
       Map<String, Object> root = Json.obj(Json.parse(
@@ -219,7 +219,8 @@ final class Cinemeta {
         String url = img == null ? null : Json.str(img, "imageUrl");
         String stars = Json.str(e, "s");
         return new String[]{l.trim(), y == null ? "" : String.valueOf(y),
-            url != null && url.startsWith("https://") ? url : "", stars == null ? "" : stars.trim()};
+            url != null && url.startsWith("https://") ? url : "", stars == null ? "" : stars.trim(),
+            firstNonBlank(Json.str(e, "qid"), "")};
       }
     } catch (Exception ignored) {
       // IMDb unreachable: keep Cinemeta's data
@@ -228,16 +229,23 @@ final class Cinemeta {
   }
 
   /**
-   * Looks a title up by id when its type is unknown (e.g. a library entry): tries series, then movie.
-   * (Cinemeta's movie endpoint can answer a series id with an unrelated movie, while its series endpoint
-   * answers a movie id with an empty object.)
+   * Looks a title up by id when its type is unknown (e.g. a library entry): IMDb says which it is, else series, then movie.
+   * (Cinemeta answers for the wrong type too, with another title's data: the series of tt0137523, Fight Club, is a
+   * cartoon, and the movie of tt0903747, Breaking Bad, is "Mirror".)
    */
   static Meta metaAnyType(String id) throws IOException {
+    String[] imdb = IMDB_BASICS.computeIfAbsent(id, Cinemeta::imdbBasics);
+    boolean series = seriesFirst(imdb.length < 5 ? "" : imdb[4]);
     try {
-      return meta("series", id);
+      return meta(series ? "series" : "movie", id);
     } catch (IOException ex) {
-      return meta("movie", id);
+      return meta(series ? "movie" : "series", id);
     }
+  }
+
+  /** From IMDb's kind of a title ("movie", "tvMovie", "tvSeries", "tvMiniSeries"...); "" when it isn't known. */
+  static boolean seriesFirst(String kind) {
+    return kind.isEmpty() || kind.equals("tvSeries") || kind.equals("tvMiniSeries");
   }
 
   private static Map<String, Object> parse(String body) throws IOException {

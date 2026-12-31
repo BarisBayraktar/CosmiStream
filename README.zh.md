@@ -208,6 +208,15 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 
 以下是最新版本；完整说明见[所有版本](https://codefloe.com/BarisBayraktar/CosmiStream/releases)。桌面版、Android 和 Android TV 应用在安装更新之前会显示**新功能**，列出自您当前版本以来每个版本的说明（最多最近 10 个）。
 
+**0.7.5**
+
+- **Android 应用更小**：手机版减小约 37 MB，Android TV 版减小约 15 MB。
+- **从主页继续观看**：看完一集后，下一集会从同一来源开始。
+- **外部播放器**：桌面版和 Android 播放器中有了单独的按钮。手机上按钮更少，并有带标签页的面板；同步、画面和 HDR 在“更多”中。
+- **HDR 标识**：播放器会显示 HDR10、HDR10+、HLG 或 Dolby Vision。
+- Marketplace 新增社区 CloudStream 仓库；重新打开影片时来源列表不再丢失条目。
+- 全新的更新、新功能和消息窗口，以及大量翻译。
+
 **0.7.4**
 
 - **插件与您的数据隔离**：在 Android 上，CloudStream 插件在隔离进程中运行；设备支持时，Kodi 插件也是如此。Windows 和 macOS 现在也在沙盒中运行插件，而在 GNU/Linux 上没有沙盒时插件不再运行。

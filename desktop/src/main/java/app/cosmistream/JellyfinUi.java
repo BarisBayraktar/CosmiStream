@@ -235,7 +235,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     try {
       app.downloadJellyfin(title, ep, it.id, c.downloadUrl(it.id));
     } catch (JellyfinClient.JellyfinException ex) {
-      JOptionPane.showMessageDialog(app.frame(), ex.getMessage(), "Jellyfin", JOptionPane.WARNING_MESSAGE);
+      Dialogs.message(app.frame(), Dialogs.Kind.WARNING, "Jellyfin", ex.getMessage());
     }
   }
 
@@ -254,8 +254,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     async(-1, () -> JellyfinPlayback.prepare(c, item, resume, io, this), p -> {
       music.stop();
       app.playJellyfin(p.title(), p.subtitle(), p.source(), p.context());
-    }, err -> JOptionPane.showMessageDialog(app.frame(), "Couldn't play \"" + item.name + "\":\n" + err, "Jellyfin",
-        JOptionPane.ERROR_MESSAGE));
+    }, err -> Dialogs.message(app.frame(), Dialogs.Kind.ERROR, "Jellyfin", "Couldn't play \"" + item.name + "\":\n" + err));
   }
 
   @Override public void playNext(JellyfinClient.Item next) { play(next, false); }
@@ -278,8 +277,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     }, ok -> {
       homeFetchedAt = 0;
       if (after != null) after.run();
-    }, err -> JOptionPane.showMessageDialog(app.frame(), "Couldn't update \"" + item.name + "\":\n" + err, "Jellyfin",
-        JOptionPane.ERROR_MESSAGE));
+    }, err -> Dialogs.message(app.frame(), Dialogs.Kind.ERROR, "Jellyfin", "Couldn't update \"" + item.name + "\":\n" + err));
   }
 
   // =========================================================================================================
@@ -1883,8 +1881,8 @@ final class JellyfinUi implements JellyfinPlayback.Host {
         return;
       }
       String insecure = JellyfinClient.insecureServerWarning(addr);
-      if (insecure != null && JOptionPane.showConfirmDialog(server, insecure + "\n\nSign in anyway?",
-          "Unencrypted Connection", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+      if (insecure != null && !Dialogs.confirm(server, Dialogs.Kind.WARNING, "Unencrypted Connection",
+          insecure, "Sign in anyway")) {
         java.util.Arrays.fill(pwChars, '\0');
         return;
       }

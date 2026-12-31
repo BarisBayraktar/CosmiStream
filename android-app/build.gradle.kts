@@ -5,14 +5,34 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import com.android.build.api.variant.FilterConfiguration
+import java.io.DataOutputStream
+import java.io.FilterOutputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.tukaani.xz.ARM64Options
+import org.tukaani.xz.ARMThumbOptions
+import org.tukaani.xz.FilterOptions
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.X86Options
+import org.tukaani.xz.XZOutputStream
+
+buildscript {
+    repositories { mavenCentral() }
+    // Packs the download tools (PackTools below).
+    dependencies { classpath("org.tukaani:xz:1.13") }
+}
 
 plugins {
     id("com.android.application")
     kotlin("android")
 }
 
-val baseVersionCode = 44
+val baseVersionCode = 45
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -31,7 +51,11 @@ android {
         minSdk = 26 // Android 8.0: libmpv and the isolated CloudStream plugins need it
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.7.4"
+        versionName = "0.7.5"
+        // The app's own languages (assets/i18n): the libraries bring their few texts in some eighty.
+        @Suppress("DEPRECATION")
+        resourceConfigurations += listOf("en", "ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "pt-rBR", "pt-rPT",
+            "ru", "tr", "zh", "zh-rCN", "zh-rHK", "zh-rTW")
         // packaging/android-plugin-vm-test.sh: plugin isolation, checked in an emulator.
         // packaging/android-kodi-vm-test.sh passes its own.
         testInstrumentationRunner = providers.gradleProperty("vmRunner").orNull ?: "app.cosmistream.android.cs.CsVmTest"
@@ -79,12 +103,18 @@ android {
             useLegacyPackaging = true
             // Both libmpv and libvlc-all ship libc++_shared.so; keep one copy per ABI.
             pickFirsts += "**/libc++_shared.so"
+            // Shipped as libpython.xz.so and libffmpeg.xz.so instead (PackTools below), much smaller.
+            excludes += setOf("**/libpython.zip.so", "**/libffmpeg.zip.so")
+            // libpython.xz.so refers to these by checksum, so they have to stay as they are.
+            keepDebugSymbols += setOf("**/libkpy*.so", "**/libsqlite3.so", "**/libandroid-support.so")
         }
         resources {
             // Licence / index files that several of the CloudStream library's dependencies all ship.
             excludes += setOf(
                 "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/LICENSE.md", "META-INF/NOTICE.md",
-                "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/*.version"
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/*.version",
+                // Sources of protobuf's own messages, which nothing reads at run time.
+                "google/**/*.proto"
             )
             pickFirsts += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/io.netty.versions.properties")
         }
@@ -136,6 +166,8 @@ androidComponents {
     onVariants { variant ->
         val tv = variant.flavorName == "tv"
         val debug = variant.buildType == "debug"
+        // The phone app ships it as libvlc.xz.so (PackTools below).
+        if (!tv) variant.packaging.jniLibs.excludes.add("**/libvlc.so")
         variant.manifestPlaceholders.put("appLabel", "CosmiStream" + (if (tv) " TV" else "") + (if (debug) " Debug" else ""))
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
@@ -157,6 +189,7 @@ androidComponents {
 // QrCodeTest writes PBM files for checking with zbarimg when run with -Pqr.dump=<dir>.
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("qr.dump").orNull?.let { systemProperty("qr.dump", it) }
+    providers.gradleProperty("pack.check").orNull?.let { systemProperty("pack.check", it) } // PackedToolsTest
 }
 
 kotlin {
@@ -221,6 +254,8 @@ dependencies {
     // FFmpeg only for downloads, which the TV app doesn't offer (YtDlp works without it).
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     "mobileImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    // Unpacks libpython.xz.so and libffmpeg.xz.so (PackedTools).
+    implementation("org.tukaani:xz:1.13")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Calls into CPython in the isolated Kodi add-on process (no JNI code of our own, so no NDK).
     implementation("net.java.dev.jna:jna:5.17.0@aar")
@@ -392,6 +427,228 @@ val extractKodiPython = tasks.register<ExtractKodiPython>("extractKodiPython") {
 android { sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/kodi-python")) }
 tasks.matching { it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("NativeLibs")) }
     .configureEach { dependsOn(extractKodiPython) }
+
+// youtubedl-android ships Python and FFmpeg as zips inside its native libraries, half of the APK's size. PackTools
+// writes the same files as one xz stream each, which app/cosmistream/android/PackedTools.kt unpacks on first use:
+//  - libraries nothing links to (gio, FFTW's other precisions, ncurses…), static libraries and tests are left out,
+//  - files the APK already holds for the isolated Kodi process (ExtractKodiPython) are only referred to,
+//  - yt-dlp's own zip goes in uncompressed, so that it is compressed together with Python's library.
+// The file: "CSPK", a version byte, the SHA-256 of the contents, then the xz stream of entries (see [write]).
+@CacheableTask
+abstract class PackTools : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val jni: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val resources: ConfigurableFileCollection
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val kodi: DirectoryProperty
+    @get:OutputDirectory abstract val python: DirectoryProperty
+    @get:OutputDirectory abstract val ffmpeg: DirectoryProperty
+    @get:OutputDirectory abstract val vlc: DirectoryProperty
+
+    private class Item(val name: String, val data: ByteArray, val link: Boolean)
+
+    @TaskAction
+    fun pack() {
+        val files = jni.asFileTree.files
+        fun find(abi: String, name: String) = files.firstOrNull { it.name == name && it.parentFile.name == abi }
+            ?: error("$name for $abi not found in youtubedl-android")
+        val ytdlp = resources.asFileTree.files.single { it.name == "ytdlp" && it.parentFile.name == "raw" }
+        listOf(python, ffmpeg, vlc).forEach { it.get().asFile.deleteRecursively() }
+        // Each encoder takes up to 200 MB.
+        val pool = Executors.newFixedThreadPool(minOf(4, Runtime.getRuntime().availableProcessors()))
+        try {
+            val jobs = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").flatMap { abi ->
+                val py = unzip(find(abi, "libpython.zip.so")).filter { wantedPython(it.name) }
+                val ff = unzip(find(abi, "libffmpeg.zip.so")).filter { LIBRARY.matches(it.name) }
+                val starts = listOf("libpython.so", "libqjs.so", "libffmpeg.so", "libffprobe.so").map { find(abi, it).readBytes() } +
+                    py.filter { !it.link && it.name.endsWith(".so") && !LIBRARY.matches(it.name) }.map { it.data }
+                val used = reachable(starts, py, ff)
+                val shared = kodi.get().asFile.resolve(abi).listFiles().orEmpty().associateBy { sha(it.readBytes()) }
+                listOf(
+                    Callable { write(python.get().asFile.resolve("$abi/libpython.xz.so"), abi, py.filter { it in used || !LIBRARY.matches(it.name) }, shared, ytdlp) },
+                    Callable { write(ffmpeg.get().asFile.resolve("$abi/libffmpeg.xz.so"), abi, ff.filter { it in used }, emptyMap(), null) },
+                    // The backup player: most people never need it.
+                    Callable { write(vlc.get().asFile.resolve("$abi/libvlc.xz.so"), abi, listOf(Item("libvlc.so", find(abi, "libvlc.so").readBytes(), false)), emptyMap(), null) }
+                )
+            }
+            pool.invokeAll(jobs).forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun wantedPython(name: String): Boolean {
+        if (LIBRARY.matches(name)) return true
+        if (!name.startsWith("usr/lib/python3.12/")) return name.startsWith("usr/etc/tls/") || name.startsWith("usr/lib/ossl-modules/")
+        val rel = name.removePrefix("usr/lib/python3.12/")
+        val file = rel.substringAfterLast('/')
+        if (rel.startsWith("lib-dynload/")) return SKIP_MODULES.none { file.startsWith(it) }
+        return (file.endsWith(".py") || file.endsWith(".so")) && rel.substringBefore('/') !in SKIP_PACKAGES &&
+            "/test/" !in "/$rel" && "/tests/" !in "/$rel"
+    }
+
+    /** The zip's files; a symbolic link has its target as [Item.data]. */
+    private fun unzip(file: File): List<Item> {
+        val raw = file.readBytes()
+        val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        var end = raw.size - 22
+        while (buf.getInt(end) != 0x06054b50) end--
+        var at = buf.getInt(end + 16)
+        val links = HashSet<String>()
+        repeat(buf.getShort(end + 10).toInt() and 0xffff) {
+            check(buf.getInt(at) == 0x02014b50) { "${file.name}: damaged" }
+            val length = buf.getShort(at + 28).toInt() and 0xffff
+            if (buf.getInt(at + 38) ushr 28 == 0xA) links += String(raw, at + 46, length)
+            at += 46 + length + (buf.getShort(at + 30).toInt() and 0xffff) + (buf.getShort(at + 32).toInt() and 0xffff)
+        }
+        return ZipFile(file).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory }
+                .map { e -> Item(e.name, zip.getInputStream(e).use { it.readBytes() }, e.name in links) }
+                .sortedBy { it.name }.toList()
+        }
+    }
+
+    /** What the programs and modules in [starts] link to, directly or not. Python's folder is searched first, as on the device. */
+    private fun reachable(starts: List<ByteArray>, vararg folders: List<Item>): Set<Item> {
+        val byName = folders.map { f -> f.filter { LIBRARY.matches(it.name) }.associateBy { it.name.substringAfterLast('/') } }
+        val used = LinkedHashSet<Item>()
+        val open = ArrayDeque(starts)
+        while (open.isNotEmpty()) for (name in needed(open.removeFirst())) {
+            val folder = byName.firstOrNull { name in it }
+            if (folder == null) {
+                check(name in SYSTEM) { "youtubedl-android needs $name, which it doesn't have" }
+                continue
+            }
+            var item = folder.getValue(name)
+            while (used.add(item)) {
+                if (!item.link) { open += item.data; break }
+                val target = String(item.data).substringAfterLast('/')
+                item = folder[target] ?: error("${item.name}: link to nothing")
+            }
+        }
+        return used
+    }
+
+    /** The DT_NEEDED names of an ELF file. */
+    private fun needed(elf: ByteArray): List<String> {
+        val b = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
+        if (elf.size < 64 || b.getInt(0) != 0x464c457f) return emptyList()
+        val wide = elf[4].toInt() == 2
+        fun word(at: Int) = if (wide) b.getLong(at).toInt() else b.getInt(at)
+        val table = word(if (wide) 32 else 28)
+        val step = b.getShort(if (wide) 54 else 42).toInt()
+        // type, file offset, address, size in the file
+        val segments = (0 until b.getShort(if (wide) 56 else 44)).map { table + it * step }.map { p ->
+            if (wide) listOf(b.getInt(p), word(p + 8), word(p + 16), word(p + 32)) else listOf(b.getInt(p), b.getInt(p + 4), b.getInt(p + 8), b.getInt(p + 16))
+        }
+        val dynamic = segments.firstOrNull { it[0] == 2 } ?: return emptyList()
+        val size = if (wide) 8 else 4
+        val tags = (dynamic[1] until dynamic[1] + dynamic[3] step size * 2).map { word(it) to word(it + size) }.takeWhile { it.first != 0 }
+        val address = tags.first { it.first == 5 }.second
+        val segment = segments.first { it[0] == 1 && address >= it[2] && address < it[2] + it[3] }
+        val strings = segment[1] + address - segment[2]
+        return tags.filter { it.first == 1 }.map { (_, v) ->
+            val from = strings + v
+            String(elf, from, (from until elf.size).first { elf[it].toInt() == 0 } - from)
+        }
+    }
+
+    private fun write(target: File, abi: String, items: List<Item>, shared: Map<String, File>, ytdlp: File?) {
+        val (links, files) = items.partition { it.link }
+        val (copies, own) = files.partition { sha(it.data) in shared }
+        val (binaries, texts) = own.partition { it.name.contains(".so") }
+        val names = own.map { it.name } + copies.map { it.name }
+        // Machine code and text in blocks of their own, each with settings that suit it.
+        val dictionary = LZMA2Options(9).apply { dictSize = 16 shl 20; niceLen = 273; depthLimit = 512 }
+        fun lzma(lc: Int, lp: Int, pb: Int) = (dictionary.clone() as LZMA2Options).apply { setLcLp(lc, lp); setPb(pb) }
+        val code: Array<FilterOptions> = when (abi) {
+            "arm64-v8a" -> arrayOf(ARM64Options(), lzma(2, 2, 2))
+            "armeabi-v7a" -> arrayOf(ARMThumbOptions(), lzma(2, 1, 1))
+            else -> arrayOf(X86Options(), lzma(3, 0, 1))
+        }
+        val packed = ByteArrayOutputStream()
+        val digest = MessageDigest.getInstance("SHA-256")
+        val xz = XZOutputStream(packed, code, org.tukaani.xz.XZ.CHECK_CRC32)
+        var written = 0L
+        val out = DataOutputStream(object : FilterOutputStream(xz) {
+            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                xz.write(b, off, len); digest.update(b, off, len); written += len
+            }
+            override fun flush() = Unit
+        })
+        /** 1 = a file: name, size, up to 15 zero bytes to the next multiple of 16 (code filters need it), contents. */
+        fun file(name: String, data: ByteArray) {
+            out.writeByte(1); out.writeUTF(name); out.writeInt(data.size)
+            out.write(ByteArray(((16 - written % 16) % 16).toInt()))
+            out.write(data)
+        }
+        binaries.forEach { file(it.name, it.data) }
+        xz.endBlock()
+        xz.updateFilters(lzma(4, 0, 0))
+        texts.forEach { file(it.name, it.data) }
+        /** 2 = a symbolic link: name, target. */
+        for (l in links) if (resolves(l, links, names)) { out.writeByte(2); out.writeUTF(l.name); out.writeUTF(String(l.data)) }
+        /** 3 = a file the APK also has among its libraries: name, library, size, CRC-32. */
+        for (c in copies) {
+            out.writeByte(3); out.writeUTF(c.name); out.writeUTF(shared.getValue(sha(c.data)).name)
+            out.writeInt(c.data.size); out.writeInt(CRC32().apply { update(c.data) }.value.toInt())
+        }
+        /** 4 = yt-dlp: the number of files in its zip, then for each the name, the size and the contents. */
+        if (ytdlp != null) ZipFile(ytdlp).use { zip ->
+            val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
+            out.writeByte(4); out.writeInt(entries.size)
+            for (e in entries) {
+                val data = zip.getInputStream(e).use { it.readBytes() }
+                out.writeUTF(e.name); out.writeInt(data.size); out.write(data)
+            }
+        }
+        out.writeByte(0)
+        xz.finish()
+        target.parentFile.mkdirs()
+        target.outputStream().use { it.write("CSPK\u0001".toByteArray()); it.write(digest.digest()); packed.writeTo(it) }
+    }
+
+    private fun resolves(link: Item, links: List<Item>, names: List<String>): Boolean {
+        var name = link.name
+        repeat(5) {
+            val next = links.firstOrNull { it.name == name } ?: return name in names
+            name = name.substringBeforeLast('/') + "/" + String(next.data)
+        }
+        return false
+    }
+
+    private fun sha(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        /** A shared library right in usr/lib. */
+        val LIBRARY = Regex("usr/lib/[^/]+\\.so(\\.[0-9.]+)?")
+        val SYSTEM = setOf("libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libmediandk.so", "libOpenSLES.so", "libEGL.so", "libGLESv2.so")
+        val SKIP_MODULES = listOf("_test", "_xx", "xx", "_ctypes_test", "_curses", "_dbm", "_gdbm", "readline", "ossaudiodev")
+        val SKIP_PACKAGES = setOf("idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "curses", "venv")
+    }
+}
+
+val packTools = tasks.register<PackTools>("packTools") {
+    fun artifacts(type: String) = configurations.named("mobileReleaseRuntimeClasspath").map { cfg ->
+        cfg.incoming.artifactView {
+            attributes.attribute(Attribute.of("artifactType", String::class.java), type)
+            componentFilter { it is ModuleComponentIdentifier && (it.group == "io.github.junkfood02.youtubedl-android" || it.module == "libvlc-all") }
+        }.files
+    }
+    jni.from(artifacts("android-jni"))
+    resources.from(artifacts("android-res"))
+    kodi.set(extractKodiPython.flatMap { it.output })
+    python.set(layout.buildDirectory.dir("generated/packed-python"))
+    ffmpeg.set(layout.buildDirectory.dir("generated/packed-ffmpeg"))
+    vlc.set(layout.buildDirectory.dir("generated/packed-vlc"))
+}
+android {
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/packed-python"))
+    // Not in the TV app: it offers no downloads, and unpacking libVLC would keep a slow box busy for many seconds.
+    sourceSets["mobile"].jniLibs.srcDir(layout.buildDirectory.dir("generated/packed-vlc"))
+    sourceSets["mobile"].jniLibs.srcDir(layout.buildDirectory.dir("generated/packed-ffmpeg"))
+}
+tasks.matching { it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("NativeLibs")) }
+    .configureEach { dependsOn(packTools) }
 
 // The licence texts ship inside the APKs, as assets/licences/.
 val noticeAssets = tasks.register<Copy>("noticeAssets") {

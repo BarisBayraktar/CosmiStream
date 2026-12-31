@@ -125,6 +125,44 @@ final class KodiRuntime {
     if (p != null && p.isAlive()) killTree(p, Set.of());
   }
 
+  static boolean isLocalAddress(String url) {
+    return url != null && url.toLowerCase(Locale.ROOT).matches("https?://(127\\.\\d+\\.\\d+\\.\\d+|localhost|\\[::1\\])([:/].*)?");
+  }
+
+  /**
+   * Leaves the running add-on's local server to a download: it goes on after the player closes and another add-on
+   * starts, until {@code needed} says no. False when no such server runs.
+   */
+  static synchronized boolean keepProxyWhile(java.util.function.BooleanSupplier needed) {
+    Process p = activeProxyProcess;
+    if (p == null || !p.isAlive()) return false;
+    if (!keptProxyHook) {
+      Runtime.getRuntime().addShutdownHook(new Thread(() -> KEPT_PROXIES.forEach(k -> killTree(k, Set.of())), "cosmistream-kept-proxies"));
+      keptProxyHook = true;
+    }
+    activeProxyProcess = null;
+    KEPT_PROXIES.add(p);
+    Thread t = new Thread(() -> {
+      try {
+        while (p.isAlive() && needed.getAsBoolean()) Thread.sleep(2_000);
+        while (p.isAlive() && PlayerOverlay.playing()) Thread.sleep(2_000); // it may still feed the player
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } finally {
+        killTree(p, Set.of());
+        KEPT_PROXIES.remove(p);
+      }
+    }, "cosmistream-kept-proxy");
+    t.setDaemon(true);
+    t.start();
+    return true;
+  }
+
+  /** Ends with the app, like the one a player uses. */
+  private static final Set<Process> KEPT_PROXIES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  private static boolean keptProxyHook;
+
   private static synchronized void replaceActiveProxy(Process proc) {
     Process prev = activeProxyProcess;
     activeProxyProcess = proc;

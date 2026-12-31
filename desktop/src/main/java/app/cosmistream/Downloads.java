@@ -89,6 +89,8 @@ final class Downloads {
     /** IMDb id of the title (artwork, Library), may be null. */
     volatile String mediaId;
     volatile String url;
+    /** Headers the add-on's stream needs (e.g. a Referer), sent to the link's own host only. */
+    volatile Map<String, String> headers = Map.of();
     volatile String jellyfinId;
     volatile String infoHash;
     volatile List<String> trackers = List.of();
@@ -222,15 +224,21 @@ final class Downloads {
 
   /** Adds a direct HTTP(S) download; returns the existing item when the same URL is already in the list. */
   Item addHttp(String title, String episode, String source, String mediaId, String url) {
-    return addUrl(Kind.HTTP, title, episode, source, mediaId, url, null);
+    return addHttp(title, episode, source, mediaId, url, Map.of());
+  }
+
+  /** As above, with the request headers the stream needs. */
+  Item addHttp(String title, String episode, String source, String mediaId, String url, Map<String, String> headers) {
+    return addUrl(Kind.HTTP, title, episode, source, mediaId, url, null, headers);
   }
 
   /** Adds a Jellyfin item download ({@code url} is /Items/{id}/Download, auth headers come from the header source). */
   Item addJellyfin(String title, String episode, String jellyfinId, String url) {
-    return addUrl(Kind.JELLYFIN, title, episode, "Jellyfin", null, url, jellyfinId);
+    return addUrl(Kind.JELLYFIN, title, episode, "Jellyfin", null, url, jellyfinId, Map.of());
   }
 
-  private Item addUrl(Kind kind, String title, String episode, String source, String mediaId, String url, String jfId) {
+  private Item addUrl(Kind kind, String title, String episode, String source, String mediaId, String url, String jfId,
+                      Map<String, String> headers) {
     if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
       throw new IllegalArgumentException("Only http(s) links can be downloaded");
     }
@@ -244,6 +252,7 @@ final class Downloads {
       it.mediaId = mediaId;
       it.url = url;
       it.jellyfinId = jfId;
+      it.headers = Map.copyOf(headers);
       items.add(0, it);
     }
     saveSoon(true);
@@ -279,6 +288,15 @@ final class Downloads {
   /** Adds a torrent file download; returns the existing item for the same torrent file. */
   Item addTorrent(String title, String episode, String source, String mediaId, String infoHash, List<String> trackers,
                   Integer fileIdx) {
+    return addTorrent(title, episode, source, mediaId, infoHash, trackers, fileIdx, true);
+  }
+
+  /**
+   * As above; with {@code startNow} false the download waits in the list until {@link #startWaiting} (or the next
+   * start of the app): starting it would close the stream of this torrent that is playing.
+   */
+  Item addTorrent(String title, String episode, String source, String mediaId, String infoHash, List<String> trackers,
+                  Integer fileIdx, boolean startNow) {
     String hash = infoHash.toLowerCase(Locale.ROOT);
     Item it;
     synchronized (this) {
@@ -297,12 +315,20 @@ final class Downloads {
       it.infoHash = hash;
       it.trackers = trackers == null ? List.of() : List.copyOf(trackers);
       it.fileIdx = fileIdx;
+      if (!startNow) it.note = "Starts when you close the player";
       items.add(0, it);
     }
     saveSoon(true);
     fire();
-    startTorrent(it);
+    if (startNow) startTorrent(it);
     return it;
+  }
+
+  /** Starts a torrent added with {@code startNow} false, unless it was paused or removed meanwhile. */
+  void startWaiting(Item it) {
+    if (it.state != State.QUEUED || !items().contains(it)) return;
+    it.note = null;
+    startTorrent(it);
   }
 
   /** Resumes unfinished downloads after a restart (paused ones stay paused). */
@@ -697,7 +723,7 @@ final class Downloads {
     Path dir = it.dir != null ? Paths.get(it.dir) : folder.get();
     Files.createDirectories(dir);
     it.dir = dir.toString();
-    Map<String, String> extra = it.kind == Kind.JELLYFIN && headerSource != null ? headerSource.headers(it) : Map.of();
+    Map<String, String> extra = it.kind == Kind.JELLYFIN && headerSource != null ? headerSource.headers(it) : it.headers;
     Path part = partOf(it);
     long have = part != null && Files.isRegularFile(part) ? Files.size(part) : 0;
 
@@ -761,6 +787,9 @@ final class Downloads {
       // An error or sign-in page sent as 200 must not be saved as the video, or replace what is already there.
       if (code == 200 && isWebPage(conn.getContentType(), body)) {
         throw new HttpStatusException("Unexpected response (HTTP " + code + ")");
+      }
+      if (isPlaylist(conn.getContentType())) {
+        throw new HttpStatusException("This stream is a live / adaptive playlist and can't be saved as a file");
       }
       long len = conn.getContentLengthLong();
       boolean append = false;
@@ -936,6 +965,12 @@ final class Downloads {
     if (n.endsWith(".part")) n = n.substring(0, n.length() - 5);
     if (n.isBlank() || n.equals("..")) n = "download";
     return n;
+  }
+
+  /** HLS / DASH: a list of pieces, not the video. */
+  static boolean isPlaylist(String contentType) {
+    String t = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
+    return t.contains("mpegurl") || t.contains("dash+xml");
   }
 
   private static String extensionFor(String contentType) {
@@ -1192,6 +1227,11 @@ final class Downloads {
           it.mediaId = Json.str(m, "mediaId");
           it.url = Json.str(m, "url");
           it.jellyfinId = Json.str(m, "jellyfinId");
+          if (m.get("headers") instanceof Map<?, ?> hs) {
+            Map<String, String> headers = new LinkedHashMap<>();
+            hs.forEach((k, v) -> { if (k != null && v != null) headers.put(k.toString(), v.toString()); });
+            it.headers = Map.copyOf(headers);
+          }
           it.infoHash = Json.str(m, "infoHash");
           if (it.infoHash != null && !it.infoHash.matches("[0-9a-f]{40}")) continue;
           List<Object> tr = Json.arr(m.get("trackers"));
@@ -1263,6 +1303,7 @@ final class Downloads {
       m.put("mediaId", it.mediaId);
       m.put("url", it.url);
       m.put("jellyfinId", it.jellyfinId);
+      if (!it.headers.isEmpty()) m.put("headers", new LinkedHashMap<>(it.headers));
       m.put("infoHash", it.infoHash);
       m.put("trackers", new ArrayList<Object>(it.trackers));
       m.put("fileIdx", it.fileIdx);

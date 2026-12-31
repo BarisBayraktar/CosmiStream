@@ -47,6 +47,8 @@ final class YouTubePlayback implements PlayerOverlay.Context {
   private double lastPos;
   private List<PlayerOverlay.SkipSegment> segments;
 
+  YouTube.VideoItem item() { return item; }
+
   private YouTubePlayback(YouTube.Video video, YouTube.VideoItem item, List<YouTube.VideoItem> queue, YouTubeStore store,
                           Properties prefs, Executor io, Host host, PlayerOverlay.Media media, String quality, Path chaptersFile) {
     this.video = video;

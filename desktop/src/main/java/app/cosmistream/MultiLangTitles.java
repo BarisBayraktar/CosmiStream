@@ -51,6 +51,20 @@ final class MultiLangTitles {
     String key = imdbId + "|" + lang;
     List<String> cached = BY_IMDB_LANG.get(key);
     if (cached != null) return cached;
+    // Every plugin asks at the same moment: one request, and the others wait for its answer.
+    synchronized (ASKING.computeIfAbsent(key, k -> new Object())) {
+      try {
+        cached = BY_IMDB_LANG.get(key);
+        return cached != null ? cached : askLocalized(imdbId, lang, key);
+      } finally {
+        ASKING.remove(key);
+      }
+    }
+  }
+
+  private static final Map<String, Object> ASKING = new java.util.concurrent.ConcurrentHashMap<>();
+
+  private static List<String> askLocalized(String imdbId, String lang, String key) {
     List<String> found = new ArrayList<>();
     try {
       String sparql = "SELECT DISTINCT ?l WHERE { ?item wdt:P345 \"" + imdbId + "\" . "

@@ -1,5 +1,6 @@
 package app.cosmistream.android
 
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
@@ -46,7 +47,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
@@ -293,6 +293,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             ImageLoader(imageExecutor, mainHandler, USER_AGENT, lite = liteMode, disk = imageDisk).also { imagesValue = it }
         }
 
+    /** What the local server held when the open player started: its own video, forgotten when it closes. */
+    private var playerAddresses: Set<String> = emptySet()
     private val prefs: android.content.SharedPreferences by lazy { SplitPrefs.open(this) }
 
     /**
@@ -354,7 +356,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 mainHandler.post {
                     if (isDestroyed || isFinishing) return@post
                     if (bmp == null) {
-                        Toast.makeText(this, "Couldn't read that image", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Couldn't read that image"), Toast.LENGTH_SHORT).show()
                     } else {
                         editorPhoto = bmp
                         editorPhotoChanged = true
@@ -403,7 +405,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val cb = onNotifyPermission
         onNotifyPermission = null
         if (!granted) {
-            Toast.makeText(this, "Notifications are blocked. Allow them in Android settings to get release alerts.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppI18n.t("Notifications are blocked. Allow them in Android settings to get release alerts."), Toast.LENGTH_LONG).show()
         }
         cb?.invoke(granted)
         refreshNotifyPage()
@@ -587,6 +589,10 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** The repositories [csMarket] was loaded from; a change (added, removed, restored) loads it again. */
     private var csMarketKey: String? = null
     private var csMarketLoading = false
+    /** The wiki's community repositories while they are shown in the Marketplace; null: not read yet. */
+    private var csDirectory: List<CloudStreamDirectory.Entry>? = null
+    private var csDirectoryShown = false
+    private var csDirectoryLoading = false
     /** The Add-ons page shows its Marketplace tab instead of the installed add-ons. */
     private var addonsMarketTab = false
     /** Redraws the Marketplace results on screen, leaving the search field (and its keyboard) alone. */
@@ -895,6 +901,14 @@ class CosmiStreamActivity : AppCompatActivity() {
                 runCatching { KodiZipAddons.loadInstalled(ctx) }
             }
         }, 1_500L)
+        // The backup player, unpacked once after an install or update while nobody waits for it.
+        if (!BuildConfig.TV_BUILD) mainHandler.postDelayed({
+            val ctx = applicationContext
+            if (!isDestroyed) Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                runCatching { PackedTools.prepareVlc(ctx) }.onFailure { android.util.Log.w("PackedTools", "libVLC", it) }
+            }, "cosmistream-unpack").start()
+        }, 3_000L)
         // CloudStream plugins: Cloudflare checks open in a WebView on this activity; optional SNI split.
         app.cosmistream.android.cs.CfWebSolver.attach(this)
         app.cosmistream.android.cs.CsSniBypass.setEnabled(prefs.getBoolean(PREF_CS_SNI_SPLIT, true))
@@ -2150,9 +2164,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         val id = item.id
         metaInFlight[id]?.let { it += onDone; return }
         metaInFlight[id] = mutableListOf(onDone)
-        val types = if (item.typeKnown && item.isSeries) listOf("series", "movie") else listOf("movie", "series")
         val base = knownItems[id] ?: item
         runNet {
+            // Cinemeta answers for the wrong kind too, with another title's data (the film of tt0903747, Breaking Bad,
+            // is "Mirror"): where only the id is known, IMDb says which it is.
+            val series = if (item.typeKnown) item.isSeries else ImdbPosters.isSeries(id, USER_AGENT) ?: true
+            val types = if (series) listOf("series", "movie") else listOf("movie", "series")
             var found: CinemetaMeta? = null
             var error: Throwable? = null
             // A saved answer is used at once; if checking it shows it was another title's, this gets the right one.
@@ -2400,6 +2417,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // grid jump there instantly instead (the page snapped back mid-scroll).
                 val pad = dp(28)
                 focusedView.requestRectangleOnScreen(android.graphics.Rect(-pad, -pad, focusedView.width + pad, focusedView.height + pad), false)
+            }
+            // A row just as big as its buttons cut the grown one off at its edge (Uninstall in the Marketplace).
+            if (hasFocus) (view.parent as? LinearLayout)?.let { row ->
+                if (row.clipChildren) row.clipChildren = false
+                if (row.clipToPadding) row.clipToPadding = false
             }
             // Lifted above its neighbours, but without a shadow: the GPU would draw one under the whole card on
             // every frame of the pop (the look is pop-only, and a box's Mali GPU pays for each layer).
@@ -3086,7 +3108,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             clipChildren = false
             clipToPadding = false
-            setPadding(0, topInset + dp(18), 0, dp(14) + bottomInset)
+            setPadding(0, topInset + dp(14), 0, dp(14) + bottomInset)
         }
         val railRoot = FrameLayout(this).apply {
             clipChildren = false
@@ -3117,7 +3139,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val capsule = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
             background = rounded(withAlpha(baseColor, 230), 999, withAlpha(railFg, 26), 1)
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             clipChildren = false
             clipToPadding = false
         }
@@ -3160,6 +3182,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 tag.translationY = (loc[1] - rootLoc[1] + (entry.height - tag.height) / 2).toFloat()
             }
         }
+        // The logo, every entry and the profile fit the screen's height: at full size (46 dp) they were 30 dp too tall for
+        // a 540 dp TV, and the profile picture at the foot was cut off.
+        val gap = dp(2)
+        val taken = rail.paddingTop + rail.paddingBottom + dp(30) + dp(46) + 2 * dp(6) + 2 * dp(6) + gap * (items.size - 1)
+        val entrySize = ((resources.displayMetrics.heightPixels - taken) / items.size).coerceIn(dp(32), dp(46))
         var activeView: View? = null
         for (entry in items) {
             val active = entry.tab != null && entry.tab == activeTab
@@ -3180,10 +3207,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             tags[btn] = makeTag(label)
             btn.addView(iconView, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             focusChildren += btn
-            capsule.addView(btn, lp(dp(46), dp(46)) { topMargin = if (capsule.childCount > 0) dp(4) else 0 })
+            capsule.addView(btn, lp(entrySize, entrySize) { topMargin = if (capsule.childCount > 0) gap else 0 })
             if (active) activeView = btn
         }
-        rail.addView(capsule, lp(WRAP, WRAP))
+        rail.addView(capsule, lp(WRAP, WRAP) { topMargin = dp(6); bottomMargin = dp(6) })
         rail.addView(View(this), lp(1, 0) { weight = 1f })
 
         // The profile: its avatar at the foot of the rail.
@@ -3297,7 +3324,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 setPadding(dp(12), dp(6), dp(6), dp(6))
                 background = interactiveBg(if (tv) withAlpha(Color.WHITE, 14) else Color.TRANSPARENT, 999)
             }
-            btn.addView(text(AppI18n.t(action).uppercase(), 12f, if (tv) withAlpha(Color.WHITE, 210) else mutedColor(), tfBold).apply { letterSpacing = 0.08f })
+            btn.addView(text(AppI18n.upper(AppI18n.t(action)), 12f, if (tv) withAlpha(Color.WHITE, 210) else mutedColor(), tfBold).apply { letterSpacing = 0.08f })
             btn.addView(icon(R.drawable.ic_chevron_right, 18, if (tv) withAlpha(Color.WHITE, 210) else mutedColor()))
             clickable(btn, onAction)
             row.addView(btn)
@@ -3945,12 +3972,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         val clean = editorName.trim()
         val original = editorOriginal
         when {
-            clean.isEmpty() -> { Toast.makeText(this, "Name can't be empty", Toast.LENGTH_SHORT).show(); return }
+            clean.isEmpty() -> { Toast.makeText(this, AppI18n.t("Name can't be empty"), Toast.LENGTH_SHORT).show(); return }
             clean.any { it.isISOControl() || it == '/' || it == '\\' } -> {
-                Toast.makeText(this, "Name contains characters that aren't allowed", Toast.LENGTH_SHORT).show(); return
+                Toast.makeText(this, AppI18n.t("Name contains characters that aren't allowed"), Toast.LENGTH_SHORT).show(); return
             }
             profiles.any { it.equals(clean, ignoreCase = true) && !it.equals(original, ignoreCase = true) } -> {
-                Toast.makeText(this, "A profile named $clean already exists", Toast.LENGTH_SHORT).show(); return
+                Toast.makeText(this, AppI18n.t("A profile named $clean already exists"), Toast.LENGTH_SHORT).show(); return
             }
         }
         val ed = prefs.edit()
@@ -3982,7 +4009,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 target.delete()
             } else {
                 runCatching { target.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-                    .onFailure { Toast.makeText(this, "Couldn't save photo: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(this, AppI18n.t("Couldn't save photo: ${it.message}"), Toast.LENGTH_SHORT).show() }
             }
         }
         if (dir.listFiles().isNullOrEmpty()) dir.delete()
@@ -4095,16 +4122,22 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (!resumeLastSource(card) { renderShell() }) openDetailsView(card)
             return
         }
-        if (item.streamUrl != null || lastSourceFor(item) == null) {
+        val exact = lastSourceFor(item)
+        // An episode not started yet (the one before it was finished): from the source the series was watched from.
+        val series = if (exact == null) seriesSourceFor(item) else null
+        if (item.streamUrl != null || (exact == null && series == null)) {
             playOrDetails(item)
             return
         }
         val screen = screenTag
+        // A tap shows at once that it was taken, also while the details are still on their way.
+        if (knownItems[item.id]?.metaLoaded != true) toast(AppI18n.t("Opening…"))
         // The episode list first: the player's next-episode needs it.
         fetchMeta(item) { full, _ ->
             if (isDestroyed || screenTag != screen) return@fetchMeta
             val target = (full ?: item).copy(epCode = item.epCode, epTitle = item.epTitle, progress = item.progress)
-            if (!resumeLastSource(target) { renderShell() }) openDetailsView(item)
+            val playing = if (series != null) playFromSeriesSource(target, series) else resumeLastSource(target) { renderShell() }
+            if (!playing) openDetailsView(item)
         }
     }
 
@@ -4795,7 +4828,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Room for the three TV buttons (Play · More info · Library) beside the rail.
         val heroTextMaxW = if (tv) minOf((screenW() * 0.64f).toInt(), dp(680)) else MATCH
         val content = vbox().apply {
-            setPadding(dp(if (tv) 104 else 22), 0, dp(22), dp(if (tv) 24 else 14))
+            setPadding(dp(if (tv) 104 else 22), 0, dp(22), dp(if (tv) 10 else 14)) // TV: a two-line title stays clear of the top buttons
             clipChildren = false
             clipToPadding = false
         }
@@ -4911,16 +4944,16 @@ class CosmiStreamActivity : AppCompatActivity() {
                 clipChildren = false
                 clipToPadding = false
             }
-            fun roundButton(desc: String, content: View, onClick: () -> Unit): View = FrameLayout(this).apply {
+            fun roundButton(desc: String, content: View, size: Int, onClick: () -> Unit): View = FrameLayout(this).apply {
                 background = interactiveBg(Color.argb(110, 12, 14, 20), 999, withAlpha(Color.WHITE, 60))
                 contentDescription = AppI18n.t(desc)
-                addView(content, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+                addView(content, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
                 clickable(this, onClick)
                 applyTvFocusScale(this, 1.08f)
             }
-            topBar.addView(roundButton("Search", icon(R.drawable.ic_search, 22, Color.WHITE)) { switchTab(Tab.EXPLORE) },
+            topBar.addView(roundButton("Search", icon(R.drawable.ic_search, 22, Color.WHITE), dp(22)) { switchTab(Tab.EXPLORE) },
                 lp(dp(46), dp(46)))
-            topBar.addView(roundButton("Switch profile", avatar(activeProfile, 34, ring = false)) { renderProfileGate(fromShell = true) },
+            topBar.addView(roundButton("Switch profile", avatar(activeProfile, 34, ring = false), dp(34)) { renderProfileGate(fromShell = true) },
                 lp(dp(46), dp(46)) { marginStart = dp(12) })
             hero.addView(topBar, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         }
@@ -5507,12 +5540,14 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun buildUpdateBanner(): View {
+        val accentOutline = withAlpha(accentColor(), if (isLight(surfaceColor())) 95 else 82)
         val bar = hbox().apply {
-            background = rounded(surfaceColor(), 20)
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(surfaceColor(), 20, strokeColor = accentOutline, strokeDp = 1)
             setPadding(dp(16), dp(14), dp(12), dp(14))
             layoutParams = lp(MATCH, WRAP) { setMargins(dp(18), dp(18), dp(18), 0) }
         }
-        bar.addView(iconTile(R.drawable.ic_download, 40))
+        bar.addView(appIconView(42), lp(dp(42), dp(42)))
         val col = vbox().apply { setPadding(dp(14), 0, dp(10), 0) }
         col.addView(text("Update available", 16f, textColor(), tfBold))
         col.addView(text("CosmiStream v$latestVersion is ready to install", 13.5f, mutedColor(), tfRegular).apply {
@@ -6850,6 +6885,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // A stream is likely picked next: get the shared torrent session's DHT going now (only for people who
         // stream torrents, so there is no BitTorrent traffic for those who never do).
         if (prefs.getBoolean("torrent_used", false)) TorrentStreamer.warmUp()
+        MpvPlayer.warmUp(this)
         val known = knownItems[start.id]
         // Richest copy we have, keeping the per-entry resume state (episode, progress) from [start].
         var item = if (known != null) {
@@ -7431,7 +7467,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun selectedVideo(): CinemetaVideo? = selected?.let { sel -> item.videos.firstOrNull { it.season == sel.first && it.episode == sel.second } }
 
         fun refreshHeader() {
-            val kind = if (item.isChannel) AppI18n.t(typeLabel(item.stremioType)).uppercase() else AppI18n.t(item.type.uppercase())
+            val kind = if (item.isChannel) AppI18n.upper(AppI18n.t(typeLabel(item.stremioType))) else AppI18n.t(item.type.uppercase())
             eyebrowView.text = (listOf(if (item.typeKnown) kind else "") + item.quality)
                 .filter { it.isNotBlank() }.joinToString("  ·  ")
             titleView.text = item.title
@@ -8375,10 +8411,13 @@ class CosmiStreamActivity : AppCompatActivity() {
                     overScrollMode = View.OVER_SCROLL_NEVER
                     setPadding(dp(20), dp(4), dp(20), dp(8))
                     clipToPadding = false
+                    clipChildren = false // the focused card grows past the row's edge
                 }
+                rowHost.clipChildren = false
+                section.clipChildren = false
                 rowHost.removeAllViews()
                 // The extras (the release's own bonus material) first, then the videos.
-                rowHost.addView(cardRow(hsv, hbox(), ex.size + list.size, dp(10), { WRAP }) { j ->
+                rowHost.addView(cardRow(hsv, hbox().apply { clipChildren = false }, ex.size + list.size, dp(10), { WRAP }) { j ->
                     if (j < ex.size) return@cardRow extrasCardView(ex[j], tv, item.background) { playExtra(ex[j]) }
                     val i = j - ex.size
                     val v = list[i]
@@ -8615,7 +8654,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (resumeLastSource(episode) { openDetailsView(item, sel) }) return@clickable
                     }
                     if (customAddonUrls.isEmpty()) {
-                        Toast.makeText(this, "Install a Stremio add-on in Settings → Sources & add-ons to get streams", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppI18n.t("Install a Stremio add-on in Settings → Sources & add-ons to get streams"), Toast.LENGTH_LONG).show()
                     }
                     if (scroll.isInTouchMode) {
                         scrollToStreams()
@@ -8775,7 +8814,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val col = vbox().apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = interactiveBg(Color.TRANSPARENT, 16)
+            if (!tv) background = interactiveBg(Color.TRANSPARENT, 16) // TV: see trailerCardView
         }
         val avatarBox = FrameLayout(this).apply {
             val (topHex, _) = artPalette(cm.name)
@@ -8850,7 +8889,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val size = SIZE_TEXT_RE.find(st.title + " " + st.name)?.groupValues?.get(1)
         val col = vbox().apply {
             setPadding(dp(4), dp(4), dp(4), dp(6))
-            background = interactiveBg(Color.TRANSPARENT, 16)
+            if (!tv) background = interactiveBg(Color.TRANSPARENT, 16) // TV: see trailerCardView
         }
         val tile = FrameLayout(this).apply {
             background = rounded(surfaceColor(), 14)
@@ -8906,7 +8945,8 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val col = vbox().apply {
             setPadding(dp(4), dp(4), dp(4), dp(6))
-            background = interactiveBg(Color.TRANSPARENT, 16)
+            // On TV the focused card grows, like the posters: a filled box behind it was cut off at the row's edge.
+            if (!tv) background = interactiveBg(Color.TRANSPARENT, 16)
         }
         val thumbFrame = FrameLayout(this).apply {
             clipToOutline = true
@@ -10910,7 +10950,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 mainHandler.post {
                     if (isDestroyed) return@post
                     r.onFailure { e ->
-                        Toast.makeText(this, "Couldn't update \"${x.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppI18n.t("Couldn't update \"${x.name}\": ${jfError(e)}"), Toast.LENGTH_LONG).show()
                         if (screenTag != tag) return@post
                         item = before.first
                         seasons = before.second
@@ -11119,7 +11159,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 it == null && loadError != null -> { showStatus("Retrying…"); loadAll() }
                 it == null -> Unit
                 t == null -> episodeCards.firstOrNull()?.second?.requestFocus()
-                    ?: Toast.makeText(this, "Pick an episode", Toast.LENGTH_SHORT).show()
+                    ?: Toast.makeText(this, AppI18n.t("Pick an episode"), Toast.LENGTH_SHORT).show()
                 else -> startPlayback(t, resumeMsOf(t))
             }
         }
@@ -11271,7 +11311,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (isDestroyed) return@post
                 r.onFailure { e ->
                     apply?.invoke(item)
-                    Toast.makeText(this, "Couldn't update \"${item.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppI18n.t("Couldn't update \"${item.name}\": ${jfError(e)}"), Toast.LENGTH_LONG).show()
                 }
                 onDone(updated, r.isSuccess)
             }
@@ -11633,7 +11673,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun jfPlayTrack(track: JfItem, onBack: () -> Unit) {
         val c = jellyfin ?: return
         val tag = screenTag
-        Toast.makeText(this, "Loading ${track.name}…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppI18n.t("Loading ${track.name}…"), Toast.LENGTH_SHORT).show()
         runJf {
             val queue = track.albumId?.let { id -> runCatching { c.albumTracks(id) }.getOrNull() }
                 ?.takeIf { list -> list.any { it.id == track.id } } ?: listOf(track)
@@ -11667,11 +11707,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 override fun onError(message: String, httpStatus: Int) = onError(message, httpStatus)
             }, audioOnly = true)
         } catch (t: Throwable) {
-            Toast.makeText(this, "Player unavailable: ${t.message ?: t.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppI18n.t("Player unavailable: ${t.message ?: t.javaClass.simpleName}"), Toast.LENGTH_LONG).show()
             onExit()
             return
         }
         mpvPlayer = player
+        playerAddresses = LocalMedia.server.published()
         player.setHttpHeaders(c.mpvHeaders())
         // The player stops when the app goes to the background (onStop); keep the screen from timing out meanwhile.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -12145,7 +12186,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 runCatching { dialog.dismiss() }
                 if (cancelled.get()) return@post
                 r.onSuccess { (file, mime) -> jfViewFile(file, mime, book.name) }
-                    .onFailure { e -> Toast.makeText(this, "Couldn't open \"${book.name}\": ${jfError(e)}", Toast.LENGTH_LONG).show() }
+                    .onFailure { e -> Toast.makeText(this, AppI18n.t("Couldn't open \"${book.name}\": ${jfError(e)}"), Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -12155,7 +12196,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val uri = try {
             androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
         } catch (e: IllegalArgumentException) {
-            Toast.makeText(this, "Couldn't share the file with a reader app", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppI18n.t("Couldn't share the file with a reader app"), Toast.LENGTH_LONG).show()
             return
         }
         val intent = Intent(Intent.ACTION_VIEW)
@@ -12318,7 +12359,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         .setMessage("CosmiStream signs out of ${s.serverName.ifBlank { s.server }} and forgets the sign-in on this device.")
                         .setPositiveButton("Disconnect") { _, _ ->
                             jfDisconnect()
-                            Toast.makeText(this, "Disconnected from Jellyfin", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, AppI18n.t("Disconnected from Jellyfin"), Toast.LENGTH_SHORT).show()
                             renderShell()
                         }
                         .setNegativeButton("Cancel", null)
@@ -12526,7 +12567,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
                 explicit -> {
                     ReleaseNotifications.unfollow(this, item.id)
-                    Toast.makeText(this, "Unfollowed ${item.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("Unfollowed ${item.title}"), Toast.LENGTH_SHORT).show()
                 }
                 else -> {
                     ReleaseNotifications.follow(this, Follow(item.id, item.stremioType, item.title, item.poster))
@@ -12548,7 +12589,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun ensureNotificationsOn() {
         if (!ReleaseNotifications.isEnabled(this)) {
             ReleaseNotifications.setEnabled(this, true)
-            Toast.makeText(this, "Release notifications turned on", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppI18n.t("Release notifications turned on"), Toast.LENGTH_SHORT).show()
         }
         requestNotifyPermission()
     }
@@ -12818,7 +12859,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 upRows += row("UnifiedPush endpoint", activeEndpoint, R.drawable.ic_link, trailing = valueText("Copy")) {
                     val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("UnifiedPush endpoint", activeEndpoint))
-                    Toast.makeText(this, "Copied UnifiedPush endpoint", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("Copied UnifiedPush endpoint"), Toast.LENGTH_SHORT).show()
                 }
                 upRows += row("Unregister from $chosenName", "Remove CosmiStream from your UnifiedPush distributor", R.drawable.ic_close) {
                     notifyFormStatus = null
@@ -13012,7 +13053,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     /** Uppercase muted navigation group caption for Settings (matches PC). */
-    private fun settingsNavGroupLabel(label: String): View = text(AppI18n.t(label).uppercase(), 12f, mutedColor(), tfBold).apply {
+    private fun settingsNavGroupLabel(label: String): View = text(AppI18n.upper(AppI18n.t(label)), 12f, mutedColor(), tfBold).apply {
         letterSpacing = 0.08f
         setPadding(dp(20), dp(16), dp(20), dp(6))
     }
@@ -13262,7 +13303,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (!swapSettingsPane(page)) renderShell()
     }
 
-    private class SettingsPanes(val nav: LinearLayout, val content: LinearLayout, val scroll: ScrollView)
+    private class SettingsPanes(val nav: LinearLayout, val content: LinearLayout, val scroll: ScrollView, var page: String)
     private var settingsPanes: SettingsPanes? = null
 
     private fun fillSettingsPane(body: LinearLayout, page: String) {
@@ -13286,8 +13327,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (screenTag != TAG_SHELL || activeTab != Tab.SETTINGS || !panes.content.isAttachedToWindow) return false
         marketRefill = null
         lastShellKey = "$activeTab|$page"
-        panes.nav.removeAllViews()
-        populateSettingsNavPane(panes.nav, activePage = page, twoPane = true)
+        // Only the marked row changes; the menu is built again when either row is missing (a search hides it).
+        val old = panes.nav.findViewWithTag<LinearLayout>("settings_nav_${panes.page}")
+        val new = panes.nav.findViewWithTag<LinearLayout>("settings_nav_$page")
+        if (old != null && new != null) {
+            styleSettingsNavRow(old, false)
+            styleSettingsNavRow(new, true)
+        } else {
+            panes.nav.removeAllViews()
+            populateSettingsNavPane(panes.nav, activePage = page, twoPane = true)
+        }
+        panes.page = page
         panes.nav.findViewWithTag<View>("settings_nav_$page")?.requestFocus()
         pendingSettingsNavFocus = null
         panes.content.removeAllViews()
@@ -13332,7 +13382,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         fillSettingsPane(rightBody, activePage)
         rightScroll.addView(rightBody)
-        settingsPanes = SettingsPanes(leftBody, rightBody, rightScroll)
+        settingsPanes = SettingsPanes(leftBody, rightBody, rightScroll, activePage)
 
         val navWidth = dp(if (tv) 270 else 285)
         split.addView(leftScroll, lp(navWidth, MATCH))
@@ -13390,6 +13440,23 @@ class CosmiStreamActivity : AppCompatActivity() {
         populateSettingsNavPane(body, activePage = null, twoPane = false)
     }
 
+    /** The menu row of the open page is marked; the others are plain. */
+    private fun styleSettingsNavRow(row: LinearLayout, selected: Boolean) {
+        // A new background may bring its own padding.
+        val pad = android.graphics.Rect(row.paddingLeft, row.paddingTop, row.paddingRight, row.paddingBottom)
+        row.background = interactiveBg(
+            if (selected) withAlpha(accentColor(), if (isLight(bgColor())) 34 else 48) else Color.TRANSPARENT,
+            999,
+            if (selected) withAlpha(accentColor(), 95) else null
+        )
+        row.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+        (row.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(if (selected) accentColor() else mutedColor())
+        (row.getChildAt(1) as TextView).apply {
+            setTextColor(if (selected) textColor() else mutedColor())
+            typeface = if (selected) tfBold else tfRegular
+        }
+    }
+
     /** Shared PC-style Settings navigation column: profile header, search pill, 5 groups, version footer. */
     private fun populateSettingsNavPane(container: LinearLayout, activePage: String?, twoPane: Boolean) {
         val hMargin = dp(if (twoPane) 6 else 16)
@@ -13406,7 +13473,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         })
         val pCount = profiles.size
         info.addView(text(
-            "Local profile · $pCount ${if (pCount == 1) "profile" else "profiles"}",
+            AppI18n.t(if (pCount == 1) "Local profile · 1 profile" else "Local profile · $pCount profiles"),
             12.5f, mutedColor(), tfRegular
         ).apply { setPadding(0, dp(2), 0, 0) })
         profileCard.addView(info, lp(0, WRAP) { weight = 1f })
@@ -13476,26 +13543,22 @@ class CosmiStreamActivity : AppCompatActivity() {
                 })
                 if (twoPane) {
                     for (item in shown) {
-                        val selected = item.page == activePage
                         val navRow = hbox().apply {
                             tag = "settings_nav_${item.page}"
-                            background = interactiveBg(
-                                if (selected) withAlpha(accentColor(), if (isLight(bgColor())) 34 else 48) else Color.TRANSPARENT,
-                                999,
-                                if (selected) withAlpha(accentColor(), 95) else null
-                            )
                             setPadding(dp(14), dp(10), dp(14), dp(10))
                         }
                         navRow.addView(
-                            icon(item.iconRes, 19, if (selected) accentColor() else mutedColor()),
+                            icon(item.iconRes, 19, mutedColor()),
                             lp(dp(20), dp(20)) { marginEnd = dp(12) }
                         )
                         navRow.addView(
-                            text(AppI18n.t(item.page), 14.5f, if (selected) textColor() else mutedColor(), if (selected) tfBold else tfRegular).apply {
+                            text(AppI18n.t(item.page), 14.5f, mutedColor(), tfRegular).apply {
                                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                             },
                             lp(0, WRAP) { weight = 1f }
                         )
+                        // Read when the list is filled: a search refills it after the page may have changed.
+                        styleSettingsNavRow(navRow, item.page == (settingsPage ?: activePage))
                         clickable(navRow) { openSettings(item.page) }
                         navList.addView(navRow, lp(MATCH, WRAP) { setMargins(dp(4), dp(2), dp(4), dp(2)) })
                     }
@@ -13638,7 +13701,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         body.addView(group(listOf(
             row("Clear search history", "Remove local search queries from this session", trailing = pill("Clear", primary = false) {
                 searchQuery = ""
-                Toast.makeText(this, "Search history cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Search history cleared"), Toast.LENGTH_SHORT).show()
             })
         ), hasIcons = false))
     }
@@ -14095,7 +14158,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         inputRow.addView(pill("Add", primary = true) {
             val normalized = AddonMarketplace.normalizeManifestUrl(urlField.text.toString())
             if (normalized == null) {
-                Toast.makeText(this, "Enter a valid https:// or stremio:// add-on URL", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppI18n.t("Enter a valid https:// or stremio:// add-on URL"), Toast.LENGTH_LONG).show()
             } else {
                 checkAndInstallAddon(normalized)
             }
@@ -15368,6 +15431,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }
             }
 
+            if (marketTypeFilter == "CloudStream") addCommunityRepositories(resultsHost, hMargin, focused)
+
             var col: LinearLayout? = null
             if ((wantsAddons && entries != null) || (wantsPlugins && plugins != null)) {
                 val q = marketQuery.trim().lowercase()
@@ -15460,6 +15525,77 @@ class CosmiStreamActivity : AppCompatActivity() {
         updateMarketplace()
     }
 
+    /** Marketplace → CloudStream: the community repositories of the CloudStream wiki, each with its own Add button. */
+    private fun addCommunityRepositories(host: LinearLayout, hMargin: Int, focusedKey: String?) {
+        val shown = csDirectoryShown
+        host.addView(marketButton(AppI18n.t(if (shown) "Hide community repositories" else "Community repositories"), false, "market:community") {
+            csDirectoryShown = !shown
+            if (csDirectoryShown && csDirectory == null) loadCsDirectory()
+            updateMarketplace()
+        }, lp(WRAP, WRAP) { setMargins(dp(20), 0, dp(20), dp(10)) })
+        if (!shown) return
+        fun note(s: String) = host.addView(text(AppI18n.t(s), 13f, mutedColor(), tfRegular).apply {
+            setPadding(dp(20), 0, dp(20), dp(10))
+        })
+        note("From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.")
+        val list = csDirectory
+        if (list == null) {
+            note(if (csDirectoryLoading) "Loading community repositories…" else "Couldn't load the CloudStream wiki")
+            return
+        }
+        val mine = app.cosmistream.android.cs.CsRepos.loadRepos(this).associateBy { it.url.lowercase(Locale.ROOT) }
+        val shownList = list.filter { it.matches(marketQuery) }
+        val cards = vbox().apply { setPadding(hMargin, 0, hMargin, dp(8)) }
+        host.addView(cards)
+        addRowsProgressively(cards, shownList.size, dp(12), through = shownList.indexOfFirst { focusedKey?.startsWith("market:repo:${it.url}") == true }) { i ->
+            val e = shownList[i]
+            communityCard(e, mine[e.url.lowercase(Locale.ROOT)])
+        }
+    }
+
+    /** A community repository, as the add-ons' cards look; [added]: the user has it. */
+    private fun communityCard(e: CloudStreamDirectory.Entry, added: app.cosmistream.android.cs.CsRepos.Repo?): View {
+        val button = if (added == null) marketButton(AppI18n.t("Add"), true, "market:repo:${e.url}") { addCloudStreamRepo(e.url) }
+        else marketButton(AppI18n.t("Remove"), false, "market:repo:${e.url}") {
+            AlertDialog.Builder(this)
+                .setTitle("Remove ${e.name}?")
+                .setMessage("Installed plugins stay installed.")
+                .setPositiveButton("Remove") { _, _ ->
+                    runCatching { app.cosmistream.android.cs.CsRepos.removeRepo(this, added.url) }
+                    csCatalog = null
+                    loadCsMarket()
+                    updateMarketplace()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        return marketCardFrame(
+            e.name, "", e.icon, listOf("CLOUDSTREAM", AppI18n.upper(AppI18n.t("Repository"))), e.origin,
+            if (e.warned) AppI18n.t("The wiki warns about unwanted features in this repository") else null, e.description
+        ) { actions -> actions.addView(button, lp(WRAP, WRAP) { marginEnd = dp(8) }) }
+    }
+
+    private fun loadCsDirectory() {
+        if (csDirectoryLoading) return
+        csDirectoryLoading = true
+        runNet {
+            val res = runCatching { CloudStreamDirectory.fromJson(httpGet(CloudStreamDirectory.API, CloudStreamDirectory.MAX_BYTES)) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                csDirectoryLoading = false
+                res.onSuccess { csDirectory = it }.onFailure { Log.w("CosmiStream", "CloudStream wiki: ${LogRedact.err(it)}") }
+                updateMarketplace()
+            }
+            // Then what each repository says of itself (text and icon), all at once so the list doesn't jump about.
+            val full = CloudStreamDirectory.withDetails(res.getOrNull() ?: return@runNet) { httpGet(it, 200_000) }
+            mainHandler.post {
+                if (isDestroyed) return@post
+                csDirectory = full
+                if (csDirectoryShown && marketTypeFilter == "CloudStream") updateMarketplace()
+            }
+        }
+    }
+
     private fun csRepositoriesKey(): String = app.cosmistream.android.cs.CsRepos.loadRepos(this)
         .filter { it.enabled }
         .joinToString("\n") { it.name + " " + it.url + " " + it.pluginLists.joinToString(" ") }
@@ -15510,6 +15646,42 @@ class CosmiStreamActivity : AppCompatActivity() {
         installed: app.cosmistream.android.cs.CsRepos.Plugin?
     ): View {
         val p = item.plugin
+        val about = listOfNotNull(
+            p.language.takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT),
+            p.tvTypes.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            p.repoName.takeIf { it.isNotEmpty() }
+        ).joinToString(" · ")
+        val status = when (p.status) {
+            0 -> "Marked as down"
+            2 -> "Slow"
+            3 -> "Beta"
+            else -> null
+        }
+        return marketCardFrame(p.name, p.version.toString(), p.iconUrl, listOfNotNull("CLOUDSTREAM", "OFFICIAL".takeIf { item.official }),
+            about, status, p.description) { actions ->
+            fun action(label: String, primary: Boolean, slot: String, install: Boolean) {
+                val button = marketButton(label, primary, "cs:${item.key}:$slot") {
+                    if (p.internalName !in csBusy) installCloudStreamPlugin(p, install) { _, _ -> updateMarketplace() }
+                }
+                actions.addView(button, lp(WRAP, WRAP) { marginEnd = dp(8) })
+            }
+            when {
+                p.internalName in csBusy -> action("…", false, "action", install = false)
+                installed == null -> action("+ Install", true, "action", install = true)
+                CloudStreamMarket.updateAvailable(p, installed) -> {
+                    action("Update", true, "action", install = true)
+                    action("Uninstall", false, "remove", install = false)
+                }
+                else -> action("Uninstall", false, "action", install = false)
+            }
+        }
+    }
+
+    /** A Marketplace card: logo, [title] and [version], [tags], a line [about], a red [status], the [description], buttons. */
+    private fun marketCardFrame(
+        title: String, version: String, iconUrl: String, tags: List<String>, about: String, status: String?,
+        description: String, buttons: (LinearLayout) -> Unit
+    ): View {
         val card = vbox().apply {
             background = rounded(surfaceColor(), 18)
             setPadding(dp(14), dp(14), dp(14), dp(14))
@@ -15518,10 +15690,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val logoBox = FrameLayout(this).apply { background = rounded(withAlpha(accentColor(), 36), 12) }
         val fallbackIcon = icon(R.drawable.ic_extension, 24, accentColor())
         logoBox.addView(fallbackIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-        if (p.iconUrl.startsWith("https://", ignoreCase = true)) {
+        if (iconUrl.startsWith("https://", ignoreCase = true)) {
             val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             logoBox.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
-            images.load(p.iconUrl.replace("%size%", "128"), dp(44), dp(44)) { bmp ->
+            images.load(iconUrl.replace("%size%", "128"), dp(44), dp(44)) { bmp ->
                 if (bmp != null) {
                     img.setImageBitmap(bmp)
                     fallbackIcon.visibility = View.GONE
@@ -15532,13 +15704,13 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val titleCol = vbox().apply { setPadding(dp(12), 0, dp(6), 0) }
         val headRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        headRow.addView(text(p.name, 15.5f, textColor(), tfBold).apply {
+        headRow.addView(text(title, 15.5f, textColor(), tfBold).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, lp(0, WRAP) { weight = 1f })
-        headRow.addView(text("v${p.version}", 12f, mutedColor(), tfMedium).apply { setPadding(dp(8), 0, 0, 0) })
+        if (version.isNotEmpty()) headRow.addView(text("v$version", 12f, mutedColor(), tfMedium).apply { setPadding(dp(8), 0, 0, 0) })
         titleCol.addView(headRow)
         val badges = hbox().apply { setPadding(0, dp(4), 0, 0) }
-        listOfNotNull("CLOUDSTREAM", "OFFICIAL".takeIf { item.official }).forEachIndexed { idx, tag ->
+        tags.forEachIndexed { idx, tag ->
             badges.addView(text(tag, 10.5f, accentColor(), tfBold).apply {
                 background = rounded(withAlpha(textColor(), 14), 6)
                 setPadding(dp(6), dp(2), dp(6), dp(2))
@@ -15548,23 +15720,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         top.addView(titleCol, lp(0, WRAP) { weight = 1f })
         card.addView(top)
 
-        val about = listOfNotNull(
-            p.language.takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT),
-            p.tvTypes.takeIf { it.isNotEmpty() }?.joinToString(", "),
-            p.repoName.takeIf { it.isNotEmpty() }
-        ).joinToString(" · ")
         card.addView(text(about, 12.5f, mutedColor(), tfMedium).apply { setPadding(0, dp(8), 0, 0) })
-        val status = when (p.status) {
-            0 -> "Marked as down"
-            2 -> "Slow"
-            3 -> "Beta"
-            else -> null
-        }
         if (status != null) {
             card.addView(text(status, 12.5f, Color.parseColor("#FF6B6B"), tfBold).apply { setPadding(0, dp(4), 0, 0) })
         }
-        if (p.description.isNotEmpty()) {
-            card.addView(text(p.description.take(600), 13f, mutedColor(), tfRegular).apply {
+        if (description.isNotEmpty()) {
+            card.addView(text(description.take(600), 13f, mutedColor(), tfRegular).apply {
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, dp(8), 0, 0)
@@ -15573,21 +15734,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
 
         val actions = hbox().apply { setPadding(0, dp(10), 0, 0) }
-        fun action(label: String, primary: Boolean, slot: String, install: Boolean) {
-            val button = marketButton(label, primary, "cs:${item.key}:$slot") {
-                if (p.internalName !in csBusy) installCloudStreamPlugin(p, install) { _, _ -> updateMarketplace() }
-            }
-            actions.addView(button, lp(WRAP, WRAP) { marginEnd = dp(8) })
-        }
-        when {
-            p.internalName in csBusy -> action("…", false, "action", install = false)
-            installed == null -> action("+ Install", true, "action", install = true)
-            CloudStreamMarket.updateAvailable(p, installed) -> {
-                action("Update", true, "action", install = true)
-                action("Uninstall", false, "remove", install = false)
-            }
-            else -> action("Uninstall", false, "action", install = false)
-        }
+        buttons(actions)
         card.addView(actions)
         return card.apply { layoutParams = lp(MATCH, WRAP) { bottomMargin = dp(10) } }
     }
@@ -15770,7 +15917,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                         streamCache.clear()
                         loadAddonHomeCatalogs()
-                        Toast.makeText(this@CosmiStreamActivity, "Removed ${entry.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CosmiStreamActivity, AppI18n.t("Removed ${entry.name}"), Toast.LENGTH_SHORT).show()
                         renderShell()
                     } else {
                         checkAndInstallAddon(normUrl, entry.name)
@@ -15960,7 +16107,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val ed = prefs.edit()
                 prefs.all.keys.filter { it.startsWith("meta_override_") }.forEach { ed.remove(it) }
                 ed.apply()
-                Toast.makeText(this, "Metadata overrides cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Metadata overrides cleared"), Toast.LENGTH_SHORT).show()
             }
         ), hasIcons = false))
     }
@@ -16193,7 +16340,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(card) {
             if (preset.isBypass || MpvShaders.isDownloaded(this, preset)) {
                 prefs.edit().putString("player_shader_preset", preset.id).apply()
-                Toast.makeText(this, "Shader preset: ${preset.title}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Shader preset: ${preset.title}"), Toast.LENGTH_SHORT).show()
                 renderShell()
                 return@clickable
             }
@@ -16205,7 +16352,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     MpvShaders.downloadPreset(this, preset)
                     mainHandler.post {
                         prefs.edit().putString("player_shader_preset", preset.id).apply()
-                        Toast.makeText(this, "Downloaded & activated ${preset.title}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Downloaded & activated ${preset.title}"), Toast.LENGTH_SHORT).show()
                         if (screenTag == TAG_SHELL && settingsPage == PAGE_PLAYER) renderShell()
                     }
                 } catch (ex: Exception) {
@@ -16299,7 +16446,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .setPositiveButton("Add") { _, _ ->
                     var clean = input.text.toString().trim()
                     if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
-                        Toast.makeText(this, "Server URL must start with http:// or https://", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Server URL must start with http:// or https://"), Toast.LENGTH_SHORT).show()
                         return@setPositiveButton
                     }
                     if (!clean.endsWith("/")) clean += "/"
@@ -16316,7 +16463,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         btnBar.addView(View(this), lp(0, 1) { weight = 1f })
         btnBar.addView(pill("Reload", primary = false) {
             probes.forEach { it() }
-            Toast.makeText(this, "Re-checked streaming server status", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppI18n.t("Re-checked streaming server status"), Toast.LENGTH_SHORT).show()
         })
         srvCard.addView(btnBar, lp(MATCH, WRAP))
         body.addView(srvCard, lp(MATCH, WRAP) { setMargins(dp(16), 0, dp(16), dp(10)) })
@@ -16548,7 +16695,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 R.drawable.ic_library
             ) {
                 if (backups.isEmpty()) {
-                    Toast.makeText(this, "No backup snapshots yet — tap Backup now to create one.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("No backup snapshots yet — tap Backup now to create one."), Toast.LENGTH_SHORT).show()
                 } else {
                     choose("Restore snapshot", backups.map { it.label }, "") { idx ->
                         restoreBackupFromFile(backups[idx].file)
@@ -17399,9 +17546,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed) return@post
                 result.onSuccess { info ->
-                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
+                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server, info.url) }
                     if (q == null) {
-                        Toast.makeText(this, "No playable stream", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppI18n.t("No playable stream"), Toast.LENGTH_LONG).show()
                         backToYouTube()
                         return@onSuccess
                     }
@@ -17411,6 +17558,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         lib.recordWatch(yt, lib.resumeMs(url), 0L)
                         pendingSource = memory
                     }
+                    if (!info.isLive) pendingYtDownload = { YtDownloadDialog.show(this, title, uploader, "YouTube", url) }
                     openPlayer(title, uploader.ifBlank { null }, q.url, playItem,
                         startPositionMs = if (info.isLive || item != null) 0L else lib.resumeMs(url),
                         onProgress = if (item != null) null else { pos: Long, dur: Long -> lib.recordWatch(yt, pos, dur) },
@@ -17460,7 +17608,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun playOfficialYouTube(v: YtItem, title: String, subtitle: String, playItem: ShowItem, onBack: () -> Unit,
                                     onFailed: () -> Unit = {}) {
-        Toast.makeText(this, "Opening ${v.uploader} on YouTube…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppI18n.t("Opening ${v.uploader} on YouTube…"), Toast.LENGTH_SHORT).show()
         val serial = detailsSerial
         YouTube.preferHdr = Hdr.passthrough(this)
         runOfficial {
@@ -17470,9 +17618,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (isDestroyed || serial != detailsSerial) return@post
                 result.onSuccess { info ->
                     // googlevideo URLs go through the loopback chunk proxy (YtStreamProxy).
-                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
+                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server, info.url) }
                     if (q == null) {
-                        Toast.makeText(this, "No playable stream", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppI18n.t("No playable stream"), Toast.LENGTH_LONG).show()
                         onFailed()
                         return@onSuccess
                     }
@@ -17480,6 +17628,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     // An HDR format (picked only on an HDR screen) plays through ExoPlayer (openPlayer reads the name).
                     if (q.hdr) pendingStreamText = listOfNotNull(pendingStreamText, "HDR").joinToString(" ")
                     pendingSource = officialMemory(v)
+                    pendingYtDownload = { YtDownloadDialog.show(this, title, subtitle, "YouTube", v.url) }
                     openPlayer(title, subtitle, q.url, playItem, extras = StreamExtras.forYouTube(q, info.subtitles, langs)) { onBack() }
                 }.onFailure {
                     Toast.makeText(this, "YouTube: " + YouTube.friendly(it.cause ?: it), Toast.LENGTH_LONG).show()
@@ -20573,7 +20722,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 result.onSuccess {
                     Toast.makeText(this, AppI18n.t("Backup exported successfully"), Toast.LENGTH_SHORT).show()
                     renderShell()
-                }.onFailure { err -> Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show() }
+                }.onFailure { err -> Toast.makeText(this, AppI18n.t("Backup failed: ${err.message}"), Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
@@ -20593,7 +20742,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || isFinishing) return@post
                 result.onSuccess { confirmAndRestoreBackup(it) }
-                    .onFailure { err -> Toast.makeText(this, "Could not read backup: ${err.message}", Toast.LENGTH_LONG).show() }
+                    .onFailure { err -> Toast.makeText(this, AppI18n.t("Could not read backup: ${err.message}"), Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
@@ -20821,7 +20970,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     }
                     renderShell()
                 }.onFailure { err ->
-                    Toast.makeText(this, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppI18n.t("Restore failed: ${err.message}"), Toast.LENGTH_LONG).show()
                 }
                 }
                 }.start()
@@ -20851,6 +21000,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var liveTvUpdate: Pair<View, () -> Unit>? = null
 
     private fun buildLiveTvSection(body: LinearLayout, showBack: Boolean, onExit: () -> Unit) {
+        MpvPlayer.warmUp(this)
         val savedUrl = prefs.getString("iptv_playlist_url", "").orEmpty()
         val savedEpgUrl = prefs.getString("iptv_epg_url", "").orEmpty()
         val refresh: () -> Unit = {
@@ -21480,7 +21630,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         container.addView(m3uField, lp(MATCH, WRAP) { topMargin = dp(6); bottomMargin = dp(10) })
 
         val m3uBtns = hbox()
-        lateinit var dlg: AlertDialog
+        lateinit var dlg: androidx.appcompat.app.AlertDialog
         m3uBtns.addView(pill("Upload M3U", primary = false) {
             dlg.dismiss()
             openDocument(
@@ -21583,7 +21733,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // Another playlist was asked for meanwhile.
                 if (isDestroyed || serial != playlistLoadSerial) return@post
                 if (text.isNullOrBlank()) {
-                    Toast.makeText(this, "Couldn't read that M3U file", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("Couldn't read that M3U file"), Toast.LENGTH_SHORT).show()
                     return@post
                 }
                 val name = LocalMedia.displayName(this, uri)
@@ -21612,7 +21762,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed) return@post
                 if (!ok) {
-                    Toast.makeText(this, "Couldn't read XMLTV file (or > 512 MB)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("Couldn't read XMLTV file (or > 512 MB)"), Toast.LENGTH_SHORT).show()
                 } else {
                     val name = LocalMedia.displayName(this, uri)
                     prefs.edit().putString("iptv_epg_url", "local:epg").putString("iptv_epg_name", name).apply()
@@ -21627,7 +21777,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun openChannelEpgDialog(ch: Channel, nowMs: Long, onCatchup: ((String, String) -> Unit)? = null, onWatch: () -> Unit) {
         val progs = liveEpgGuide.upcoming(ch.tvgId, ch.tvgName, ch.name, nowMs, 20)
         val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
-        var dialog: AlertDialog? = null
+        var dialog: androidx.appcompat.app.AlertDialog? = null
         // Recording options (phones / tablets): the programme on now, a length, a time of one's own, the list.
         if (recordingAvailable()) {
             val recRow = hbox().apply {
@@ -22049,7 +22199,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** This session's recordings: state, Stop / Cancel, Play when done. */
     private fun openRecordingsDialog() {
         val col = vbox().apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
-        var dialog: AlertDialog? = null
+        var dialog: androidx.appcompat.app.AlertDialog? = null
         val timeFmt = android.text.format.DateFormat.getTimeFormat(this)
         fun fill() {
             col.removeAllViews()
@@ -22228,7 +22378,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     val l = Xtream.login(server.text.toString(), user.text.toString(), pass.text.toString())
                     if (l == null) {
-                        Toast.makeText(this, "Enter the server address, username and password", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Enter the server address, username and password"), Toast.LENGTH_SHORT).show()
                         d.dismiss()
                     } else if (saveSecret("iptv_playlist_url", l.playlistUrl)) {
                         d.dismiss()
@@ -22435,6 +22585,17 @@ class CosmiStreamActivity : AppCompatActivity() {
         type: String,
         id: String,
         onAddonBatch: (List<AddonStream>) -> Unit = {},
+        onDone: (List<AddonStream>, List<String>) -> Unit
+    ) {
+        // Never answers before it returns: a page asks while it is still being built, and drops what comes before it
+        // is on screen. A kept list, answered at once, was lost that way each time a title was opened again.
+        mainHandler.post { if (!isDestroyed) fetchAddonStreamsNow(type, id, onAddonBatch, onDone) }
+    }
+
+    private fun fetchAddonStreamsNow(
+        type: String,
+        id: String,
+        onAddonBatch: (List<AddonStream>) -> Unit,
         onDone: (List<AddonStream>, List<String>) -> Unit
     ) {
         val manifests = customAddonUrls.toList()
@@ -22716,7 +22877,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // The viewer went elsewhere meanwhile.
                 if (isDestroyed || serial != resumeSerial || screenTag != screen || mpvPlayer !== player) return@post
                 result.onSuccess { info ->
-                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server) }
+                    val q = info.defaultQuality(prefs.getInt(PREF_YT_MAX_HEIGHT, 1080))?.let { YtStreamProxy.playable(it, LocalMedia.server, info.url) }
                     if (q == null) {
                         toast(AppI18n.t("No playable stream"))
                         return@onSuccess
@@ -22795,6 +22956,44 @@ class CosmiStreamActivity : AppCompatActivity() {
             } else {
                 pendingStreamText = "${fresh.name} ${fresh.title}"
                 playAddonStream(fresh, playItem, subtitle, onExit = onExit)
+            }
+        }
+        return true
+    }
+
+    /** The source last used for any episode of the series [item]; null for a film or a series without one. */
+    private fun seriesSourceFor(item: ShowItem): LastSource? {
+        if (!item.isSeries || parseEp(item.epCode) == null) return null
+        return LastSources.latest(LastSources.open(this), activeProfile, item.id)
+    }
+
+    /**
+     * Plays [item]'s episode, which was never opened, from the source another episode was watched from. False when
+     * that source is gone: show the list.
+     */
+    private fun playFromSeriesSource(item: ShowItem, previous: LastSource): Boolean {
+        if (previous.addon == null && !rememberedAvailable(previous, item)) return false
+        val sel = parseEp(item.epCode) ?: return false
+        val playItem = withNextEpisode(item, sel)
+        val screen = screenTag
+        val serial = ++resumeSerial
+        val wanted = { !isDestroyed && serial == resumeSerial && screenTag == screen }
+        fun pickFromList() {
+            toast(AppI18n.t("Pick a source for") + " " + (shortEp(item.epCode) ?: item.title))
+            openDetailsView(item, sel)
+        }
+        toast(AppI18n.t("Opening…"))
+        if (previous.addon == null) {
+            playRemembered(previous, playItem, nextEpisode = true, stillWanted = wanted, onExit = { renderShell() }, fail = ::pickFromList)
+            return true
+        }
+        findStream(playItem, previous, nextEpisode = true) { fresh ->
+            if (!wanted()) return@findStream
+            if (fresh == null) {
+                pickFromList()
+            } else {
+                pendingStreamText = "${fresh.name} ${fresh.title}"
+                playAddonStream(fresh, playItem, listOfNotNull(shortEp(item.epCode), fresh.addon).joinToString(" · ")) { renderShell() }
             }
         }
         return true
@@ -23196,6 +23395,125 @@ class CosmiStreamActivity : AppCompatActivity() {
         override fun get(index: Int): LiveChannelEntry = made[index] ?: make(from[index]).also { made[index] = it }
     }
 
+    private fun <T : View> shownIf(v: T, shown: Boolean): T = v.also { it.visibility = if (shown) View.VISIBLE else View.GONE }
+
+    // openPlayer is close to what the Android compiler (D8) can take: past some 400 registers it writes wrong code, which
+    // crashes when a player opens (packaging/check-dex.py looks for that in the built APKs). So parts of it live out here,
+    // and its much used inner functions are values (val x = fun() {...}): a button then keeps one object, not the twenty
+    // variables a local function uses.
+
+    /** The buttons that didn't fit the player's row, as a menu; each does what it does in the row. */
+    /** What a player button says: "Speed", "1.5×", "6 peers". */
+    private fun chipLabel(chip: ViewGroup): String =
+        ((0 until chip.childCount).firstNotNullOfOrNull { chip.getChildAt(it) as? TextView }?.text ?: chip.contentDescription ?: "").toString()
+
+    /** The "More" tab: [panels] open inside the player's panel, [others] do something else once it has closed. */
+    private fun moreRows(others: List<ViewGroup>, panels: List<ViewGroup>): List<SheetRow> =
+        others.filter { it.visibility != View.GONE }.map { chip -> SheetRow(chipLabel(chip)) { mainHandler.post { chip.performClick() } } } +
+            panels.filter { it.visibility != View.GONE }.map { chip -> SheetRow(chipLabel(chip), keepOpen = true) { chip.performClick() } }
+
+    /**
+     * The tabs over the phone player's panel: one for each button in [chips] that is in use, whose panel it opens.
+     * The last one, "More", stands for every other panel.
+     */
+    private inner class PlayerTabs(private val chips: List<ViewGroup>) : HorizontalScrollView(this@CosmiStreamActivity) {
+        private val strip = hbox()
+
+        init {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalFadingEdgeEnabled = true // more tabs that way
+            setFadingEdgeLength(dp(28))
+            addView(strip)
+        }
+
+        fun select(current: View) {
+            strip.removeAllViews()
+            val tabOf = if (current in chips) current else chips.last()
+            var at: View? = null
+            for (chip in chips) {
+                if (chip.visibility == View.GONE) continue
+                val on = chip === tabOf
+                val tab = text(chipLabel(chip), 13.5f, if (on) Color.WHITE else withAlpha(Color.WHITE, 165), if (on) tfBold else tfMedium).apply {
+                    background = interactiveBg(if (on) withAlpha(accentColor(), 90) else Color.TRANSPARENT, 999)
+                    setPadding(dp(13), dp(9), dp(13), dp(9))
+                    isSelected = on
+                    isFocusable = true // a keyboard's arrow keys
+                    isClickable = true
+                    setOnClickListener { chip.performClick() }
+                }
+                if (on) at = tab
+                strip.addView(tab, lp(WRAP, WRAP))
+            }
+            post { at?.let { smoothScrollTo(it.left - (width - it.width) / 2, 0) } }
+        }
+    }
+
+    private fun playerLiveBadge(shown: Boolean): TextView = shownIf(text("● LIVE", 11.5f, Color.WHITE, tfBold), shown).apply {
+        letterSpacing = 0.05f
+        background = interactiveBg(accentColor(), 999)
+        setPadding(dp(11), dp(5), dp(11), dp(5))
+        contentDescription = "Jump to live"
+    }
+
+    private fun playerBadge(label: String, color: Int, fill: Int, spacing: Float, shown: Boolean): TextView =
+        shownIf(text(label, 11f, color, tfBold), shown).apply {
+            letterSpacing = spacing
+            background = rounded(fill, 999)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+
+    /** The player's HDR sheet. [keepsEngine]: Dolby Vision and the TV's picture processing chose their engine themselves. */
+    private fun hdrRows(player: MpvPlayer, chip: ViewGroup, isHdrStream: Boolean, keepsEngine: Boolean): List<SheetRow> {
+        val cur = (prefs.getString("hdr_policy", "AUTO") ?: "AUTO").uppercase(Locale.ROOT)
+        val screen = Hdr.displaySupportsHdr(this)
+        val noHdr = "This screen doesn't report HDR support"
+        return listOf(
+            "AUTO" to (if (screen) "HDR when the screen supports it" else noHdr),
+            "PASSTHROUGH" to (if (screen) "Sends HDR to the screen as it is" else noHdr),
+            "TONE_MAP" to "Adapts HDR to what the screen can show",
+            "FORCE_SDR" to "Always shows HDR video as SDR"
+        ).map { (policy, about) ->
+            SheetRow(hdrLabel(policy), about, selected = policy == cur) {
+                prefs.edit().putString("hdr_policy", policy).apply()
+                (chip.getChildAt(0) as TextView).text = AppI18n.t(hdrLabel(policy))
+                chip.contentDescription = AppI18n.t(hdrLabel(policy))
+                // "Always on" also covers a stream whose name doesn't say it is HDR.
+                val native = Hdr.passthrough(this) && (isHdrStream || policy == "PASSTHROUGH")
+                if (!player.changeHdr(if (keepsEngine) player.usingExo else native, policy == "TONE_MAP" || policy == "FORCE_SDR")) {
+                    toast("HDR can't be changed for this video")
+                }
+            }
+        }
+    }
+
+    /** Queues what the player shows: from Jellyfin, as a torrent, or its web address. */
+    private fun downloadPlaying(name: String, label: String, jellyfin: JfPlayback?, torrent: AddonStream?, direct: String?, headers: List<String>) {
+        val hash = torrent?.infoHash
+        when {
+            jellyfin != null -> {
+                val x = jellyfin.item
+                val ep = listOf(jfEpLabel(x), if (x.isEpisode) x.name else "").filter { it.isNotBlank() }.joinToString(" · ")
+                downloadQueued(runCatching {
+                    Downloads.enqueueHttp(this, jfDisplayTitle(x), ep, "Jellyfin", jellyfin.client.downloadUrl(x.id), jellyfin.client.downloadHeaders())
+                }.getOrElse { e -> jfError(e) })
+            }
+            torrent != null && hash != null ->
+                downloadQueued(Downloads.enqueueTorrent(this, name, label, torrent.addon, hash, torrent.fileIdx, torrent.trackers))
+            direct != null -> downloadQueued(Downloads.enqueueHttp(this, name, label, torrent?.addon.orEmpty(), direct, headers))
+        }
+    }
+
+    /** "Download video" for a YouTube video about to play (yt-dlp's dialog); taken by [openPlayer]. */
+    private var pendingYtDownload: (() -> Unit)? = null
+
+    private fun hdrLabel(policy: String?): String = when (policy?.uppercase(Locale.ROOT)) {
+        "PASSTHROUGH" -> "HDR: Always on"
+        "TONE_MAP" -> "HDR: Tone map"
+        "FORCE_SDR" -> "HDR: Off (SDR)"
+        else -> "HDR: Auto"
+    }
+
     private fun openPlayer(
         title: String,
         subtitle: String?,
@@ -23260,6 +23578,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             freeSiteFor[if (ep != null) "${item.id}:${ep.first}:${ep.second}" else item.id]?.let { (d, si) -> recordFreeSitePlay(d, si) }
             theaterFor[item.id]?.let { h -> FreeSitesLibrary.recordPlay(prefs, freeSitesLibKey(), FreeSitesLibrary.THEATER, WebVideos.toItem(h)) }
         }
+        val ytDownload = pendingYtDownload
+        pendingYtDownload = null
         // HDR10 / HLG: mpv only renders SDR on Android, so on an HDR screen these go to ExoPlayer for native HDR output
         // (mpv / libVLC stay the fallback). DV / HDR10+ follow their own setting above. See Hdr.kt.
         val isHdrStream = liveChannels == null && !isDvStream && Hdr.isHdrName(streamText)
@@ -23294,11 +23614,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, preferExo = useExoEngine)
         } catch (t: Throwable) {
             // Missing native library for this ABI, or mpv failed to initialise.
-            Toast.makeText(this, "Player unavailable: ${t.message ?: t.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppI18n.t("Player unavailable: ${t.message ?: t.javaClass.simpleName}"), Toast.LENGTH_LONG).show()
             onExit()
             return
         }
         mpvPlayer = player
+        playerAddresses = LocalMedia.server.published()
         var currentUrl = url.orEmpty()
         /** The URL the player actually opened (torrents: the loopback URL once ready), for cast / share / external. */
         var castableUrl: String? = url
@@ -23440,41 +23761,24 @@ class CosmiStreamActivity : AppCompatActivity() {
         subtitleText?.let { titleCol.addView(it) }
         topBar.addView(titleCol, lp(0, WRAP) { weight = 1f })
         // Live TV jump-to-live pill: shown for live streams; tap to return to live edge after pause/rewind.
-        val liveBadge = text("● LIVE", 11.5f, Color.WHITE, tfBold).apply {
-            letterSpacing = 0.05f
-            background = interactiveBg(accentColor(), 999)
-            setPadding(dp(11), dp(5), dp(11), dp(5))
-            visibility = if (liveChannels != null) View.VISIBLE else View.GONE
-            contentDescription = "Jump to live"
-        }
+        val liveBadge = playerLiveBadge(liveChannels != null)
         clickable(liveBadge) {
             player.jumpToLive()
-            Toast.makeText(this, "Back to Live", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppI18n.t("Back to Live"), Toast.LENGTH_SHORT).show()
         }
         topBar.addView(liveBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         // Watch Together room badge: shown when connected to a Syncplay room.
-        val wtBadge = text("", 11f, Color.parseColor("#38C98E"), tfBold).apply {
-            letterSpacing = 0.04f
-            background = rounded(Color.argb(185, 6, 7, 10), 999)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            visibility = View.GONE
-        }
+        val wtBadge = playerBadge("", Color.parseColor("#38C98E"), Color.argb(185, 6, 7, 10), 0.04f, shown = false)
         topBar.addView(wtBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         // Engine badge: "VLC" when libVLC stepped in for libmpv, "EXOPLAYER" for the Dolby Vision / HDR10+ engine.
-        val vlcBadge = text(if (player.usingExo) "EXOPLAYER" else "VLC", 11f, white, tfBold).apply {
-            letterSpacing = 0.08f
-            background = rounded(Color.argb(185, 6, 7, 10), 999)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            visibility = if (player.usingVlc || player.usingExo) View.VISIBLE else View.GONE
-        }
+        val vlcBadge = playerBadge(if (player.usingExo) "EXOPLAYER" else "VLC", white, Color.argb(185, 6, 7, 10), 0.08f,
+            shown = player.usingVlc || player.usingExo)
         topBar.addView(vlcBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
+        // Which HDR the picture has (HDR10, HDR10+, HLG, Dolby Vision): bright when the screen gets it, dim as SDR.
+        val hdrBadge = HdrBadge(this, tfBold, streamText)
+        topBar.addView(hdrBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         // Jellyfin: shows when the server transcodes (fallback or a lower quality).
-        val jfBadge = text("TRANSCODING", 11f, onAccentColor(), tfBold).apply {
-            letterSpacing = 0.08f
-            background = rounded(accentColor(), 999)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            visibility = View.GONE
-        }
+        val jfBadge = playerBadge("TRANSCODING", onAccentColor(), accentColor(), 0.08f, shown = false)
         topBar.addView(jfBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
         stage.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         // endregion
@@ -23574,12 +23878,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             clipChildren = false
             clipToPadding = false
         }
-        val chipRow = hbox().apply {
+        // A TV's row scrolls with the remote's focus; a phone's fits its screen.
+        val chipRow = (if (tvPlayer) hbox() else PlayerChipRow(this)).apply {
             clipChildren = false
             clipToPadding = false
         }
-        chipScroll.addView(chipRow)
-        actionDock.addView(chipScroll, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL))
+        if (tvPlayer) chipScroll.addView(chipRow)
+        actionDock.addView(if (tvPlayer) chipScroll else chipRow, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL))
         val audioChip = chip("Audio")
         val subsChip = chip("Subtitles")
         val videoChip = chip("Video").apply { visibility = View.GONE }
@@ -23588,6 +23893,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         val syncChip = chip("Sync")
         val wtChip = chip("Watch Together")
         val shareChip = chip("Share & Cast").apply { contentDescription = AppI18n.t("Share, cast or open in another app") }
+        val externalChip = chip("External player").apply {
+            addView(icon(R.drawable.ic_open_in_new, 17, white), 0, lp(dp(17), dp(17)) { marginEnd = dp(7) })
+            contentDescription = AppI18n.t("Open in external player")
+        }
         val pipChip = chip("PiP").apply {
             visibility = if (canUsePlayerPip()) View.VISIBLE else View.GONE
             contentDescription = AppI18n.t("Picture-in-Picture")
@@ -23623,8 +23932,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // Another episode, or the same one from another source, without leaving the player.
         val episodesChip = chip("Episodes").apply { visibility = View.GONE }
+        // Of no use on SDR: shown once HDR has been decoded, and then kept (another setting opens the file again).
+        val hdrChip = shownIf(chip(hdrLabel(prefs.getString("hdr_policy", "AUTO"))), false)
+        // No Downloads on TV boxes (downloadsAvailable).
+        val downloadChip = shownIf(chip("Download"), liveChannels == null && downloadsAvailable())
         val sourcesChip = chip("Sources").apply { visibility = if (sourceRows.size > 1) View.VISIBLE else View.GONE }
-        for ((idx, c) in listOf(prevChChip, channelsChip, nextChChip, episodesChip, sourcesChip, peersChip, audioChip, subsChip, videoChip, qualityChip, shareChip, pipChip, wtChip, speedChip, fitChip, syncChip).withIndex()) {
+        for ((idx, c) in listOf(prevChChip, channelsChip, nextChChip, episodesChip, sourcesChip, peersChip, audioChip, subsChip, externalChip, videoChip, qualityChip, hdrChip, downloadChip, shareChip, pipChip, wtChip, speedChip, fitChip, syncChip).withIndex()) {
             chipRow.addView(c, lp(WRAP, WRAP) { if (idx > 0) marginStart = dp(6) })
         }
 
@@ -23673,8 +23986,12 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = rounded(Color.argb(235, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            isFocusable = false
+            // With a remote the panel takes focus, and Up / Down scroll it: it is taller than a TV's screen.
+            isFocusable = tvPlayer
             visibility = View.GONE
+            if (tvPlayer) setOnFocusChangeListener { v, focused ->
+                v.background = rounded(if (focused) Color.argb(242, 38, 42, 54) else Color.argb(235, 10, 12, 18), 20, withAlpha(Color.WHITE, 36), 1)
+            }
         }
         val healthCol = vbox().apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
         health.addView(healthCol, FrameLayout.LayoutParams(MATCH, WRAP))
@@ -23725,7 +24042,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             for ((i, r) in rows.withIndex()) showText((healthRows.getChildAt(i) as ViewGroup).getChildAt(1) as TextView, r.second)
         }
 
-        fun refreshHealth() {
+        val refreshHealth = fun() {
             val st = lastTorrentStatus
             val aheadSec = if (player.fileLoaded && player.bufferedToMs > 0L) (player.bufferedToMs - player.positionMs).coerceAtLeast(0L) / 1000.0 else -1.0
             val needed = if (st != null && st.totalBytes > 0L && player.durationMs > 0L) st.totalBytes * 1000.0 / player.durationMs else 0.0
@@ -23816,12 +24133,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             letterSpacing = 0.1f
             setPadding(dp(12), 0, dp(12), dp(10))
         }
-        sheet.addView(sheetTitle)
+        // Phones: the panel's title is its selected tab, and it keeps one size while they are switched.
+        val moreChip = chip("More")
+        val sheetTabs = if (tvPlayer) null else
+            PlayerTabs(listOf(episodesChip, sourcesChip, audioChip, subsChip, speedChip, qualityChip, downloadChip, shareChip, moreChip))
+        if (sheetTabs != null) sheet.addView(sheetTabs, lp(MATCH, WRAP) { bottomMargin = dp(8) }) else sheet.addView(sheetTitle)
         val sheetScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val sheetList = vbox()
         sheetScroll.addView(sheetList)
         sheet.addView(sheetScroll, lp(MATCH, WRAP))
-        stage.addView(sheet, FrameLayout.LayoutParams(dp(340), WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+        stage.addView(sheet, FrameLayout.LayoutParams(dp(340), if (tvPlayer) WRAP else MATCH, Gravity.END or Gravity.CENTER_VERTICAL).apply {
             setMargins(dp(16), dp(16), dp(16), dp(16))
         })
         var sheetOpener: View? = null
@@ -23834,7 +24155,7 @@ class CosmiStreamActivity : AppCompatActivity() {
          * Subtitles above the controls while they show: the part of the video's height the bottom controls cover
          * (measured on screen after layout), 0 when they hide.
          */
-        fun liftSubtitles() {
+        val liftSubtitles = fun() {
             if (!controlsVisible || controls.visibility != View.VISIBLE) { player.setSubtitleLift(0f); return }
             controls.post {
                 if (!controlsVisible || stage.height <= 0) return@post
@@ -23845,7 +24166,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 player.setSubtitleLift(if (covered > 0 && c[1] < s[1] + stage.height) covered.toFloat() / stage.height else 0f)
             }
         }
-        fun hideNow() {
+        val hideNow = fun() {
             controlsVisible = false
             for (v in listOf(controls, topBar, centerTransport)) {
                 v.animate().cancel()
@@ -23857,10 +24178,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             stage.requestFocus()
         }
         val hideRunnable = Runnable {
-            if (mpvPlayer === player && sheet.visibility != View.VISIBLE && !player.paused) hideNow()
+            if (mpvPlayer === player && sheet.visibility != View.VISIBLE && !health.isFocused && !player.paused) hideNow()
         }
         playerHideRunnable = hideRunnable
-        fun showControls(focus: View?) {
+        val showControls = fun(focus: View?) {
             if (inPipMode()) return // the PiP window shows the video only
             val wasHidden = !controlsVisible
             controlsVisible = true
@@ -23880,14 +24201,15 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.postDelayed(hideRunnable, CONTROLS_HIDE_MS)
         }
 
-        fun closeSheet() {
+        val closeSheet = fun() {
             sheet.visibility = View.GONE
             val opener = sheetOpener
             sheetOpener = null
             showControls(opener)
         }
 
-        fun renderSheet(focusIndex: Int) {
+        lateinit var renderSheet: (Int) -> Unit // calls itself
+        renderSheet = fun(focusIndex: Int) {
             sheetList.removeAllViews()
             val rows = sheetRows()
             var focusView: View? = null
@@ -23918,8 +24240,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             sheet.post { focusView?.requestFocus() }
         }
 
-        fun openSheet(title: String, opener: View, rows: () -> List<SheetRow>) {
-            sheetTitle.text = title.uppercase()
+        val openSheet = fun(title: String, opener: View, rows: () -> List<SheetRow>) {
+            sheetTitle.text = AppI18n.upper(AppI18n.t(title))
+            sheetTabs?.select(opener)
             sheetOpener = opener
             sheetRows = rows
             mainHandler.removeCallbacks(hideRunnable)
@@ -23948,7 +24271,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(audioChip) { openSheet("Audio track", audioChip) { trackRows("audio", allowOff = false) } }
         // Online subtitles + Trakt scrobbling for this player (android-integrations).
         fun newExtras() = PlayerExtras(player, item, jellyfin, streamExtras?.subtitleQuery.orEmpty(), memoryId) {
-            if (sheet.visibility == View.VISIBLE && sheetOpener === subsChip) renderSheet(-1)
+            if (sheet.visibility == View.VISIBLE && (sheetOpener === subsChip || sheetOpener === downloadChip)) renderSheet(-1)
         }
         var extras = newExtras()
         playerExtrasRelease = { extras.onRelease() }
@@ -23971,13 +24294,16 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         clickable(videoChip) { openSheet("Video track", videoChip) { trackRows("video", allowOff = false) } }
+        clickable(hdrChip) {
+            openSheet("HDR", hdrChip) { hdrRows(player, hdrChip, isHdrStream, keepsEngine = useExoEngine && !isHdrStream) }
+        }
         clickable(speedChip) {
             openSheet("Playback speed", speedChip) {
                 val cur = player.speed
                 SPEEDS.map { s ->
                     SheetRow(if (s == 1.0) "Normal (1×)" else "${s}×", selected = kotlin.math.abs(cur - s) < 0.01) {
                         player.speed = s
-                        (speedChip.getChildAt(0) as TextView).text = if (s == 1.0) "Speed" else "${s}×"
+                        (speedChip.getChildAt(0) as TextView).text = if (s == 1.0) AppI18n.t("Speed") else "${s}×"
                     }
                 }
             }
@@ -24005,12 +24331,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                 )
             }
         }
-        clickable(peersChip) {
-            healthPinned = !healthPinned
-            health.visibility = if (healthPinned) View.VISIBLE else View.GONE
+        val showHealth = fun(show: Boolean) {
+            healthPinned = show
+            health.visibility = if (show) View.VISIBLE else View.GONE
             refreshHealth()
             showControls(peersChip)
+            if (show && tvPlayer) {
+                health.scrollTo(0, 0)
+                health.post { health.requestFocus() }
+            }
         }
+        clickable(peersChip) { showHealth(!healthPinned) }
+        if (tvPlayer) health.setOnClickListener { showHealth(false) }
 
         // region picture-in-picture, share & cast
         playerPipChanged = { inPip ->
@@ -24057,7 +24389,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 player.play()
             }
         }
-        fun castTo(kind: CastKind) {
+        val castTo = fun(kind: CastKind) {
             val raw = rawPlayUrl() ?: return
             val fileName = if (torrent?.infoHash != null) currentUrl else ""
             fun cast() = pickCastDevice(kind) { dev ->
@@ -24074,6 +24406,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .setPositiveButton(AppI18n.t("Cast anyway")) { _, _ -> if (mpvPlayer === player) cast() }
                 .setNegativeButton(AppI18n.t("Cancel"), null)
                 .show()
+        }
+        fun openExternally() {
+            // A torrent has no address until it is ready.
+            val raw = rawPlayUrl() ?: return toast(AppI18n.t("Connecting…"))
+            val ext = if (jellyfin != null) jfDirectUrl() ?: raw else raw
+            openInExternalPlayer(ext, playingTitle, player.positionMs, player.durationMs, if (jellyfin != null) emptyList() else castHeaders())
         }
         fun shareRows(): List<SheetRow> {
             val rows = ArrayList<SheetRow>()
@@ -24101,10 +24439,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (raw != null) {
                 rows += SheetRow("Cast to Chromecast…", "Google Cast devices and TVs on this Wi‑Fi") { castTo(CastKind.CHROMECAST) }
                 rows += SheetRow("Cast to FCast…", "FCast receivers on this Wi‑Fi") { castTo(CastKind.FCAST) }
-                rows += SheetRow("Open in external player", "VLC, MX Player, Just Player…") {
-                    val ext = if (jellyfin != null) jfDirectUrl() ?: raw else raw
-                    openInExternalPlayer(ext, playingTitle, player.positionMs, player.durationMs, if (jellyfin != null) emptyList() else castHeaders())
-                }
+                rows += SheetRow("Open in external player", "VLC, MX Player, Just Player…") { openExternally() }
                 rows += SheetRow("Open in Just Player", "Dolby Vision on compatible devices · resumes where you stop") {
                     val ext = if (jellyfin != null) jfDirectUrl() ?: raw else raw
                     if (!justPlayerInstalled()) offerJustPlayer()
@@ -24117,6 +24452,32 @@ class CosmiStreamActivity : AppCompatActivity() {
             return rows
         }
         clickable(shareChip) { openSheet("Share & Cast", shareChip) { shareRows() } }
+        if (chipRow is PlayerChipRow) {
+            chipRow.addView(moreChip, lp(WRAP, WRAP))
+            chipRow.setUp(moreChip, listOf(syncChip, wtChip, fitChip, pipChip, downloadChip, videoChip, shareChip, hdrChip, speedChip,
+                peersChip, qualityChip, sourcesChip, episodesChip))
+            clickable(moreChip) {
+                openSheet("More", moreChip) { moreRows(listOf(externalChip, pipChip, wtChip, peersChip), listOf(syncChip, fitChip, hdrChip, videoChip)) }
+            }
+        }
+        clickable(externalChip) { openExternally() }
+
+        /** A stream with its sound in a file of its own would be saved silent; local files are here already. */
+        fun canDownloadVideo(): Boolean {
+            if (ytDownload != null || jellyfin != null || torrent?.infoHash != null) return true
+            val u = castableUrl ?: return false
+            return u.startsWith("http", ignoreCase = true) && !isLoopbackUrl(u) && streamExtras?.audioUrls.isNullOrEmpty()
+        }
+        clickable(downloadChip) {
+            openSheet("Download", downloadChip) {
+                val rows = ArrayList<SheetRow>()
+                if (canDownloadVideo()) rows += SheetRow("Download video", "Keeps downloading while you watch") {
+                    if (ytDownload != null) ytDownload()
+                    else downloadPlaying(item?.title ?: playingTitle, item?.epCode ?: subtitle.orEmpty(), jellyfin, torrent, castableUrl, castHeaders())
+                }
+                rows + extras.downloadRows(item?.title ?: playingTitle, item?.epCode)
+            }
+        }
         // endregion
 
         fun refreshPlayIcon() {
@@ -24343,7 +24704,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         // endregion
 
-        fun showError(message: String) {
+        val showError = fun(message: String) {
             spinner.visibility = View.GONE
             // Jellyfin URLs can carry an api_key after the auth fallback: never put them on screen.
             errorText.text = if (currentUrl.isNotBlank() && jellyfin == null) "$message\n$currentUrl" else message
@@ -24422,7 +24783,7 @@ class CosmiStreamActivity : AppCompatActivity() {
          * position with the same audio / subtitle streams. The old play session is reported stopped and its
          * transcode ended; the new one reports Playing on the next tick.
          */
-        fun jfSwitch(transcode: Boolean, maxBitrate: Long?, notice: String) {
+        val jfSwitch = fun(transcode: Boolean, maxBitrate: Long?, notice: String) {
             val jf = jellyfin ?: return
             val serial = ++jfSwitchSerial
             val pos = (if (player.fileLoaded) player.positionMs else 0L).takeIf { it > 0L } ?: resumeMs
@@ -24475,7 +24836,7 @@ class CosmiStreamActivity : AppCompatActivity() {
          * Jellyfin recovery before showing an error: 401/403 -> once more with api_key in the URL (servers / proxies
          * that drop the auth headers); any other failure of direct play -> once with server transcoding (HLS).
          */
-        fun jfHandleError(message: String, httpStatus: Int): Boolean {
+        val jfHandleError = fun(message: String, httpStatus: Int): Boolean {
             val jf = jellyfin ?: return false
             if (player.positionMs > 0L) resumeMs = player.positionMs
             Log.w(JF_LOG_TAG, "Jellyfin playback failed (HTTP $httpStatus, ${jf.playMethod}): ${LogRedact.text(message)}")
@@ -24489,7 +24850,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             if (!jf.transcoding && !jfDirectFailed) {
                 jfDirectFailed = true
-                jfSwitch(transcode = true, maxBitrate = jf.maxBitrate, notice = "Direct play failed · switching to server transcoding…")
+                jfSwitch(true, jf.maxBitrate, "Direct play failed · switching to server transcoding…")
                 return true
             }
             return false
@@ -24509,8 +24870,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     SheetRow(if (b == null) "Auto (original)" else jfQualityLabel(b), detail, selected = b == current) {
                         prefs.edit().putLong("jf_max_bitrate", b ?: 0L).apply()
                         if (b != current) {
-                            jfSwitch(transcode = b != null || jfDirectFailed, maxBitrate = b,
-                                notice = if (b == null) "Switching to original quality…" else "Switching to ${jfQualityLabel(b)}…")
+                            jfSwitch(b != null || jfDirectFailed, b,
+                                if (b == null) "Switching to original quality…" else "Switching to ${jfQualityLabel(b)}…")
                         }
                     }
                 }
@@ -24524,7 +24885,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Dolby Vision / HDR10+ streams (by name, see the top of openPlayer): Settings → Playback → "Dolby Vision &
         // HDR10+ player" (or the answer to its question) can send them to Just Player instead.
         val dvToJustPlayer = isDvStream && dvMode == "justplayer"
-        fun handOffToJustPlayer() {
+        val handOffToJustPlayer = fun() {
             val ext = (if (jellyfin != null) jfDirectUrl() else null) ?: rawPlayUrl() ?: return
             if (!justPlayerInstalled()) {
                 offerJustPlayer() // keeps playing here meanwhile
@@ -24565,7 +24926,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         })
         videoSession?.release()
         videoSession = session
-        fun updateSession() {
+        val updateSession = fun() {
             session.setMetadata(playingTitle, subtitleText?.text?.toString(), player.durationMs, item?.poster)
             session.setState(VideoMediaSession.State(
                 playing = !player.paused && !player.eofReached,
@@ -24890,7 +25251,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             noteChannel(ch.name)
             openPlayer(ch.name, ch.group, ch.url, null, extras = ch.extras, liveChannels = chs, liveIndex = at, onExit = onExit)
         }
-        fun swapChannel(at: Int, ch: LiveChannelEntry, url: String) {
+        val swapChannel = fun(at: Int, ch: LiveChannelEntry, url: String) {
             if (!PlayerSession.canReuseForZap(player.released, openedBackend, player.activeBackend)) {
                 reopenChannel(at)
                 return
@@ -24912,7 +25273,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 streamExtras = ch.extras
                 extras.onRelease()
                 player.resetForNewStream()
-                (speedChip.getChildAt(0) as? TextView)?.text = "Speed"
+                (speedChip.getChildAt(0) as? TextView)?.text = AppI18n.t("Speed")
                 ch.extras?.let { x ->
                     player.setStreamOptions(x.userAgent, x.referrer, x.audioUrls, x.contentType)
                     if (x.headers.isNotEmpty()) player.setHttpHeaders(x.headers)
@@ -25017,6 +25378,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             override fun run() {
                 if (mpvPlayer !== player) return
                 player.poll()
+                if (hdrBadge.follow(player) && liveChannels == null) hdrChip.visibility = View.VISIBLE
                 extras.onState()
                 val dur = player.durationMs
                 val pos = player.positionMs
@@ -25200,6 +25562,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         playerExit = onExit
         backAction = back@{
             if (sheet.visibility == View.VISIBLE) { closeSheet(); return@back }
+            // The Peers panel stays when the controls hide: Back closes it, not the player.
+            if (health.visibility == View.VISIBLE) {
+                if (controlsVisible) showHealth(false)
+                else { healthPinned = false; health.visibility = View.GONE }
+                return@back
+            }
             // On a TV, Back first puts away what is on top of the picture.
             if (isAndroidTv()) {
                 val card = upNextCard
@@ -25271,18 +25639,83 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun confirmTorrentNotice(onAccept: () -> Unit) {
         if (prefs.getBoolean("torrent_notice_ack", false)) { onAccept(); return }
-        AlertDialog.Builder(this)
-            .setTitle("Torrent streaming")
-            .setMessage("This stream comes from a torrent. While it plays (or downloads), your device downloads from and uploads to other peers, " +
-                "and your public IP address is visible to every peer and to anyone monitoring the swarm. Consider using a trusted VPN. " +
-                "You're responsible for making sure you're allowed to watch it.")
-            .setPositiveButton("Continue") { _, _ -> onAccept() }
-            .setNeutralButton("Don't show again") { _, _ ->
-                prefs.edit().putBoolean("torrent_notice_ack", true).apply()
-                onAccept()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val pal = AlertDialog.palette(this)
+        val card = vbox().apply {
+            background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, accentColor(), 24)
+        }
+        val body = vbox().apply { setPadding(dp(24), dp(22), dp(24), dp(18)) }
+        body.addView(hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(FrameLayout(this@CosmiStreamActivity).apply {
+                background = rounded(withAlpha(accentColor(), if (pal.isLight) 32 else 44), 14, withAlpha(accentColor(), 96), 1)
+                addView(icon(R.drawable.ic_globe, 22, accentColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            }, lp(dp(42), dp(42)) { marginEnd = dp(12) })
+            addView(text("Torrent streaming", 20f, textColor(), tfBold), lp(0, WRAP) { weight = 1f })
+        })
+        val points = vbox()
+        fun point(iconRes: Int, title: String, detail: String) {
+            points.addView(hbox().apply {
+                gravity = Gravity.TOP
+                addView(FrameLayout(this@CosmiStreamActivity).apply {
+                    background = rounded(withAlpha(accentColor(), if (pal.isLight) 28 else 36), 999)
+                    addView(icon(iconRes, 20, accentColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                }, lp(dp(38), dp(38)) { marginEnd = dp(14) })
+                addView(vbox().apply {
+                    addView(text(title, 15f, textColor(), tfBold))
+                    addView(text(detail, 13.5f, mutedColor(), tfRegular).apply {
+                        setPadding(0, dp(3), 0, 0)
+                        setLineSpacing(0f, 1.18f)
+                    })
+                }, lp(0, WRAP) { weight = 1f })
+            }, lp(MATCH, WRAP) { topMargin = dp(16) })
+        }
+        point(R.drawable.ic_sync, "You share while you watch",
+            "While it plays or downloads, your device also uploads to other people.")
+        point(R.drawable.ic_globe, "Your IP address is visible",
+            "Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.")
+        point(R.drawable.ic_info, "Make sure you may watch it",
+            "You're responsible for making sure you're allowed to watch it.")
+        // Only this part scrolls on a short screen: the buttons are always in view.
+        body.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(points)
+        }, lp(MATCH, WRAP) { weight = 1f })
+        card.addView(body, lp(MATCH, WRAP) { weight = 1f })
+        card.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(card)
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            window?.setDimAmount(0.68f)
+            window?.setLayout((contentWidthPx() * 0.9f).toInt().coerceAtMost(dp(500)), WRAP)
+        }
+        val go = pill("Continue", primary = true) { dialog.dismiss(); onAccept() }
+        val never = pill("Don't show again", primary = false) {
+            prefs.edit().putBoolean("torrent_notice_ack", true).apply()
+            dialog.dismiss()
+            onAccept()
+        }
+        val cancel = pill("Cancel", primary = false) { dialog.dismiss() }
+        for (b in listOf(never, cancel)) b.background = interactiveBg(blend(surfaceColor(), textColor(), 0.1f), 999)
+        val footer = vbox().apply {
+            background = AlertDialog.footerBackground(this@CosmiStreamActivity, pal, 24)
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+        }
+        if (isAndroidTv()) {
+            footer.addView(hbox().apply {
+                gravity = Gravity.END
+                addView(cancel)
+                addView(never, lp(WRAP, WRAP) { marginStart = dp(8) })
+                addView(go, lp(WRAP, WRAP) { marginStart = dp(8) })
+            }, lp(MATCH, WRAP))
+        } else {
+            footer.addView(go, lp(MATCH, WRAP))
+            footer.addView(never, lp(MATCH, WRAP) { topMargin = dp(8) })
+            footer.addView(cancel, lp(MATCH, WRAP) { topMargin = dp(8) })
+        }
+        card.addView(footer, lp(MATCH, WRAP))
+        dialog.show()
+        go.requestFocus()
     }
 
     private fun watchTogetherSummary(): String {
@@ -25350,13 +25783,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (rm.isNotEmpty()) {
                 val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Watch Together", "CosmiStream Watch Together (Syncplay)\nServer: $srv\nRoom: $rm"))
-                Toast.makeText(this, "Copied room invite ($rm)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Copied room invite ($rm)"), Toast.LENGTH_SHORT).show()
             }
         })
         if (armed) {
             btnRow.addView(pill("Disarm", primary = false) {
                 prefs.edit().putBoolean("wt_autojoin", false).apply()
-                Toast.makeText(this, "Watch Together auto-join disarmed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Watch Together auto-join disarmed"), Toast.LENGTH_SHORT).show()
                 renderShell()
             }, lp(WRAP, WRAP) { marginStart = dp(8) })
         }
@@ -25366,7 +25799,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val usr = userIn.text.toString().trim().ifEmpty { activeProfile }
             val pw = passIn.text.toString()
             if (rm.isEmpty()) {
-                Toast.makeText(this, "Enter a room name", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Enter a room name"), Toast.LENGTH_SHORT).show()
                 return@pill
             }
             prefs.edit()
@@ -25376,7 +25809,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .putString("wt_pass", pw)
                 .putBoolean("wt_autojoin", true)
                 .apply()
-            Toast.makeText(this, "Armed Watch Together for $rm — start playing to connect", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppI18n.t("Armed Watch Together for $rm — start playing to connect"), Toast.LENGTH_SHORT).show()
             renderShell()
         }, lp(WRAP, WRAP) { marginStart = dp(8) })
         form.addView(btnRow, lp(MATCH, WRAP))
@@ -25428,7 +25861,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     wtBadge.text = "● $room · ${members.size}"
                     wtBadge.visibility = View.VISIBLE
                     wtChipLabel?.text = "Sync · ${members.size}"
-                    Toast.makeText(this@CosmiStreamActivity, "Joined Watch Together: $room", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@CosmiStreamActivity, AppI18n.t("Joined Watch Together: $room"), Toast.LENGTH_SHORT).show()
                 }.let { }
                 override fun onMembersChanged(members: List<String>) = mainHandler.post {
                     if (mpvPlayer !== player) return@post
@@ -25442,7 +25875,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     else if (!paused && player.paused) player.play()
                     if (!setBy.isNullOrBlank()) {
                         val act = if (doSeek) "seeked to ${formatTime(positionMs)}" else if (paused) "paused" else "resumed"
-                        Toast.makeText(this@CosmiStreamActivity, "$setBy $act", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CosmiStreamActivity, AppI18n.t("$setBy $act"), Toast.LENGTH_SHORT).show()
                     }
                 }.let { }
                 override fun onNotice(message: String) = mainHandler.post {
@@ -25452,7 +25885,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     watchTogether = null
                     wtBadge.visibility = View.GONE
                     wtChipLabel?.text = "Watch Together"
-                    if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, "Watch Together: $reason", Toast.LENGTH_SHORT).show()
+                    if (mpvPlayer === player) Toast.makeText(this@CosmiStreamActivity, AppI18n.t("Watch Together: $reason"), Toast.LENGTH_SHORT).show()
                 }.let { }
             }
         )
@@ -25467,41 +25900,75 @@ class CosmiStreamActivity : AppCompatActivity() {
         wtChip: LinearLayout
     ) {
         val active = watchTogether
+        val pal = AlertDialog.palette(this)
         val card = vbox().apply {
-            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
-            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, accentColor(), 24)
         }
         val dialog = android.app.Dialog(this).apply {
             requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
             setContentView(card)
             window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            window?.setLayout((contentWidthPx() * 0.88f).toInt().coerceAtMost(dp(460)), WRAP)
+            window?.setDimAmount(0.68f)
+            window?.setLayout((contentWidthPx() * 0.9f).toInt().coerceAtMost(dp(470)), WRAP)
         }
         val wtChipLabel = wtChip.getChildAt(0) as? TextView
 
         if (active != null && active.connected) {
             val mems = active.currentMembers()
-            card.addView(text("Watch Together · ${active.room}", 18f, textColor(), tfBold))
-            card.addView(text("Server: ${active.serverDisplay}", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, dp(10)) })
-            card.addView(text("Watching (${mems.size}): ${mems.joinToString(", ")}", 14f, textColor(), tfMedium).apply { setPadding(0, 0, 0, dp(16)) })
-            val btnRow = hbox().apply { gravity = Gravity.END }
-            btnRow.addView(pill("Leave Room", primary = false) {
+            val body = vbox().apply { setPadding(dp(22), dp(20), dp(22), dp(18)) }
+            body.addView(hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(FrameLayout(this@CosmiStreamActivity).apply {
+                    background = rounded(withAlpha(pal.emerald, if (pal.isLight) 30 else 42), 12, withAlpha(pal.emerald, 96), 1)
+                    addView(icon(R.drawable.ic_group, 20, pal.emerald), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                }, lp(dp(40), dp(40)) { marginEnd = dp(12) })
+                addView(vbox().apply {
+                    addView(text("Watch Together · ${active.room}", 18f, textColor(), tfBold))
+                    addView(text("Server: ${active.serverDisplay}", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
+                }, lp(0, WRAP) { weight = 1f })
+            })
+            body.addView(text("Watching (${mems.size}): ${mems.joinToString(", ")}", 14f, textColor(), tfMedium).apply {
+                background = rounded(raisedColor(), 14, pal.divider, 1)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }, lp(MATCH, WRAP) { topMargin = dp(14) })
+            card.addView(body, lp(MATCH, WRAP))
+            card.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
+            val btnRow = hbox().apply {
+                gravity = Gravity.END
+                background = AlertDialog.footerBackground(this@CosmiStreamActivity, pal, 24)
+                setPadding(dp(18), dp(13), dp(18), dp(13))
+            }
+            val leaveBtn = pill("Leave Room", primary = false) {
                 active.close()
                 watchTogether = null
                 prefs.edit().putBoolean("wt_autojoin", false).apply()
                 wtBadge.visibility = View.GONE
                 wtChipLabel?.text = "Watch Together"
-                Toast.makeText(this, "Left Watch Together room", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Left Watch Together room"), Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
-            })
+            }.apply {
+                setTextColor(pal.danger)
+                background = interactiveBg(withAlpha(pal.danger, if (pal.isLight) 30 else 44), 999, withAlpha(pal.danger, 125))
+            }
+            btnRow.addView(leaveBtn)
             btnRow.addView(pill("Done", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
             card.addView(btnRow, lp(MATCH, WRAP))
             dialog.show()
             return
         }
 
-        card.addView(text("Watch Together (Syncplay)", 18f, textColor(), tfBold))
-        card.addView(text("Sync play, pause and seek with friends on PC or Android/TV.", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(4), 0, dp(12)) })
+        val body = vbox().apply { setPadding(dp(22), dp(20), dp(22), dp(16)) }
+        body.addView(hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(FrameLayout(this@CosmiStreamActivity).apply {
+                background = rounded(withAlpha(accentColor(), if (pal.isLight) 32 else 44), 12, withAlpha(accentColor(), 96), 1)
+                addView(icon(R.drawable.ic_group, 20, accentColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            }, lp(dp(40), dp(40)) { marginEnd = dp(12) })
+            addView(vbox().apply {
+                addView(text("Watch Together (Syncplay)", 18f, textColor(), tfBold))
+                addView(text("Sync play, pause and seek with friends on PC or Android/TV.", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
+            }, lp(0, WRAP) { weight = 1f })
+        }, lp(MATCH, WRAP) { bottomMargin = dp(14) })
 
         fun styledField(hintText: String, initial: String, isPassword: Boolean = false): EditText = EditText(this).apply {
             hint = hintText
@@ -25511,8 +25978,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             textSize = 14.5f
             setSingleLine()
             if (isPassword) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            background = rounded(bgColor(), 10, outlineColor(), 1)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = tvSearchFieldBg(bgColor(), 12, outlineColor())
+            setPadding(dp(14), dp(11), dp(14), dp(11))
         }
 
         val serverIn = styledField("Server (syncplay.pl:8999)", prefs.getString("wt_server", "syncplay.pl:8999") ?: "syncplay.pl:8999")
@@ -25522,26 +25989,34 @@ class CosmiStreamActivity : AppCompatActivity() {
         val userIn = styledField("Display name", prefs.getString("wt_user", activeProfile) ?: activeProfile)
         val passIn = styledField("Server password (optional)", prefs.getString("wt_pass", "") ?: "", isPassword = true)
 
-        val roomRow = hbox()
+        val roomRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         roomRow.addView(roomIn, lp(0, WRAP) { weight = 1f })
         roomRow.addView(pill("Random", primary = false) {
             roomIn.setText("cosmi-" + (1000 + java.util.Random().nextInt(9000)))
-        }, lp(WRAP, WRAP) { marginStart = dp(8) })
+        }.apply { background = interactiveBg(blend(surfaceColor(), textColor(), 0.1f), 999) }, lp(WRAP, WRAP) { marginStart = dp(8) })
 
-        card.addView(serverIn, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-        card.addView(roomRow, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-        card.addView(userIn, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-        card.addView(passIn, lp(MATCH, WRAP) { bottomMargin = dp(16) })
+        body.addView(serverIn, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+        body.addView(roomRow, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+        body.addView(userIn, lp(MATCH, WRAP) { bottomMargin = dp(10) })
+        body.addView(passIn, lp(MATCH, WRAP))
+        card.addView(body, lp(MATCH, WRAP))
+        card.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
 
-        val btnRow = hbox().apply { gravity = Gravity.END }
-        btnRow.addView(pill("Cancel", primary = false) { dialog.dismiss() })
+        val btnRow = hbox().apply {
+            gravity = Gravity.END
+            background = AlertDialog.footerBackground(this@CosmiStreamActivity, pal, 24)
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+        }
+        btnRow.addView(pill("Cancel", primary = false) { dialog.dismiss() }.apply {
+            background = interactiveBg(blend(surfaceColor(), textColor(), 0.1f), 999)
+        })
         btnRow.addView(pill("Join Room", primary = true) {
             val srv = serverIn.text.toString().trim().ifEmpty { "syncplay.pl:8999" }
             val rm = roomIn.text.toString().trim()
             val usr = userIn.text.toString().trim().ifEmpty { activeProfile }
             val pw = passIn.text.toString()
             if (rm.isEmpty()) {
-                Toast.makeText(this, "Enter a room name", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppI18n.t("Enter a room name"), Toast.LENGTH_SHORT).show()
                 return@pill
             }
             prefs.edit().putString("wt_server", srv).putString("wt_room", rm).putString("wt_user", usr).putString("wt_pass", pw).apply()
@@ -25639,7 +26114,10 @@ class CosmiStreamActivity : AppCompatActivity() {
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
         if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
         // Local files / downloads served to the player over loopback are only reachable while it plays.
-        if (mpvPlayer != null && !otherInstancePlaying()) LocalMedia.server.unpublishAll()
+        // Only this player's: the next one's video (YouTube, a local file) is published before this one is closed, and
+        // forgetting everything made a video started from another one's player fail.
+        if (mpvPlayer != null && !otherInstancePlaying()) LocalMedia.server.unpublish(playerAddresses)
+        playerAddresses = emptySet()
         playerKeyHandler = null
         playerHideRunnable?.let { mainHandler.removeCallbacks(it) }
         playerHideRunnable = null
@@ -26185,7 +26663,9 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         try {
-            startActivity(Intent.createChooser(intent, AppI18n.t("Open with")))
+            // CosmiStream opens videos too; offering it here would only start the same video in it again.
+            startActivity(Intent.createChooser(intent, AppI18n.t("Open with"))
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, CosmiStreamActivity::class.java))))
         } catch (e: android.content.ActivityNotFoundException) {
             suppressAutoPip = false
             keepPlayerOnStop = false
@@ -26224,13 +26704,15 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val raw = uri.toString()
                 val scheme = uri.scheme?.lowercase()
                 if (scheme == "stremio") {
-                    val imdb = Regex("\\b(tt\\d{5,10})\\b").find(raw)?.groupValues?.get(1)
-                    if (imdb != null && !raw.contains("manifest.json", ignoreCase = true)) {
-                        openDetailsView(itemForId(imdb))
+                    val title = if (raw.contains("manifest.json", ignoreCase = true)) null else DetailsLink.parseStremio(raw)
+                    if (title != null) {
+                        val (id, type) = title
+                        val ep = if (title.season != null && title.episode != null) title.season to title.episode else null
+                        openDetailsView(itemForId(id, type), ep)
                     } else {
                         val manifest = AddonMarketplace.normalizeManifestUrl(raw)
                         if (manifest != null) promptInstallAddon(manifest)
-                        else Toast.makeText(this, "Invalid Stremio add-on link", Toast.LENGTH_LONG).show()
+                        else Toast.makeText(this, AppI18n.t("Invalid Stremio add-on link"), Toast.LENGTH_LONG).show()
                     }
                 } else if (scheme == "https" && raw.substringBefore('?').endsWith("/manifest.json", ignoreCase = true)) {
                     promptInstallAddon(raw)
@@ -26243,11 +26725,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val ownDir = runCatching { File(applicationInfo.dataDir).canonicalPath }.getOrNull()
                         val targetCanon = p?.let { runCatching { File(it).canonicalPath }.getOrNull() }
                         if (ownDir != null && targetCanon != null && (targetCanon == ownDir || targetCanon.startsWith(ownDir + File.separator))) {
-                            Toast.makeText(this, "Refusing to open private app file", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, AppI18n.t("Refusing to open private app file"), Toast.LENGTH_SHORT).show()
                             return
                         }
                     } else if (scheme == "content" && uri.authority.equals("$packageName.files", ignoreCase = true)) {
-                        Toast.makeText(this, "Refusing to open internal app provider URI", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Refusing to open internal app provider URI"), Toast.LENGTH_SHORT).show()
                         return
                     }
                     // A grant from "Open with" can sometimes be made persistent (only when the sender allowed it).
@@ -26281,7 +26763,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Confirms installing a Stremio add-on received from a browser stremio:// or manifest.json link. */
     private fun promptInstallAddon(manifestUrl: String) {
         if (manifestUrl in customAddonUrls) {
-            Toast.makeText(this, "That add-on is already installed.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppI18n.t("That add-on is already installed."), Toast.LENGTH_SHORT).show()
             activeTab = Tab.SETTINGS
             settingsPage = PAGE_SOURCES
             addonsMarketTab = false
@@ -26637,7 +27119,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Moves a finished file to the shared Movies collection (MediaStore) in the background. */
     private fun exportDownload(r: DownloadRecord) {
-        Toast.makeText(this, "Moving \"${r.title}\" to Movies…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppI18n.t("Moving \"${r.title}\" to Movies…"), Toast.LENGTH_SHORT).show()
         Thread({
             val err = runCatching { Downloads.exportToMovies(r.id) }.getOrElse { it.message ?: "Couldn't move the file" }
             mainHandler.post {
@@ -27101,7 +27583,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         ), hasIcons = true))
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Toast.makeText(this, AppI18n.t(msg), Toast.LENGTH_SHORT).show()
 
     /** A message the user has to act on: a dialog, since Android cuts toasts after two lines. */
     private fun explain(message: String) {
@@ -27331,7 +27813,7 @@ class CosmiStreamActivity : AppCompatActivity() {
      * Shows [dialog] with its neutral button opening [url] while the dialog stays (a button of an AlertDialog closes it
      * otherwise), copying [code], when there is one, for the page to take.
      */
-    private fun showWithOpenButton(dialog: AlertDialog.Builder, url: String, code: String? = null) {
+    private fun showWithOpenButton(dialog: androidx.appcompat.app.AlertDialog.Builder, url: String, code: String? = null) {
         if (!traktHasBrowser()) {
             dialog.show()
             return
@@ -27481,7 +27963,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     traktOob = null
                     traktCodeInput = ""
                     traktStatus = "Signed in" + (Trakt.username(app)?.let { " as $it" } ?: "") + ". Syncing…" to false
-                    Toast.makeText(this, "Trakt connected", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.t("Trakt connected"), Toast.LENGTH_SHORT).show()
                     refreshTraktPage()
                     traktSync(interactive = true)
                 }.onFailure { e ->
@@ -27947,6 +28429,51 @@ class CosmiStreamActivity : AppCompatActivity() {
             return out
         }
 
+        /** The Download sheet's subtitle rows: the one showing first, then the best few of each preferred language. */
+        fun downloadRows(title: String, epCode: String?): List<SheetRow> {
+            val status = when {
+                ref == null && resolving -> "Looking up the title…"
+                ref == null -> "Needs the title's IMDb id"
+                !searched -> "Searching subtitle add-ons…"
+                subs.isEmpty() -> "None found"
+                else -> "Choose the ones to save"
+            }
+            val out = arrayListOf(SheetRow("Download subtitles", status, keepOpen = true) {
+                if (ref == null && !resolving) askImdbId()
+                else if (ref != null && searched && subs.isEmpty()) { searched = false; search() }
+            })
+            if (subs.isEmpty()) return out
+            val showing = selectedKey?.let { key -> subs.firstOrNull { it.key == key } }
+            val preferred = OnlineSubtitles.preferred(prefs)
+            val groups = SubtitlesCore.group(subs, preferred, OnlineSubtitles.maxPerLanguage(prefs), playing = playingName)
+            // No preferred language among them: the first few languages rather than nothing.
+            val shown = groups.filter { it.first in preferred }.ifEmpty { groups.take(4) }
+            val list = listOfNotNull(showing) + shown.flatMap { (_, l) -> l.take(3) }
+            for (sub in list.distinctBy { it.key }) {
+                out += SheetRow("    " + SubtitlesCore.languageName(sub.lang), "    " + (sub.release ?: sub.source), selected = sub === showing) {
+                    saveToDevice(sub, title, epCode)
+                }
+            }
+            return out
+        }
+
+        private fun saveToDevice(sub: OnlineSubtitle, title: String, epCode: String?) {
+            val app = applicationContext
+            val name = listOfNotNull(title, epCode).joinToString(" ") + "." + sub.lang
+            try {
+                executor.execute {
+                    val r = runCatching { OnlineSubtitles.saveToDownloads(app, OnlineSubtitles.download(app, sub, USER_AGENT), name) }
+                    mainHandler.post {
+                        val said = r.fold({ AppI18n.t("Subtitles saved to") + " " + it },
+                            { AppI18n.t("Couldn't save the subtitles") + ": " + (it.message ?: it.javaClass.simpleName) })
+                        Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+                // The activity is closing.
+            }
+        }
+
         /** Local files / downloads: let the user say which title it is. */
         private fun askImdbId() {
             val input = EditText(this@CosmiStreamActivity).apply {
@@ -27967,7 +28494,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         val e = it.groupValues[3].toIntOrNull()
                         MediaRef.of(it.groupValues[1], if (s != null && e != null) "series" else "movie", s, e)
                     }
-                    if (r == null) Toast.makeText(this@CosmiStreamActivity, "That isn't an IMDb id (tt…)", Toast.LENGTH_SHORT).show()
+                    if (r == null) Toast.makeText(this@CosmiStreamActivity, AppI18n.t("That isn't an IMDb id (tt…)"), Toast.LENGTH_SHORT).show()
                     else if (current()) { searched = false; autoDone = false; setRef(r) }
                 }
                 .setNegativeButton("Cancel", null)
@@ -28241,7 +28768,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     if (interactive) {
-                        mainHandler.post { Toast.makeText(this, "No updates found (HTTP $code)", Toast.LENGTH_SHORT).show() }
+                        mainHandler.post { Toast.makeText(this, AppI18n.t("No updates found (HTTP $code)"), Toast.LENGTH_SHORT).show() }
                     }
                     return@runCatching
                 }
@@ -28334,174 +28861,250 @@ class CosmiStreamActivity : AppCompatActivity() {
             }.onFailure { err ->
                 if (interactive) {
                     mainHandler.post {
-                        Toast.makeText(this, "Update check failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.t("Update check failed: ${err.message}"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
     }
 
-    /** The CosmiStream logo as a one-colour silhouette on a tinted tile, for the update dialogs. */
-    private fun appIconView(): View = FrameLayout(this).apply {
-        background = rounded(withAlpha(accentColor(), 46), 14)
-        addView(icon(R.drawable.ic_stat_cosmistream, 32, accentColor()), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+    /** The CosmiStream logo as a one-colour silhouette on a tinted tile with a crisp ring, for the update banner & dialog. */
+    private fun appIconView(sizeDp: Int = 52): View = FrameLayout(this).apply {
+        val light = isLight(surfaceColor())
+        background = rounded(
+            withAlpha(accentColor(), if (light) 32 else 44),
+            (sizeDp * 0.29f).toInt().coerceAtLeast(12),
+            strokeColor = withAlpha(accentColor(), if (light) 86 else 104),
+            strokeDp = 1
+        )
+        val mark = (sizeDp * 0.62f).toInt()
+        addView(icon(R.drawable.ic_stat_cosmistream, mark, accentColor()), FrameLayout.LayoutParams(dp(mark), dp(mark), Gravity.CENTER))
     }
 
-    /** The release notes laid out: a heading per version, its summary, section headings and bullets. */
+    /** The release notes laid out: styled version pill per release with dividers, summary, section headings and glowing bullets. */
     private fun releaseNotesView(notes: String): View {
         val col = vbox()
-        // Cosmic latte on dark themes; a light theme keeps its own dark text.
-        val ink = if (isLight(surfaceColor())) textColor() else Color.parseColor("#FFF8E7")
+        val light = isLight(surfaceColor())
+        val ink = if (light) textColor() else Color.parseColor("#FFF8E7")
+        val divider = blend(surfaceColor(), textColor(), if (light) 0.12f else 0.10f)
         fun note(value: String, sizeSp: Float, color: Int, face: Typeface) = text("", sizeSp, color, face).apply {
             text = value // as published, not translated
-            setLineSpacing(0f, 1.15f)
+            setLineSpacing(0f, 1.22f)
         }
         ReleaseNotes.lines(notes).forEachIndexed { i, line ->
             val (view, gap) = when (line.kind) {
-                ReleaseNotes.Kind.VERSION -> note(line.text, 19f, ink, tfBold) to 24
-                ReleaseNotes.Kind.SUMMARY -> note(line.text, 13f, mutedColor(), tfRegular) to 3
-                ReleaseNotes.Kind.SECTION -> note(line.text, 14f, accentColor(), tfBold) to 16
+                ReleaseNotes.Kind.VERSION -> vbox().apply {
+                    if (i > 0) {
+                        addView(View(context).apply { setBackgroundColor(divider) },
+                            lp(MATCH, dp(1).coerceAtLeast(1)) { bottomMargin = dp(12) })
+                    }
+                    val verLabel = if (line.text.startsWith("v")) line.text else "v${line.text}"
+                    addView(note(verLabel, 12.5f, accentColor(), tfBold).apply {
+                        background = rounded(withAlpha(accentColor(), if (light) 34 else 46), 999)
+                        setPadding(dp(11), dp(4), dp(11), dp(4))
+                    }, lp(WRAP, WRAP))
+                } to 18
+                ReleaseNotes.Kind.SUMMARY -> note(line.text, 14f, ink, tfBold) to 6
+                ReleaseNotes.Kind.SECTION -> note(line.text, 13.5f, accentColor(), tfBold) to 14
                 ReleaseNotes.Kind.BULLET -> hbox().apply {
                     gravity = Gravity.TOP
-                    addView(View(context).apply { background = rounded(accentColor(), 999) },
-                        lp(dp(5), dp(5)) { topMargin = dp(7); marginStart = dp(3); marginEnd = dp(10) })
+                    val dot = FrameLayout(context).apply {
+                        background = rounded(withAlpha(accentColor(), 54), 999)
+                        addView(View(context).apply { background = rounded(accentColor(), 999) },
+                            FrameLayout.LayoutParams(dp(5), dp(5), Gravity.CENTER))
+                    }
+                    addView(dot, lp(dp(9), dp(9)) { topMargin = dp(6); marginStart = dp(1); marginEnd = dp(9) })
                     addView(note(line.text, 13.5f, ink, tfRegular), lp(0, WRAP) { weight = 1f })
                 } to 7
-                ReleaseNotes.Kind.TEXT -> note(line.text, 13.5f, ink, tfRegular) to 8
+                ReleaseNotes.Kind.TEXT -> note(line.text, 13.5f, mutedColor(), tfRegular) to 8
             }
             col.addView(view, lp(MATCH, WRAP) { if (i > 0) topMargin = dp(gap) })
         }
         return col
     }
 
-    /** What's new since the installed version, with Later / Update; without notes the update starts right away. */
+    /** Unified What's new & updater dialog: shows release notes and transitions seamlessly into download & install in place. */
     private fun showWhatsNew(version: String, apkUrl: String) {
-        if (isFinishing || isDestroyed) return // a dialog on a closed activity throws BadTokenException
-        if (latestNotes.isBlank()) {
-            startAndroidUpdate(version, apkUrl)
-            return
-        }
-        val card = vbox().apply {
-            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
-            setPadding(dp(22), dp(20), dp(22), dp(18))
-        }
-        card.addView(hbox().apply {
-            addView(appIconView(), lp(dp(48), dp(48)) { marginEnd = dp(14) })
-            addView(vbox().apply {
-                addView(this@CosmiStreamActivity.text("What's new", 18f, textColor(), tfBold))
-                addView(this@CosmiStreamActivity.text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
-                    background = rounded(withAlpha(accentColor(), 36), 999)
-                    setPadding(dp(10), dp(3), dp(10), dp(3))
-                }, lp(WRAP, WRAP) { topMargin = dp(6) })
-            }, lp(0, WRAP) { weight = 1f })
-        })
-        // As tall as its text, up to 55 % of the screen and never pushing the buttons out (its weight lets the card
-        // shrink it on a short window). With a remote: Up from the buttons focuses it, Up / Down scroll.
-        val scroll = object : android.widget.ScrollView(this) {
-            override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-                super.onMeasure(widthSpec, if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) heightSpec
-                    else MeasureSpec.makeMeasureSpec((screenH() * 0.55f).toInt(), MeasureSpec.AT_MOST))
-        }.apply {
-            background = rounded(withAlpha(textColor(), 14), 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setOnFocusChangeListener { v, focused ->
-                v.background = if (focused) {
-                    if (isAndroidTv()) rounded(withAlpha(textColor(), 40), 14)
-                    else rounded(withAlpha(textColor(), 14), 14, strokeColor = accentColor(), strokeDp = 1)
-                } else rounded(withAlpha(textColor(), 14), 14)
-            }
-        }
-        scroll.addView(releaseNotesView(latestNotes))
-        card.addView(scroll, lp(MATCH, WRAP) { weight = 1f; topMargin = dp(14); bottomMargin = dp(16) })
-        val dialog = android.app.Dialog(this).apply {
-            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-            setContentView(card)
-            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            window?.setLayout((contentWidthPx() * 0.9f).toInt().coerceAtMost(dp(560)), WRAP)
-        }
-        val update = pill("Update", primary = true) {
-            dialog.dismiss()
-            startAndroidUpdate(version, apkUrl)
-        }
-        card.addView(hbox().apply {
-            gravity = Gravity.END
-            addView(pill("Later", primary = false) { dialog.dismiss() })
-            addView(update, lp(WRAP, WRAP) { marginStart = dp(8) })
-        }, lp(MATCH, WRAP))
-        dialog.show()
-        update.requestFocus()
+        openUpdateDialog(version, apkUrl, autoStart = latestNotes.isBlank())
     }
 
-    /** Sleek themed in-app APK updater: downloads the ABI-matched APK and launches Android's installer automatically. */
+    /** Starts the unified updater dialog directly in the downloading state. */
     private fun startAndroidUpdate(version: String, apkUrl: String) {
+        openUpdateDialog(version, apkUrl, autoStart = true)
+    }
+
+    private fun openUpdateDialog(version: String, apkUrl: String, autoStart: Boolean) {
         if (isFinishing || isDestroyed) return
         if (!isAllowedReleaseAssetUrl(apkUrl)) {
             openUrl(latestReleaseUrl)
             return
         }
+        val pal = AlertDialog.palette(this)
         val sumsUrl = latestSumsUrl
         val sumsSigUrl = latestSumsSigUrl
         val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+        val hasNotes = latestNotes.isNotBlank()
 
         val card = vbox().apply {
-            background = rounded(surfaceColor(), 22, strokeColor = dividerColor(), strokeDp = 1)
-            setPadding(dp(22), dp(22), dp(22), dp(20))
+            background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, accentColor(), 24)
         }
-        val head = hbox()
-        head.addView(appIconView(), lp(dp(48), dp(48)) { marginEnd = dp(14) })
-        val headCol = vbox()
-        val heading = text("Updating CosmiStream", 18f, textColor(), tfBold)
-        val verPill = text("v$CURRENT_VERSION  →  v$version", 12f, accentColor(), tfBold).apply {
-            background = rounded(withAlpha(accentColor(), 36), 999)
-            setPadding(dp(10), dp(3), dp(10), dp(3))
-        }
-        headCol.addView(heading)
-        headCol.addView(verPill, lp(WRAP, WRAP) { topMargin = dp(5) })
-        head.addView(headCol, lp(0, WRAP) { weight = 1f })
-        card.addView(head)
 
-        val statusTxt = text("Connecting to CodeFloe Releases…", 14f, textColor(), tfMedium).apply {
-            setPadding(0, dp(16), 0, dp(4))
+        // Hero header: icon tile, heading, and unified version transition capsule (v0.7.3 → v0.7.4)
+        val iconSlot = FrameLayout(this).apply {
+            addView(appIconView(52), FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
         }
-        val detailTxt = text("Selecting matching ABI package", 12.5f, mutedColor(), tfRegular)
+        val heading = text(if (autoStart) "Updating CosmiStream" else "Update available", 19.5f, textColor(), tfBold)
+        val verCapsule = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(
+                withAlpha(textColor(), if (pal.isLight) 12 else 16),
+                999,
+                strokeColor = withAlpha(accentColor(), if (pal.isLight) 70 else 80),
+                strokeDp = 1
+            )
+            setPadding(dp(10), dp(3), dp(4), dp(3))
+            addView(text("v$CURRENT_VERSION", 12f, mutedColor(), tfBold).apply { text = "v$CURRENT_VERSION" })
+            addView(text("  →  ", 12f, accentColor(), tfBold).apply { text = "  →  " })
+            addView(text("v$version", 12f, accentColor(), tfBold).apply {
+                text = "v$version"
+                background = rounded(withAlpha(accentColor(), if (pal.isLight) 36 else 48), 999)
+                setPadding(dp(9), dp(2), dp(9), dp(2))
+            })
+        }
+        val header = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(16))
+            addView(iconSlot, lp(dp(52), dp(52)) { marginEnd = dp(14) })
+            addView(vbox().apply {
+                addView(heading)
+                addView(verCapsule, lp(WRAP, WRAP) { topMargin = dp(7) })
+            }, lp(0, WRAP) { weight = 1f })
+        }
+        card.addView(header, lp(MATCH, WRAP))
+        card.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
+
+        // Body: What's new card + elevated progress/status card + trust note
+        val body = vbox().apply { setPadding(dp(20), dp(16), dp(20), dp(16)) }
+
+        if (hasNotes) {
+            val notesCard = vbox().apply {
+                background = rounded(raisedColor(), 16, strokeColor = pal.divider, strokeDp = 1)
+            }
+            notesCard.addView(hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                addView(icon(R.drawable.ic_star, 15, accentColor()), lp(dp(15), dp(15)) { marginEnd = dp(8) })
+                addView(text("What's new", 13.5f, textColor(), tfBold))
+            })
+            notesCard.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
+            val scroll = object : ScrollView(this) {
+                override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+                    super.onMeasure(
+                        widthSpec,
+                        if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) heightSpec
+                        else MeasureSpec.makeMeasureSpec((screenH() * 0.44f).toInt(), MeasureSpec.AT_MOST)
+                    )
+            }.apply {
+                isVerticalScrollBarEnabled = false
+                setPadding(dp(14), dp(12), dp(14), dp(14))
+                setOnFocusChangeListener { v, focused ->
+                    v.background = if (focused) {
+                        if (isAndroidTv()) rounded(withAlpha(textColor(), 26), 14)
+                        else rounded(Color.TRANSPARENT, 14, strokeColor = accentColor(), strokeDp = 1)
+                    } else null
+                }
+            }
+            scroll.addView(releaseNotesView(latestNotes))
+            notesCard.addView(scroll, lp(MATCH, WRAP) { weight = 1f })
+            body.addView(notesCard, lp(MATCH, WRAP) { weight = 1f; bottomMargin = dp(12) })
+        }
+
+        // Elevated status & progress card (shown when downloading, installing, or on error)
+        val statusTxt = text("Connecting to CodeFloe Releases…", 14f, textColor(), tfBold)
+        val pctBadge = text("", 11.5f, accentColor(), tfBold).apply {
+            background = rounded(withAlpha(accentColor(), if (pal.isLight) 34 else 46), 999)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            visibility = View.GONE
+        }
+        val statusTop = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(statusTxt, lp(0, WRAP) { weight = 1f; marginEnd = dp(8) })
+            addView(pctBadge, lp(WRAP, WRAP))
+        }
+        val detailTxt = text("Selecting matching ABI package", 12.5f, mutedColor(), tfRegular).apply {
+            setLineSpacing(0f, 1.18f)
+        }
         val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             isIndeterminate = true
             progressTintList = ColorStateList.valueOf(accentColor())
             indeterminateTintList = ColorStateList.valueOf(accentColor())
-            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 36))
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 30))
         }
-        card.addView(statusTxt)
-        card.addView(detailTxt)
-        card.addView(progress, lp(MATCH, dp(6)) { topMargin = dp(14); bottomMargin = dp(18) })
+        val statusCard = vbox().apply {
+            background = rounded(raisedColor(), 14, strokeColor = pal.divider, strokeDp = 1)
+            setPadding(dp(14), dp(12), dp(14), dp(13))
+            addView(statusTop, lp(MATCH, WRAP))
+            addView(detailTxt, lp(MATCH, WRAP) { topMargin = dp(3) })
+            addView(progress, lp(MATCH, dp(7)) { topMargin = dp(11) })
+            visibility = if (autoStart) View.VISIBLE else View.GONE
+        }
+        body.addView(statusCard, lp(MATCH, WRAP))
 
-        val btnRow = hbox().apply { gravity = Gravity.END }
+        // Subtle verification trust row
+        val trustRow = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon(R.drawable.ic_check, 14, pal.emerald), lp(dp(14), dp(14)) { marginEnd = dp(7) })
+            addView(text("Signed and verified before installing", 12f, mutedColor(), tfRegular))
+        }
+        body.addView(trustRow, lp(MATCH, WRAP) { topMargin = dp(10) })
+        card.addView(body, lp(MATCH, WRAP) { weight = 1f })
+
+        // Recessed hairline-separated footer bar
+        card.addView(View(this).apply { setBackgroundColor(pal.divider) }, lp(MATCH, dp(1).coerceAtLeast(1)))
+        val btnRow = hbox().apply {
+            gravity = Gravity.END
+            background = AlertDialog.footerBackground(this@CosmiStreamActivity, pal, 24)
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+        }
         card.addView(btnRow, lp(MATCH, WRAP))
 
         val dialog = android.app.Dialog(this).apply {
             requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-            setCancelable(false)
+            setCancelable(!autoStart)
             setContentView(card)
             window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            window?.setLayout((contentWidthPx() * 0.88f).toInt().coerceAtMost(dp(460)), WRAP)
+            window?.setDimAmount(0.68f)
+            window?.setLayout((contentWidthPx() * 0.90f).toInt().coerceAtMost(dp(if (hasNotes) 560 else 470)), WRAP)
         }
 
-        val cancelBtn = pill("Cancel", primary = false) {
-            cancelled.set(true)
-            detailTxt.text = "Cancelling…"
-            dialog.dismiss()
+        fun secondaryPill(label: String, onClick: () -> Unit): TextView =
+            pill(label, primary = false, onClick).apply {
+                background = interactiveBg(blend(surfaceColor(), textColor(), if (pal.isLight) 0.08f else 0.11f), 999)
+            }
+
+        fun setStateIcon(iconRes: Int, tint: Int) {
+            iconSlot.removeAllViews()
+            val badge = FrameLayout(this).apply {
+                background = rounded(withAlpha(tint, if (pal.isLight) 32 else 44), 15, strokeColor = withAlpha(tint, 100), strokeDp = 1)
+                addView(icon(iconRes, 26, tint), FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            }
+            iconSlot.addView(badge, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
         }
-        btnRow.addView(cancelBtn)
-        dialog.show()
 
         fun launchInstaller(apkFile: File) {
             if (!packageManager.canRequestPackageInstalls()) {
-                heading.text = "Allow App Installs"
-                statusTxt.text = "Enable \"Install unknown apps\" for CosmiStream, then tap Install Now."
+                busy.set(false)
+                dialog.setCancelable(true)
+                heading.text = AppI18n.t("Allow App Installs")
+                statusTxt.text = AppI18n.t("Enable \"Install unknown apps\" for CosmiStream, then tap Install Now.")
                 detailTxt.text = apkFile.name
+                progress.visibility = View.GONE
+                pctBadge.visibility = View.GONE
                 btnRow.removeAllViews()
-                btnRow.addView(pill("Close", primary = false) { dialog.dismiss() })
-                btnRow.addView(pill("Open Settings", primary = false) {
+                btnRow.addView(secondaryPill("Close") { dialog.dismiss() })
+                btnRow.addView(secondaryPill("Open Settings") {
                     runCatching {
                         startActivity(Intent(
                             android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -28509,7 +29112,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                         ))
                     }
                 }, lp(WRAP, WRAP) { marginStart = dp(8) })
-                btnRow.addView(pill("Install Now", primary = true) { launchInstaller(apkFile) }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                val installNow = pill("Install Now", primary = true) { launchInstaller(apkFile) }
+                btnRow.addView(installNow, lp(WRAP, WRAP) { marginStart = dp(8) })
+                installNow.requestFocus()
                 return
             }
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", apkFile)
@@ -28521,105 +29126,163 @@ class CosmiStreamActivity : AppCompatActivity() {
                 startActivity(intent)
                 dialog.dismiss()
             }.onFailure { ex ->
-                heading.text = "Installer Failed"
-                statusTxt.text = ex.message ?: "Could not open Android package installer."
+                busy.set(false)
+                dialog.setCancelable(true)
+                card.background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, pal.danger, 24)
+                setStateIcon(R.drawable.ic_info, pal.danger)
+                heading.text = AppI18n.t("Installer Failed")
+                statusTxt.text = ex.message ?: AppI18n.t("Could not open Android package installer.")
+                progress.visibility = View.GONE
+                pctBadge.visibility = View.GONE
                 btnRow.removeAllViews()
-                btnRow.addView(pill("Open Releases", primary = false) { openUrl(latestReleaseUrl) })
-                btnRow.addView(pill("Close", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                btnRow.addView(secondaryPill("Open Releases") { openUrl(latestReleaseUrl) })
+                val closeBtn = pill("Close", primary = true) { dialog.dismiss() }
+                btnRow.addView(closeBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+                closeBtn.requestFocus()
             }
         }
 
-        executor.execute {
-            val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
-            val dest = File(updatesDir, "CosmiStream-v$version.apk")
-            val part = File(updatesDir, "CosmiStream-v$version.apk.part")
-            try {
-                // Clear old cached APKs to avoid filling cache.
-                updatesDir.listFiles()?.forEach { if (it != part) it.delete() }
-                mainHandler.post { if (!cancelled.get() && !isDestroyed) detailTxt.text = "Verifying release checksums…" }
-                val expectedSha = fetchVerifiedApkSha256(version, apkUrl, sumsUrl, sumsSigUrl)
-                val sha = java.security.MessageDigest.getInstance("SHA-256")
-                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 60_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
-                }
-                val code = conn.responseCode
-                if (!isAllowedReleaseRedirect(conn.url)) {
-                    conn.disconnect()
-                    throw java.io.IOException("Refusing untrusted redirect host: ${conn.url?.host}")
-                }
-                if (code !in 200..299) throw java.io.IOException("Download failed (HTTP $code)")
-                val total = conn.contentLengthLong
-                val maxBytes = 400L * 1024L * 1024L
-                conn.inputStream.use { input ->
-                    part.outputStream().use { out ->
-                        val buf = ByteArray(32 * 1024)
-                        var copied = 0L
-                        var lastUi = 0L
-                        while (true) {
-                            if (cancelled.get()) throw InterruptedException("Cancelled")
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            copied += n
-                            if (copied > maxBytes) throw java.io.IOException("APK exceeded size limit")
-                            out.write(buf, 0, n)
-                            sha.update(buf, 0, n)
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastUi >= 120L || copied == total) {
-                                lastUi = now
-                                val c = copied
-                                mainHandler.post {
-                                    if (cancelled.get() || isDestroyed) return@post
-                                    statusTxt.text = "Downloading CosmiStream v$version…"
-                                    if (total > 0L) {
-                                        val pct = ((c * 100L) / total).toInt().coerceIn(0, 100)
-                                        progress.isIndeterminate = false
-                                        progress.progress = pct
-                                        detailTxt.text = AppI18n.num(c / (1024.0 * 1024.0), 1) + " / " +
-                                            AppI18n.num(total / (1024.0 * 1024.0), 1) + " MB · " + pct + "%"
-                                    } else {
-                                        detailTxt.text = AppI18n.t("{0} MB downloaded").let { tpl ->
-                                            val n = AppI18n.num(c / (1024.0 * 1024.0), 1)
-                                            if ("{0}" in tpl) tpl.replace("{0}", n) else "$n MB downloaded"
+        fun beginDownload() {
+            if (busy.getAndSet(true)) return
+            cancelled.set(false)
+            dialog.setCancelable(false)
+            heading.text = AppI18n.t("Updating CosmiStream")
+            statusCard.visibility = View.VISIBLE
+            statusTxt.text = AppI18n.t("Connecting to CodeFloe Releases…")
+            detailTxt.text = AppI18n.t("Selecting matching ABI package")
+            pctBadge.visibility = View.GONE
+            progress.visibility = View.VISIBLE
+            progress.isIndeterminate = true
+
+            btnRow.removeAllViews()
+            val cancelBtn = secondaryPill("Cancel") {
+                cancelled.set(true)
+                detailTxt.text = AppI18n.t("Cancelling…")
+                dialog.dismiss()
+            }
+            btnRow.addView(cancelBtn)
+            cancelBtn.requestFocus()
+
+            executor.execute {
+                val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+                val dest = File(updatesDir, "CosmiStream-v$version.apk")
+                val part = File(updatesDir, "CosmiStream-v$version.apk.part")
+                try {
+                    updatesDir.listFiles()?.forEach { if (it != part) it.delete() }
+                    mainHandler.post { if (!cancelled.get() && !isDestroyed) detailTxt.text = AppI18n.t("Verifying release checksums…") }
+                    val expectedSha = fetchVerifiedApkSha256(version, apkUrl, sumsUrl, sumsSigUrl)
+                    val sha = java.security.MessageDigest.getInstance("SHA-256")
+                    val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 60_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "CosmiStream-Android/$CURRENT_VERSION")
+                    }
+                    val code = conn.responseCode
+                    if (!isAllowedReleaseRedirect(conn.url)) {
+                        conn.disconnect()
+                        throw java.io.IOException("Refusing untrusted redirect host: ${conn.url?.host}")
+                    }
+                    if (code !in 200..299) throw java.io.IOException("Download failed (HTTP $code)")
+                    val total = conn.contentLengthLong
+                    val maxBytes = 400L * 1024L * 1024L
+                    conn.inputStream.use { input ->
+                        part.outputStream().use { out ->
+                            val buf = ByteArray(32 * 1024)
+                            var copied = 0L
+                            var lastUi = 0L
+                            while (true) {
+                                if (cancelled.get()) throw InterruptedException("Cancelled")
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                copied += n
+                                if (copied > maxBytes) throw java.io.IOException("APK exceeded size limit")
+                                out.write(buf, 0, n)
+                                sha.update(buf, 0, n)
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastUi >= 120L || copied == total) {
+                                    lastUi = now
+                                    val c = copied
+                                    mainHandler.post {
+                                        if (cancelled.get() || isDestroyed) return@post
+                                        statusTxt.text = "Downloading CosmiStream v$version…"
+                                        if (total > 0L) {
+                                            val pct = ((c * 100L) / total).toInt().coerceIn(0, 100)
+                                            progress.isIndeterminate = false
+                                            progress.progress = pct
+                                            pctBadge.text = "$pct%"
+                                            pctBadge.visibility = View.VISIBLE
+                                            detailTxt.text = AppI18n.num(c / (1024.0 * 1024.0), 1) + " / " +
+                                                AppI18n.num(total / (1024.0 * 1024.0), 1) + " MB"
+                                        } else {
+                                            pctBadge.visibility = View.GONE
+                                            detailTxt.text = AppI18n.t("{0} MB downloaded").let { tpl ->
+                                                val nStr = AppI18n.num(c / (1024.0 * 1024.0), 1)
+                                                if ("{0}" in tpl) tpl.replace("{0}", nStr) else "$nStr MB downloaded"
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                val actualSha = sha.digest().joinToString("") { b -> (b.toInt() and 0xff).toString(16).padStart(2, '0') }
-                if (!java.security.MessageDigest.isEqual(actualSha.toByteArray(Charsets.US_ASCII), expectedSha.toByteArray(Charsets.US_ASCII))) {
-                    throw java.io.IOException("Downloaded update does not match the release SHA-256 checksum; it was discarded.")
-                }
-                if (dest.exists()) dest.delete()
-                if (!part.renameTo(dest)) throw java.io.IOException("Could not finalize downloaded APK")
-                mainHandler.post {
-                    if (cancelled.get() || isDestroyed) return@post
-                    progress.isIndeterminate = false
-                    progress.progress = 100
-                    heading.text = "Ready to Install"
-                    statusTxt.text = "Launching installer…"
-                    detailTxt.text = dest.name
-                    launchInstaller(dest)
-                }
-            } catch (_: InterruptedException) {
-                part.delete()
-            } catch (t: Throwable) {
-                part.delete()
-                mainHandler.post {
-                    if (cancelled.get() || isDestroyed) return@post
-                    progress.visibility = View.GONE
-                    heading.text = "Update Failed"
-                    statusTxt.text = t.message ?: "Download error"
-                    detailTxt.text = "You can also download directly from CodeFloe Releases."
-                    btnRow.removeAllViews()
-                    btnRow.addView(pill("Open Releases", primary = false) { openUrl(latestReleaseUrl) })
-                    btnRow.addView(pill("Close", primary = true) { dialog.dismiss() }, lp(WRAP, WRAP) { marginStart = dp(8) })
+                    val actualSha = sha.digest().joinToString("") { b -> (b.toInt() and 0xff).toString(16).padStart(2, '0') }
+                    if (!java.security.MessageDigest.isEqual(actualSha.toByteArray(Charsets.US_ASCII), expectedSha.toByteArray(Charsets.US_ASCII))) {
+                        throw java.io.IOException("Downloaded update does not match the release SHA-256 checksum; it was discarded.")
+                    }
+                    if (dest.exists()) dest.delete()
+                    if (!part.renameTo(dest)) throw java.io.IOException("Could not finalize downloaded APK")
+                    mainHandler.post {
+                        if (cancelled.get() || isDestroyed) return@post
+                        card.background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, pal.emerald, 24)
+                        setStateIcon(R.drawable.ic_check, pal.emerald)
+                        progress.isIndeterminate = false
+                        progress.progress = 100
+                        progress.progressTintList = ColorStateList.valueOf(pal.emerald)
+                        pctBadge.text = "100%"
+                        pctBadge.setTextColor(pal.emerald)
+                        pctBadge.background = rounded(withAlpha(pal.emerald, if (pal.isLight) 32 else 44), 999)
+                        pctBadge.visibility = View.VISIBLE
+                        heading.text = AppI18n.t("Ready to Install")
+                        statusTxt.text = AppI18n.t("Launching installer…")
+                        detailTxt.text = dest.name
+                        launchInstaller(dest)
+                    }
+                } catch (_: InterruptedException) {
+                    part.delete()
+                } catch (t: Throwable) {
+                    part.delete()
+                    mainHandler.post {
+                        if (cancelled.get() || isDestroyed) return@post
+                        busy.set(false)
+                        dialog.setCancelable(true)
+                        card.background = AlertDialog.cardBackground(this@CosmiStreamActivity, pal, pal.danger, 24)
+                        setStateIcon(R.drawable.ic_info, pal.danger)
+                        progress.visibility = View.GONE
+                        pctBadge.visibility = View.GONE
+                        heading.text = AppI18n.t("Update Failed")
+                        statusTxt.text = t.message ?: AppI18n.t("Download error")
+                        detailTxt.text = AppI18n.t("You can also download directly from CodeFloe Releases.")
+                        btnRow.removeAllViews()
+                        btnRow.addView(secondaryPill("Open Releases") { openUrl(latestReleaseUrl) })
+                        val closeBtn = pill("Close", primary = true) { dialog.dismiss() }
+                        btnRow.addView(closeBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+                        closeBtn.requestFocus()
+                    }
                 }
             }
+        }
+
+        if (autoStart) {
+            dialog.show()
+            beginDownload()
+        } else {
+            val laterBtn = secondaryPill("Later") { dialog.dismiss() }
+            val updateBtn = pill("Update", primary = true) { beginDownload() }
+            btnRow.addView(laterBtn)
+            btnRow.addView(updateBtn, lp(WRAP, WRAP) { marginStart = dp(8) })
+            dialog.show()
+            updateBtn.requestFocus()
         }
     }
 

@@ -80,6 +80,11 @@
         el('div.btn-row', { 'data-group': 'player-buttons' }, [backBtn, playBtn, fwdBtn, el('div.spacer'), audioBtn, subBtn])
       ])
     ]);
+    var hdrBadge = el('div.hdr-badge');
+    ui.appendChild(hdrBadge);
+    // What the source is called (params.hdr); an HLS stream says itself what it sends.
+    var hdrKind = params.hdr || '';
+    CS.display.drawBadge(hdrBadge, hdrKind);
     var node = el('div.player', null, [video, ui, loading, errorBox]);
 
     var hls = null;
@@ -197,7 +202,7 @@
         season: CS.has(params.season) ? params.season : null, episode: CS.has(params.episode) ? params.episode : null,
         name: params.name || '', episodeName: params.episodeName || '',
         poster: params.poster || '', background: params.background || '',
-        t: Math.floor(video.currentTime), d: Math.floor(d), source: src
+        t: Math.floor(video.currentTime), d: Math.floor(d), source: src, hdr: hdrKind
       });
     }
 
@@ -515,6 +520,16 @@
         hls.loadSource(url);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, function () { play(); });
+        hls.on(Hls.Events.LEVEL_SWITCHED, function (ev, data) {
+          var level = hls && hls.levels[data.level];
+          if (!level) return;
+          var codec = level.videoCodec || '';
+          if (/^(dvh1|dvhe|dva1|dvav|dav1)/.test(codec)) hdrKind = 'dv';
+          else if (level.videoRange === 'HLG') hdrKind = 'hlg';
+          else if (level.videoRange === 'PQ') hdrKind = hdrKind === 'dv' || hdrKind === 'hdr10plus' ? hdrKind : 'hdr10';
+          else if (level.attrs && level.attrs['VIDEO-RANGE'] === 'SDR') hdrKind = '';
+          CS.display.drawBadge(hdrBadge, hdrKind);
+        });
       } else {
         if (r.mime && !wantHls) {
           // A type the TV refuses is reported on the <source>, not on the video: let the player look at the file
@@ -615,7 +630,7 @@
         if (e && e.gone && params.source && params.source.kind === 'server') {
           // The PC restarted since (its source ids last as long as it runs). The position is saved with the title.
           var again = {};
-          Object.keys(params).forEach(function (k) { if (k !== 'source' && k !== 'sourceLabel' && k !== 'sourceKind') again[k] = params[k]; });
+          Object.keys(params).forEach(function (k) { if (k !== 'source' && k !== 'sourceLabel' && k !== 'sourceKind' && k !== 'hdr') again[k] = params[k]; });
           CS.toast(CS.t('This source is no longer on the PC. Choose one again.'), 4000);
           CS.app.replace('sources', again);
           return;

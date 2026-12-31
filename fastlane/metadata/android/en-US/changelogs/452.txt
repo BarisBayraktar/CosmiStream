@@ -1,0 +1,7 @@
+- Smaller apps: about 37 MB less on phones, 15 MB on Android TV
+- Resume from Home starts the next episode from the same source
+- External player has its own button; on phones the player's options are in tabs
+- HDR badge: HDR10, HDR10+, HLG and Dolby Vision
+- Community CloudStream repositories in the Marketplace
+- Source lists stay complete when a title is opened again
+- Fixed series from links opening as films

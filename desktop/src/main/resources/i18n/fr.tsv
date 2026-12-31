@@ -2209,3 +2209,70 @@ What else CosmiStream includes, and under which licences	Ce que CosmiStream incl
 Last used	Dernière utilisée
 Resume with Last Source	Reprendre avec la dernière source
 Continue watching and Play start the source you used last time, when it is still listed	« Reprendre la lecture » et « Lire » lancent la source utilisée la dernière fois, si elle est toujours proposée
+This audio output can't do passthrough: playing decoded sound	Cette sortie audio ne prend pas en charge le passthrough : lecture du son décodé
+HDR: Auto	HDR : Auto
+HDR: Always on	HDR : Toujours activé
+HDR: Tone map	HDR : Mappage tonal
+HDR: Off (SDR)	HDR : Désactivé (SDR)
+Sends HDR to the screen as it is	Envoie le HDR tel quel à l'écran
+Adapts HDR scene by scene to what the screen can show	Adapte le HDR scène par scène à ce que l'écran peut afficher
+Always shows HDR video as SDR	Affiche toujours les vidéos HDR en SDR
+HDR when the screen supports it	HDR quand l'écran le prend en charge
+Download video	Télécharger la vidéo
+Download subtitles…	Télécharger les sous-titres…
+Already in Downloads	Déjà dans les téléchargements
+Added to Downloads	Ajouté aux téléchargements
+Added to Downloads: starts when you close the player	Ajouté aux téléchargements : démarre à la fermeture du lecteur
+Starts when you close the player	Démarre à la fermeture du lecteur
+This stream is a live / adaptive playlist and can't be saved as a file	Ce flux est une playlist en direct / adaptative et ne peut pas être enregistré en fichier
+Searching for subtitles…	Recherche de sous-titres…
+No subtitles found	Aucun sous-titre trouvé
+Subtitles saved to %s	Sous-titres enregistrés dans %s
+Couldn't save the subtitles: %s	Impossible d'enregistrer les sous-titres: %s
+Cancel download?	Annuler le téléchargement ?
+What has been downloaded so far is deleted.	Ce qui a déjà été téléchargé est supprimé.
+Keep downloading	Continuer le téléchargement
+Search history cleared.	Historique de recherche effacé.
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	Les plugins CloudStream et les extensions Kodi sont du code tiers exécuté dans CosmiStream. Ils peuvent accéder à vos comptes, paramètres et fichiers, et contacter n'importe quel serveur.
+Only install add-ons and repositories from sources you trust.	N'installez que des extensions et dépôts de sources fiables.
+Install Kodi Dependencies	Installer les dépendances Kodi
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	Cette extension nécessite %d autres extensions, qui seront installées et pourront exécuter du code dans CosmiStream :
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	Cette extension nécessite %d autre extension, qui sera installée et pourra exécuter du code dans CosmiStream :
+Install them?	Les installer ?
+Active Theme JSON (%s)	JSON du thème actif (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	Saisissez l'URL du serveur de streaming (ex. http://127.0.0.1:11470/) :
+Choose a snapshot to restore:	Choisissez une sauvegarde à restaurer :
+Restore	Restaurer
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	Collez une URL repo.json ou plugins.json, ou un lien cloudstreamrepo://.
+Move up	Monter
+Move down	Descendre
+Log in	Se connecter
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	Astuce : les playlists M3U avec url-tvg="..." chargent leur EPG à l'ouverture.
+Download the official yt-dlp now?	Télécharger le yt-dlp officiel maintenant ?
+It is verified against the release's SHA2-256SUMS and saved to:	Il est vérifié avec le SHA2-256SUMS de la version et enregistré dans :
+(yt-dlp is free software under the Unlicense.)	(yt-dlp est un logiciel libre sous Unlicense.)
+Schedule	Programmer
+Type	Type
+Container	Conteneur
+Sign-ins are locked	Les connexions sont verrouillées
+Restore %s backup (v%s)?	Restaurer la sauvegarde %s (v%s) ?
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	Profils : %d  ·  Bibliothèque : %d  ·  Vus : %d  ·  Extensions : %d
+Current local library, profiles and settings will be replaced.	La bibliothèque, les profils et les paramètres actuels seront remplacés.
+Stream this torrent?	Lire ce torrent ?
+Name: %s	Nom : %s
+Info hash: %s	Info hash : %s
+Trackers: %d	Trackers : %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrent est pair à pair : les autres pairs et trackers verront votre adresse IP (utilisez un VPN si cela compte pour vous).
+Sign in anyway	Se connecter quand même
+Create	Créer
+Clear your local YouTube watch history?	Effacer votre historique YouTube local ?
+%d upcoming programmes	%d programmes à venir
+Community repositories	Dépôts de la communauté
+Hide community repositories	Masquer les dépôts de la communauté
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Issus du wiki CloudStream, écrit par des bénévoles. CosmiStream ne vérifie pas ces dépôts et certains proposent des films et séries sans autorisation.
+Loading community repositories…	Chargement des dépôts de la communauté…
+Couldn't load the CloudStream wiki	Impossible de charger le wiki CloudStream
+The wiki warns about unwanted features in this repository	Le wiki signale des fonctions indésirables dans ce dépôt
+Added	Ajouté
+Repository	Dépôt
+Warning	Avertissement

@@ -2210,3 +2210,70 @@ What else CosmiStream includes, and under which licences	CosmiStream 还包含�
 Last used	上次使用
 Resume with Last Source	用上次的来源继续播放
 Continue watching and Play start the source you used last time, when it is still listed	“继续观看”和“播放”会启动上次使用的来源（如果它仍在列表中）
+This audio output can't do passthrough: playing decoded sound	此音频输出不支持直通：正在播放解码后的声音
+HDR: Auto	HDR：自动
+HDR: Always on	HDR：始终开启
+HDR: Tone map	HDR：色调映射
+HDR: Off (SDR)	HDR：关闭 (SDR)
+Sends HDR to the screen as it is	将 HDR 原样发送到屏幕
+Adapts HDR scene by scene to what the screen can show	逐场景调整 HDR 以适应屏幕
+Always shows HDR video as SDR	始终以 SDR 显示 HDR 视频
+HDR when the screen supports it	屏幕支持时使用 HDR
+Download video	下载视频
+Download subtitles…	下载字幕…
+Already in Downloads	已在下载中
+Added to Downloads	已添加到下载
+Added to Downloads: starts when you close the player	已添加到下载：关闭播放器后开始
+Starts when you close the player	关闭播放器后开始
+This stream is a live / adaptive playlist and can't be saved as a file	此流是直播/自适应播放列表，无法保存为文件
+Searching for subtitles…	正在搜索字幕…
+No subtitles found	未找到字幕
+Subtitles saved to %s	字幕已保存到 %s
+Couldn't save the subtitles: %s	无法保存字幕: %s
+Cancel download?	取消下载？
+What has been downloaded so far is deleted.	已下载的部分将被删除。
+Keep downloading	继续下载
+Search history cleared.	搜索记录已清除。
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	CloudStream 插件和 Kodi 插件是在 CosmiStream 中运行的第三方代码，可以访问你的账号、设置和文件，并连接任何服务器。
+Only install add-ons and repositories from sources you trust.	仅安装来自可信来源的插件和仓库。
+Install Kodi Dependencies	安装 Kodi 依赖项
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	此插件还需要 %d 个插件，它们将被安装并可在 CosmiStream 中运行代码：
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	此插件还需要 %d 个插件，它将被安装并可在 CosmiStream 中运行代码：
+Install them?	要安装吗？
+Active Theme JSON (%s)	当前主题 JSON (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	输入流媒体服务器 URL（例如 http://127.0.0.1:11470/）：
+Choose a snapshot to restore:	选择要恢复的备份：
+Restore	恢复
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	粘贴 repo.json 或 plugins.json 的 URL，或 cloudstreamrepo:// 链接。
+Move up	上移
+Move down	下移
+Log in	登录
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	提示：带有 url-tvg="..." 的 M3U 播放列表会在打开时自动加载节目单。
+Download the official yt-dlp now?	现在下载官方 yt-dlp 吗？
+It is verified against the release's SHA2-256SUMS and saved to:	将使用发行版的 SHA2-256SUMS 校验并保存到：
+(yt-dlp is free software under the Unlicense.)	（yt-dlp 是采用 Unlicense 的自由软件。）
+Schedule	安排
+Type	类型
+Container	容器格式
+Sign-ins are locked	登录信息已锁定
+Restore %s backup (v%s)?	恢复 %s 备份 (v%s)？
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	个人资料：%d  ·  媒体库：%d  ·  已观看：%d  ·  插件：%d
+Current local library, profiles and settings will be replaced.	当前的媒体库、个人资料和设置将被替换。
+Stream this torrent?	播放此种子？
+Name: %s	名称：%s
+Info hash: %s	信息哈希：%s
+Trackers: %d	Tracker：%d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrent 是点对点传输：其他节点和 Tracker 会看到你的 IP 地址（如在意请使用 VPN）。
+Sign in anyway	仍然登录
+Create	创建
+Clear your local YouTube watch history?	清除本地 YouTube 观看记录？
+%d upcoming programmes	%d 个即将播出的节目
+Community repositories	社区仓库
+Hide community repositories	隐藏社区仓库
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	来自由志愿者编写的 CloudStream 维基。CosmiStream 不检查这些仓库，其中一些未经许可提供电影和剧集。
+Loading community repositories…	正在加载社区仓库…
+Couldn't load the CloudStream wiki	无法加载 CloudStream 维基
+The wiki warns about unwanted features in this repository	维基提醒此仓库含有不受欢迎的功能
+Added	已添加
+Repository	仓库
+Warning	警告

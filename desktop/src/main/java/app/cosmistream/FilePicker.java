@@ -138,7 +138,7 @@ final class FilePicker {
       Theme.PillButton newDirBtn = new Theme.PillButton("+ Folder", Theme.PillButton.Style.SUBTLE).compact();
       navLeft.add(newDirBtn);
       newDirBtn.addActionListener(e -> {
-        String name = JOptionPane.showInputDialog(dlg, "New folder name:");
+        String name = Dialogs.input(dlg, "New folder name:", null, "", "Create");
         if (name == null || name.isBlank()) return;
         String safe = name.trim().replace("/", "").replace("\\", "");
         if (safe.isEmpty() || safe.equals(".") || safe.equals("..")) return;
@@ -147,7 +147,7 @@ final class FilePicker {
           Files.createDirectories(created);
           currentDir[0] = created;
         } catch (IOException ex) {
-          JOptionPane.showMessageDialog(dlg, "Couldn't create folder: " + ex.getMessage(), title, JOptionPane.ERROR_MESSAGE);
+          Dialogs.message(dlg, Dialogs.Kind.ERROR, null, "Couldn't create folder: " + ex.getMessage());
         }
         dlg.getRootPane().putClientProperty("refresh", Boolean.TRUE);
       });

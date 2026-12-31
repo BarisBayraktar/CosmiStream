@@ -1315,151 +1315,25 @@ internal object KodiRuntime {
     }
 
     /**
-     * Ensures `libpython.so` exists in `nativeLibraryDir` and `libpython.zip.so` is unpacked into [pyBase].
-     * First delegates to `YoutubeDL.init(app)` (so yt-dlp and Kodi share one copy), then falls back to a
-     * reflection-free ZIP+symlink extractor if `YoutubeDL.init` failed or left `pyBase/usr` missing.
+     * Ensures `libpython.so` exists in `nativeLibraryDir` and Python is unpacked into [pyBase], through
+     * [PackedTools] and `YoutubeDL.init(app)`, so that yt-dlp and Kodi share one copy.
      * Returns null on success or a user-facing diagnostic error string on failure.
      */
     private fun ensurePythonRuntime(app: Context, pythonBin: File, pyBase: File): String? = synchronized(pythonInitLock) {
         if (!pythonBin.isFile) {
             return@synchronized "Bundled Python binary missing (${pythonBin.absolutePath}). Reinstall the matching ABI APK."
         }
-        var initThrowable: Throwable? = null
-        if (!File(pyBase, "usr/lib").isDirectory) {
-            try {
-                YoutubeDL.getInstance().init(app)
-            } catch (t: Throwable) {
-                initThrowable = t
-            }
-        }
-        if (File(pyBase, "usr/lib").isDirectory) return@synchronized null
-
-        val zipFile = File(app.applicationInfo.nativeLibraryDir, "libpython.zip.so")
-        if (!zipFile.isFile) {
-            val detail = initThrowable?.let { " (${it.javaClass.simpleName}: ${it.message})" }.orEmpty()
-            return@synchronized "Bundled Python stdlib archive missing (${zipFile.absolutePath})$detail."
-        }
         try {
-            extractUnixZip(zipFile, pyBase)
+            PackedTools.preparePython(app)
         } catch (t: Throwable) {
-            val first = initThrowable?.let { "${it.javaClass.simpleName}: ${it.message}" }
-            val second = "${t.javaClass.simpleName}: ${t.message}"
-            return@synchronized "Failed to unpack Python 3 runtime: " + listOfNotNull(first, second).joinToString(" / ")
+            return@synchronized "Failed to unpack Python 3 runtime: ${t.javaClass.simpleName}: ${t.message}"
         }
+        // A failure here is yt-dlp's: the add-on only needs the files.
+        runCatching { YoutubeDL.getInstance().init(app) }
         if (!File(pyBase, "usr/lib").isDirectory) {
             return@synchronized "Python 3 runtime unpacked without usr/lib in ${pyBase.absolutePath}."
         }
         return@synchronized null
-    }
-
-    /**
-     * Reflection-free ZIP extractor that preserves Unix symlinks (from the ZIP central directory's external
-     * file attributes) using `android.system.Os.symlink`, falling back to copying symlink targets when needed.
-     */
-    internal fun extractUnixZip(zipFile: File, targetDir: File) {
-        val raw = zipFile.readBytes()
-        val symlinkNames = parseZipSymlinkEntries(raw)
-        if (targetDir.exists()) targetDir.deleteRecursively()
-        targetDir.mkdirs()
-        val baseCanonical = targetDir.canonicalFile
-        val pendingSymlinks = ArrayList<Pair<File, String>>()
-        val buf = ByteArray(16 * 1024)
-        var entries = 0
-        var totalOut = 0L
-        ZipInputStream(ByteArrayInputStream(raw)).use { zis ->
-            while (entries++ < 16000) {
-                val e = zis.nextEntry ?: break
-                val name = e.name.replace('\\', '/')
-                if (name.isBlank() || name.startsWith("/") || ".." in name) continue
-                val dest = File(baseCanonical, name)
-                if (!dest.canonicalPath.startsWith(baseCanonical.path + File.separator) && dest.canonicalPath != baseCanonical.path) {
-                    continue
-                }
-                when {
-                    e.isDirectory -> dest.mkdirs()
-                    name in symlinkNames -> {
-                        val target = readCappedBytes(zis, 4096).toString(Charsets.UTF_8).trim()
-                        if (target.isNotEmpty() && !target.startsWith("/")) {
-                            val resolved = File(dest.parentFile ?: baseCanonical, target).canonicalFile
-                            if (resolved.path.startsWith(baseCanonical.path + File.separator)) {
-                                pendingSymlinks += dest to target
-                            }
-                        }
-                    }
-                    else -> {
-                        dest.parentFile?.mkdirs()
-                        dest.outputStream().use { out ->
-                            while (true) {
-                                val n = zis.read(buf)
-                                if (n < 0) break
-                                totalOut += n
-                                if (totalOut > 256L * 1024 * 1024) throw IOException("Uncompressed Python archive exceeds limit")
-                                out.write(buf, 0, n)
-                            }
-                        }
-                        if (name.contains(".so")) dest.setExecutable(true, false)
-                    }
-                }
-            }
-        }
-        for ((linkFile, target) in pendingSymlinks) {
-            linkFile.parentFile?.mkdirs()
-            if (linkFile.exists()) linkFile.delete()
-            val linked = runCatching {
-                android.system.Os.symlink(target, linkFile.absolutePath)
-                true
-            }.getOrDefault(false)
-            if (!linked) {
-                val resolved = File(linkFile.parentFile, target)
-                if (resolved.isFile) resolved.copyTo(linkFile, overwrite = true)
-            }
-        }
-    }
-
-    /** Reads the ZIP central directory to identify Unix symlink entries (`(extAttr >>> 16) & 0170000 == 0120000`). */
-    internal fun parseZipSymlinkEntries(zipBytes: ByteArray): Set<String> {
-        val symlinks = HashSet<String>()
-        if (zipBytes.size < 22) return symlinks
-        // Locate End of Central Directory signature 0x06054b50 scanning backwards from the end.
-        var eocd = -1
-        val minPos = maxOf(0, zipBytes.size - 65557)
-        for (i in zipBytes.size - 22 downTo minPos) {
-            if (zipBytes[i] == 0x50.toByte() && zipBytes[i + 1] == 0x4b.toByte() &&
-                zipBytes[i + 2] == 0x05.toByte() && zipBytes[i + 3] == 0x06.toByte()
-            ) {
-                eocd = i
-                break
-            }
-        }
-        if (eocd < 0) return symlinks
-        fun u16(off: Int): Int = (zipBytes[off].toInt() and 0xFF) or ((zipBytes[off + 1].toInt() and 0xFF) shl 8)
-        fun u32(off: Int): Long =
-            (zipBytes[off].toLong() and 0xFFL) or
-                ((zipBytes[off + 1].toLong() and 0xFFL) shl 8) or
-                ((zipBytes[off + 2].toLong() and 0xFFL) shl 16) or
-                ((zipBytes[off + 3].toLong() and 0xFFL) shl 24)
-        val cdSize = u32(eocd + 12).toInt()
-        val cdOffset = u32(eocd + 16).toInt()
-        if (cdOffset < 0 || cdSize <= 0 || cdOffset + cdSize > zipBytes.size) return symlinks
-        var p = cdOffset
-        val end = cdOffset + cdSize
-        while (p + 46 <= end) {
-            if (zipBytes[p] != 0x50.toByte() || zipBytes[p + 1] != 0x4b.toByte() ||
-                zipBytes[p + 2] != 0x01.toByte() || zipBytes[p + 3] != 0x02.toByte()
-            ) break
-            val nameLen = u16(p + 28)
-            val extraLen = u16(p + 30)
-            val commentLen = u16(p + 32)
-            val extAttr = u32(p + 38)
-            if (p + 46 + nameLen > end) break
-            val mode = ((extAttr ushr 16) and 0xF000L).toInt()
-            if (mode == 0xA000) {
-                val name = String(zipBytes, p + 46, nameLen, Charsets.UTF_8).replace('\\', '/')
-                symlinks += name
-            }
-            p += 46 + nameLen + extraLen + commentLen
-        }
-        return symlinks
     }
 
     internal fun summarizePythonError(log: String): String {

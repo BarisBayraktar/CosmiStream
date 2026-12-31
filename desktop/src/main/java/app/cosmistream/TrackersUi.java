@@ -211,16 +211,16 @@ final class TrackersUi {
     AutoUpdateClient.openUrl(url);
     JTextField paste = new JTextField();
     Object[] msg = {
-        "<html><body style='width:380px'>Approve CosmiStream on the " + service + " page that opened in your browser. "
-            + "When the browser asks to open CosmiStream, allow it and you're done.<br><br>"
+        "Approve CosmiStream on the " + service + " page that opened in your browser. "
+            + "When the browser asks to open CosmiStream, allow it and you're done.\n\n"
             + "If nothing happens, copy the address the browser tried to open (it starts with cosmistream://) "
-            + "and paste it here:</body></html>",
+            + "and paste it here:",
         paste
     };
-    int r = JOptionPane.showConfirmDialog(app.frame, msg, service + " sign-in", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-    if (r != JOptionPane.OK_OPTION && "AniList".equals(service)) app.anime.cancelAnilistSignIn();
+    boolean ok = Dialogs.confirm(app.frame, Dialogs.Kind.PLAIN, service + " sign-in", msg, "Continue");
+    if (!ok && "AniList".equals(service)) app.anime.cancelAnilistSignIn();
     String link = paste.getText().trim();
-    if (r == JOptionPane.OK_OPTION && AnimeTracking.isCallback(link)) app.finishAnimeSignIn(link);
+    if (ok && AnimeTracking.isCallback(link)) app.finishAnimeSignIn(link);
   }
 
   private void populateProviderRow(Theme.RoundedPanel card, String title, String subtitle, boolean connected,
@@ -656,7 +656,7 @@ final class TrackersUi {
     JTextField urlField = field(trackers.get("webhook.url"), "https://tracker.example.com/webhook");
     JTextField tokField = field(trackers.get("webhook.token"), "Optional Bearer token");
     String[] fmts = {"Jellyfin Webhook (Yamtrack / Ryot / compatible)", "CosmiStream JSON"};
-    JComboBox<String> fmtBox = new JComboBox<>(fmts);
+    JComboBox<String> fmtBox = Dialogs.style(new JComboBox<>(fmts));
     fmtBox.setSelectedIndex("json".equalsIgnoreCase(trackers.get("webhook.format")) ? 1 : 0);
     fmtBox.setAlignmentX(Component.LEFT_ALIGNMENT);
     JLabel status = statusLabel();
@@ -703,24 +703,9 @@ final class TrackersUi {
   }
 
   private void finishDialog(JDialog dlg, String heading, JPanel mid, JComponent... buttons) {
-    JPanel body = new JPanel(new BorderLayout(0, 16));
-    body.setBackground(Theme.SURFACE);
-    body.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1), Theme.pad(24, 28, 22, 28)));
-    JLabel head = new JLabel(Theme.plain(heading));
-    head.setFont(Theme.font(Font.BOLD, 19f));
-    head.setForeground(Theme.TEXT);
-    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    foot.setOpaque(false);
-    for (JComponent b : buttons) foot.add(b);
-    body.add(head, BorderLayout.NORTH);
-    body.add(mid, BorderLayout.CENTER);
-    body.add(foot, BorderLayout.SOUTH);
-    dlg.setContentPane(body);
-    dlg.pack();
-    dlg.setSize(Math.max(540, dlg.getWidth()), dlg.getHeight());
-    dlg.setLocationRelativeTo(app.frame);
-    dlg.setVisible(true);
+    JPanel content = Dialogs.chrome(Theme.Icon.STAR, Theme.GOLD, heading, null, mid, null, buttons);
+    Theme.PillButton defaultBtn = buttons.length > 0 && buttons[buttons.length - 1] instanceof Theme.PillButton b ? b : null;
+    Dialogs.present(dlg, app.frame, content, 540, 0, defaultBtn);
   }
 
   private static JPanel verticalBox() {

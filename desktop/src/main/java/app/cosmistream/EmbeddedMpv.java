@@ -223,7 +223,7 @@ final class EmbeddedMpv implements Closeable {
         "--input-ipc-server=" + sock,
         "--no-osc", "--keep-open=yes", "--idle=once", "--force-window=yes", "--hwdec=auto-safe",
         "--cache=yes", "--demuxer-max-bytes=150MiB", "--demuxer-max-back-bytes=50MiB", "--force-seekable=yes",
-        "--msg-level=all=warn", "--osd-bar=no", "--sub-auto=fuzzy", "--screenshot-format=png",
+        "--msg-level=all=warn", "--osd-bar=no", "--osd-align-x=center", "--osd-align-y=top", "--sub-auto=fuzzy", "--screenshot-format=png",
         "--title=" + title + " - CosmiStream"));
     boolean useWayland = wid == null && isWaylandAvailable();
     if (wid != null) {
@@ -316,6 +316,24 @@ final class EmbeddedMpv implements Closeable {
     }
   }
 
+  private volatile Runnable onAudioRefused;
+  private volatile boolean audioRefused;
+
+  /**
+   * Runs {@code r} (on the log thread, possibly more than once) when the sound system won't take mpv's stream. PipeWire
+   * accepts a passthrough stream first and refuses it afterwards when the output can't play it (Bluetooth, analog):
+   * mpv then retries for ever, without sound, and never decodes instead.
+   */
+  void onAudioRefused(Runnable r) {
+    onAudioRefused = r;
+    if (audioRefused) r.run();
+  }
+
+  /** Whether {@code line} of mpv's log says so. */
+  static boolean outputRefused(String line) {
+    return line.contains("[ao/") && (line.contains("no target node available") || line.contains("Stream in error state"));
+  }
+
   private void pumpLog(Listener listener) {
     Thread t = new Thread(() -> {
       try (BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -324,6 +342,11 @@ final class EmbeddedMpv implements Closeable {
           synchronized (logTail) {
             if (logTail.size() >= 15) logTail.removeFirst();
             logTail.addLast(line);
+          }
+          if (outputRefused(line)) {
+            audioRefused = true;
+            Runnable refused = onAudioRefused;
+            if (refused != null) refused.run();
           }
         }
         int code = process.waitFor();

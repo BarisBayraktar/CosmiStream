@@ -52,6 +52,14 @@ class LoopbackHttpServer(private val name: String) {
         sources.clear()
     }
 
+    /** What is published now, for [unpublish]. */
+    fun published(): Set<String> = sources.keys.toSet()
+
+    /** Forgets these sources only. */
+    fun unpublish(tokens: Set<String>) {
+        tokens.forEach { sources.remove(it) }
+    }
+
     fun close() {
         sources.clear()
         synchronized(lock) {
@@ -87,7 +95,8 @@ class LoopbackHttpServer(private val name: String) {
                     try {
                         socket.use { handle(it) }
                     } catch (t: Throwable) {
-                        // Never crash the app from a client thread.
+                        // Never crash the app from a client thread; the player only sees the stream end early.
+                        android.util.Log.w("CosmiStream", "$name server: ${LogRedact.err(t)}")
                     } finally {
                         activeClients.decrementAndGet()
                     }

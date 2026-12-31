@@ -153,6 +153,14 @@ internal object LastSources {
         read(prefs, profile).optJSONObject(key(id, season, episode))?.let(LastSource::fromJson)
     }.getOrNull()
 
+    /** The source used most recently for any episode of the title [id]. */
+    fun latest(prefs: SharedPreferences, profile: String, id: String): LastSource? = runCatching {
+        latest(read(prefs, profile), id)?.let(LastSource::fromJson)
+    }.getOrNull()
+
+    fun latest(all: JSONObject, id: String): JSONObject? =
+        all.keys().asSequence().filter { it.startsWith("$id|") }.mapNotNull { all.optJSONObject(it) }.maxByOrNull { it.optLong("at") }
+
     fun put(prefs: SharedPreferences, profile: String, id: String, season: Int, episode: Int, source: LastSource) {
         val all = read(prefs, profile)
         all.put(key(id, season, episode), source.toJson().put("at", System.currentTimeMillis()))

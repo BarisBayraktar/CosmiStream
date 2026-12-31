@@ -213,6 +213,17 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.5**
+
+- **Kleinere Android-apps**: de telefoonapp is ongeveer 37 MB kleiner, de Android TV-app ongeveer 15 MB.
+- **Verdergaan vanaf Home**: na een voltooide aflevering start de volgende vanaf dezelfde bron.
+- **Externe speler**: een eigen knop in de speler, op de desktop en Android. Op telefoons heeft de speler minder
+  knoppen en een paneel met tabbladen; synchronisatie, beeld en HDR staan onder Meer.
+- **HDR-label**: de speler toont HDR10, HDR10+, HLG of Dolby Vision.
+- CloudStream-repository's van de community in de Marketplace; bronnenlijsten raken geen items meer kwijt als je een
+  titel opnieuw opent.
+- Nieuwe vensters voor updates, nieuwigheden en meldingen, en veel vertalingen.
+
 **0.7.4**
 
 - **Add-ons blijven weg van je gegevens**: op Android draaien CloudStream-plug-ins in een geïsoleerd proces, en

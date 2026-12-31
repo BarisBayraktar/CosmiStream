@@ -1826,3 +1826,51 @@ Seekable	シーク可能
 Output	出力
 Waiting for peer statistics	ピアの統計情報を待機中
 Finished	完了
+You share while you watch	視聴中は共有も行われます
+While it plays or downloads, your device also uploads to other people.	再生中やダウンロード中は、お使いの端末から他の人へのアップロードも行われます。
+Your IP address is visible	IPアドレスが公開されます
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	このトレントを共有している全員と、監視している第三者に見えます。信頼できるVPNの利用を検討してください。
+Make sure you may watch it	視聴が許可されているかご確認ください
+HDR: Auto	HDR：自動
+HDR: Always on	HDR：常にオン
+HDR: Tone map	HDR：トーンマッピング
+HDR: Off (SDR)	HDR：オフ (SDR)
+Sends HDR to the screen as it is	HDRをそのまま画面に送ります
+Adapts HDR to what the screen can show	HDRを画面の表示能力に合わせます
+Always shows HDR video as SDR	HDR動画を常にSDRで表示します
+HDR when the screen supports it	画面が対応していればHDR
+This screen doesn't report HDR support	この画面はHDR対応を報告していません
+HDR can't be changed for this video	この動画ではHDRを変更できません
+Download video	動画をダウンロード
+Download subtitles	字幕をダウンロード
+Keeps downloading while you watch	視聴中もダウンロードを続けます
+Choose the ones to save	保存するものを選んでください
+Looking up the title…	タイトルを検索中…
+Needs the title's IMDb id	タイトルのIMDb IDが必要です
+Subtitles saved to	字幕の保存先:
+Couldn't save the subtitles	字幕を保存できませんでした
+Local profile · 1 profile	ローカルプロフィール · 1 件
+Community repositories	コミュニティのリポジトリ
+Hide community repositories	コミュニティのリポジトリを隠す
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	有志が書いている CloudStream wiki の一覧です。CosmiStream はこれらのリポジトリを確認していません。許可なく映画やシリーズを提供するものもあります。
+Loading community repositories…	コミュニティのリポジトリを読み込み中…
+Couldn't load the CloudStream wiki	CloudStream wiki を読み込めませんでした
+The wiki warns about unwanted features in this repository	wiki はこのリポジトリの望ましくない機能について警告しています
+Added	追加済み
+This removes the profile and its photo from this device.	このデバイスからプロフィールとその写真を削除します。
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	CloudStream プラグインと Kodi アドオンは第三者が作成したプログラムです。CosmiStream 内で動作し、アカウント、ネットワーク、視聴内容にアクセスできます。CosmiStream はこれらを審査しません。\n\n信頼できる提供元のリポジトリとアドオンだけを追加してください。
+Repository	リポジトリ
+Warning	警告
+External player	外部プレーヤー
++ Add URL	+ URL を追加
+Online (Built-in)	オンライン（内蔵）
+‹ Prev CH	‹ 前のチャンネル
+Autoplay: on	自動再生：オン
+Autoplay: off	自動再生：オフ
+Next video	次の動画
+Sponsor	スポンサー
+views	回視聴
+watching	人が視聴中
+subscribers	人の登録者
+videos	本の動画
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	Google アカウントは使用しません。登録チャンネル、履歴、「後で見る」はこの端末に保存されます。動画は広告なしで YouTube から直接再生されます。年齢制限、メンバー限定、地域制限のある動画は再生できません。

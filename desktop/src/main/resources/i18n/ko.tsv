@@ -2210,3 +2210,70 @@ What else CosmiStream includes, and under which licences	CosmiStream에 함께 �
 Last used	마지막으로 사용
 Resume with Last Source	마지막 소스로 이어보기
 Continue watching and Play start the source you used last time, when it is still listed	'이어서 시청'과 '재생'은 지난번에 사용한 소스가 목록에 있으면 그 소스를 시작합니다
+This audio output can't do passthrough: playing decoded sound	이 오디오 출력은 패스스루를 지원하지 않아 디코딩된 소리로 재생합니다
+HDR: Auto	HDR: 자동
+HDR: Always on	HDR: 항상 켜기
+HDR: Tone map	HDR: 톤 매핑
+HDR: Off (SDR)	HDR: 끄기 (SDR)
+Sends HDR to the screen as it is	HDR을 그대로 화면에 보냅니다
+Adapts HDR scene by scene to what the screen can show	장면마다 화면 성능에 맞게 HDR을 조정합니다
+Always shows HDR video as SDR	HDR 동영상을 항상 SDR로 표시합니다
+HDR when the screen supports it	화면이 지원하면 HDR
+Download video	동영상 다운로드
+Download subtitles…	자막 다운로드…
+Already in Downloads	이미 다운로드에 있습니다
+Added to Downloads	다운로드에 추가됨
+Added to Downloads: starts when you close the player	다운로드에 추가됨: 플레이어를 닫으면 시작됩니다
+Starts when you close the player	플레이어를 닫으면 시작됩니다
+This stream is a live / adaptive playlist and can't be saved as a file	이 스트림은 라이브/적응형 재생목록이라 파일로 저장할 수 없습니다
+Searching for subtitles…	자막 검색 중…
+No subtitles found	자막을 찾을 수 없습니다
+Subtitles saved to %s	자막 저장 위치: %s
+Couldn't save the subtitles: %s	자막을 저장하지 못했습니다: %s
+Cancel download?	다운로드를 취소할까요?
+What has been downloaded so far is deleted.	지금까지 다운로드한 내용은 삭제됩니다.
+Keep downloading	계속 다운로드
+Search history cleared.	검색 기록을 지웠습니다.
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	CloudStream 플러그인과 Kodi 애드온은 CosmiStream 안에서 실행되는 타사 코드입니다. 계정, 설정, 파일에 접근하고 모든 서버에 연결할 수 있습니다.
+Only install add-ons and repositories from sources you trust.	신뢰하는 출처의 애드온과 저장소만 설치하세요.
+Install Kodi Dependencies	Kodi 종속 애드온 설치
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	이 애드온에는 애드온 %d개가 더 필요합니다. 설치되면 CosmiStream 안에서 코드를 실행할 수 있습니다:
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	이 애드온에는 애드온 %d개가 더 필요합니다. 설치되면 CosmiStream 안에서 코드를 실행할 수 있습니다:
+Install them?	설치할까요?
+Active Theme JSON (%s)	활성 테마 JSON (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	스트리밍 서버 URL 입력 (예: http://127.0.0.1:11470/):
+Choose a snapshot to restore:	복원할 백업 선택:
+Restore	복원
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	repo.json 또는 plugins.json URL이나 cloudstreamrepo:// 링크를 붙여넣으세요.
+Move up	위로
+Move down	아래로
+Log in	로그인
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	팁: url-tvg="..."가 있는 M3U 재생목록은 열 때 EPG를 자동으로 불러옵니다.
+Download the official yt-dlp now?	지금 공식 yt-dlp를 다운로드할까요?
+It is verified against the release's SHA2-256SUMS and saved to:	릴리스의 SHA2-256SUMS로 확인한 뒤 다음 위치에 저장합니다:
+(yt-dlp is free software under the Unlicense.)	(yt-dlp는 Unlicense 자유 소프트웨어입니다.)
+Schedule	예약
+Type	유형
+Container	컨테이너
+Sign-ins are locked	로그인 정보가 잠겨 있습니다
+Restore %s backup (v%s)?	%s 백업(v%s)을 복원할까요?
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	프로필: %d  ·  라이브러리: %d  ·  시청함: %d  ·  애드온: %d
+Current local library, profiles and settings will be replaced.	현재 라이브러리, 프로필, 설정이 교체됩니다.
+Stream this torrent?	이 토렌트를 재생할까요?
+Name: %s	이름: %s
+Info hash: %s	인포 해시: %s
+Trackers: %d	트래커: %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrent는 P2P 방식이라 다른 피어와 트래커가 내 IP 주소를 볼 수 있습니다(중요하다면 VPN을 사용하세요).
+Sign in anyway	그래도 로그인
+Create	만들기
+Clear your local YouTube watch history?	로컬 YouTube 시청 기록을 지울까요?
+%d upcoming programmes	예정된 프로그램 %d개
+Community repositories	커뮤니티 저장소
+Hide community repositories	커뮤니티 저장소 숨기기
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	자원봉사자들이 작성하는 CloudStream 위키의 목록입니다. CosmiStream은 이 저장소들을 확인하지 않으며, 일부는 허가 없이 영화와 시리즈를 제공합니다.
+Loading community repositories…	커뮤니티 저장소 불러오는 중…
+Couldn't load the CloudStream wiki	CloudStream 위키를 불러올 수 없습니다
+The wiki warns about unwanted features in this repository	위키가 이 저장소의 원치 않는 기능에 대해 경고합니다
+Added	추가됨
+Repository	저장소
+Warning	경고

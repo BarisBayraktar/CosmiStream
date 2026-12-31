@@ -262,5 +262,20 @@ class NotifyCoreTest {
         assertEquals(LocalReleaseCheck.State(), LocalReleaseCheck.State.parse("garbage"))
     }
 
+    @Test fun aStremioLinkKeepsItsTypeAndEpisode() {
+        fun parse(s: String) = DetailsLink.parseStremio(s)?.let { listOf(it.id, it.type, it.season, it.episode) }
+        assertEquals(listOf("tt0903747", "series", null, null), parse("stremio:///detail/series/tt0903747"))
+        assertEquals(listOf("tt0903747", "series", 2, 13), parse("stremio:///detail/series/tt0903747/tt0903747:2:13"))
+        assertEquals(listOf("tt0903747", "series", 2, 13), parse("stremio:///detail/series/tt0903747/tt0903747%3A2%3A13"))
+        assertEquals(listOf("tt0063350", "movie", null, null), parse("stremio:///detail/movie/tt0063350/tt0063350"))
+        assertEquals(listOf("tt0063350", null, null, null), parse("stremio://tt0063350"))
+        assertNull(DetailsLink.parseStremio("stremio:///board"))
+    }
+
+    @Test fun imdbKindsThatAreSeries() {
+        assertEquals(listOf("tvSeries", "tvMiniSeries"),
+            listOf("movie", "tvMovie", "short", "video", "tvSeries", "tvMiniSeries", "tvEpisode", "").filter(ImdbPosters::isSeriesKind))
+    }
+
     // endregion
 }

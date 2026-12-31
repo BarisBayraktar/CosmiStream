@@ -42,7 +42,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -68,6 +67,8 @@ import java.util.concurrent.RejectedExecutionException
 class YouTubeActivity : AppCompatActivity() {
 
     companion object {
+        /** The ".0" or ",0" of a rounded number. */
+        private val DECIMAL_ZERO = Regex("[.,]0(?=\\D|$)")
         const val EXTRA_PAGE = "yt_page"
         const val EXTRA_URL = "yt_url"
         const val PAGE_SETTINGS = "settings"
@@ -141,6 +142,7 @@ class YouTubeActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = lightBars
             isAppearanceLightNavigationBars = lightBars
         }
+        AppI18n.init(this, prefs) // Android may bring the app back with this page first
         lib.historyEnabled = prefs.getBoolean(PREF_HISTORY, true)
         net.execute { runCatching { YouTube.init(resources.configuration.locales.get(0) ?: Locale.getDefault()) } }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -345,7 +347,13 @@ class YouTubeActivity : AppCompatActivity() {
         return v
     }
 
-    private fun text(value: CharSequence, sp: Float, color: Int = fg(), face: Typeface = tfRegular) = TextView(this).apply {
+    private fun tr(english: String): String = AppI18n.t(english)
+
+    /** The app's own words, in the app's language; words from YouTube go through [raw]. */
+    private fun text(value: String, sp: Float, color: Int = fg(), face: Typeface = tfRegular) = raw(tr(value), sp, color, face)
+
+    /** Titles, channel names, descriptions: never looked up in the translation tables. */
+    private fun raw(value: CharSequence, sp: Float, color: Int = fg(), face: Typeface = tfRegular) = TextView(this).apply {
         text = value
         textSize = sp
         setTextColor(color)
@@ -409,7 +417,7 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     /** A scrolling page with an optional back header. Returns the body to fill. */
-    private fun page(title: String?, showBack: Boolean): LinearLayout {
+    private fun page(title: String?, showBack: Boolean, ownTitle: Boolean = false): LinearLayout {
         serial++
         backHandler = null
         val tv = isTv()
@@ -428,13 +436,13 @@ class YouTubeActivity : AppCompatActivity() {
                 val back = FrameLayout(this).apply {
                     background = interactiveBg(Color.TRANSPARENT, 999)
                     addView(icon(R.drawable.ic_back, 24, fg()), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                    contentDescription = "Back"
+                    contentDescription = tr("Back")
                 }
                 clickable(back) { goBack() }
                 pop(back, TvPop.BUTTON)
                 head.addView(back, lp(dp(48), dp(48)))
             }
-            head.addView(text(title, 22f, fg(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
+            head.addView((if (ownTitle) text(title, 22f, fg(), tfBold) else raw(title, 22f, fg(), tfBold)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP) { weight = 1f })
             body.addView(head)
         }
         scroll.addView(body)
@@ -463,19 +471,24 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
+    private fun segmentName(seg: SponsorBlock.Segment) = tr(SponsorBlock.label(seg.category)).lowercase(AppI18n.locale())
+
+    private fun laterLabel(on: Boolean) = (if (on) "✓ " else "") + tr("Watch later")
+
     private fun errorText(t: Throwable): String = YouTube.friendly(t)
 
     // endregion
 
     // region formatting
 
-    private fun count(n: Long, unit: String): String = when {
-        n < 0 -> ""
-        n >= 1_000_000_000 -> AppI18n.num(n / 1e9, 1) + "B " + unit
-        n >= 1_000_000 -> AppI18n.num(n / 1e6, 1) + "M " + unit
-        n >= 1_000 -> AppI18n.num(n / 1e3, 1) + "K " + unit
-        else -> "$n $unit"
-    }.replace(".0", "")
+    private fun count(n: Long, unit: String): String = if (n < 0) "" else short(n) + if (unit.isEmpty()) "" else " " + tr(unit)
+
+    private fun short(n: Long): String = when {
+        n >= 1_000_000_000 -> AppI18n.num(n / 1e9, 1) + "B"
+        n >= 1_000_000 -> AppI18n.num(n / 1e6, 1) + "M"
+        n >= 1_000 -> AppI18n.num(n / 1e3, 1) + "K"
+        else -> "$n"
+    }.replace(DECIMAL_ZERO, "")
 
     private fun clock(ms: Long): String {
         val s = (ms / 1000).coerceAtLeast(0)
@@ -483,16 +496,20 @@ class YouTubeActivity : AppCompatActivity() {
         else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
     }
 
+    /** YouTube's own wording is English ("Streamed 8 hours ago"): other languages get the app's, once the date is known and past. */
+    private fun uploaded(text: String?, at: Long): String =
+        if (text == null || (AppI18n.currentCode != "en" && at in 1..System.currentTimeMillis())) ago(at) else text
+
     private fun ago(ms: Long): String {
         if (ms <= 0) return ""
         val d = (System.currentTimeMillis() - ms) / 1000
-        return when {
+        return tr(when {
             d < 3600 -> "${(d / 60).coerceAtLeast(1)} min ago"
             d < 86_400 -> "${d / 3600} h ago"
             d < 30 * 86_400 -> "${d / 86_400} d ago"
             d < 365 * 86_400 -> "${d / (30 * 86_400)} mo ago"
             else -> "${d / (365 * 86_400)} y ago"
-        }
+        })
     }
 
     // endregion
@@ -539,13 +556,13 @@ class YouTubeActivity : AppCompatActivity() {
         }
         row.addView(thumbBox, lp(thumbW, thumbH))
         val col = vbox().apply { setPadding(dp(12), 0, 0, 0) }
-        col.addView(text(item.title, 15f, fg(), tfMedium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
+        col.addView(raw(item.title, 15f, fg(), tfMedium).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
         val meta = listOf(
             item.uploader + if (item.verified && item.uploader.isNotBlank()) " ✓" else "",
             if (item.kind == YtItem.Kind.VIDEO) count(item.views, if (item.isLive) "watching" else "views") else "",
-            item.uploadedText ?: ago(item.uploadedAt)
+            uploaded(item.uploadedText, item.uploadedAt)
         ).filter { it.isNotBlank() }.joinToString(" · ")
-        col.addView(text(meta, 12.5f, muted()).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5), 0, 0) })
+        col.addView(raw(meta, 12.5f, muted()).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(5), 0, 0) })
         row.addView(col, lp(0, WRAP) { weight = 1f })
         clickable(row, onClick)
         pop(row, TvPop.ROW)
@@ -645,7 +662,7 @@ class YouTubeActivity : AppCompatActivity() {
             }
         }
         col.addView(thumbBox, lp(cardW, thumbH))
-        col.addView(text(item.title, 14.5f, fg(), tfBold).apply {
+        col.addView(raw(item.title, 14.5f, fg(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.12f)
@@ -654,10 +671,10 @@ class YouTubeActivity : AppCompatActivity() {
         val meta = listOf(
             item.uploader + if (item.verified && item.uploader.isNotBlank()) " ✓" else "",
             if (item.kind == YtItem.Kind.VIDEO) count(item.views, if (item.isLive) "watching" else "views") else "",
-            item.uploadedText ?: ago(item.uploadedAt)
+            uploaded(item.uploadedText, item.uploadedAt)
         ).filter { it.isNotBlank() }.joinToString(" · ")
         if (meta.isNotBlank()) {
-            col.addView(text(meta, 12.5f, muted()).apply {
+            col.addView(raw(meta, 12.5f, muted()).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(4), dp(2), dp(2))
@@ -672,7 +689,7 @@ class YouTubeActivity : AppCompatActivity() {
     private fun videoMenu(anchor: View, item: YtItem) {
         val actions = ArrayList<Pair<String, () -> Unit>>()
         actions += (if (lib.isWatchLater(item.url)) "Remove from Watch later" else "Watch later") to {
-            Toast.makeText(this, if (lib.toggleWatchLater(item)) "Saved to Watch later" else "Removed from Watch later", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr(if (lib.toggleWatchLater(item)) "Saved to Watch later" else "Removed from Watch later"), Toast.LENGTH_SHORT).show()
         }
         // No downloads on TV (phone / tablet only).
         if (!isTv()) actions += "Download…" to { YtDownloadDialog.show(this, item.title, item.uploader, "YouTube", item.url) }
@@ -686,7 +703,7 @@ class YouTubeActivity : AppCompatActivity() {
             return
         }
         val menu = PopupMenu(this, anchor)
-        actions.forEachIndexed { idx, (lbl, _) -> menu.menu.add(0, idx, idx, lbl) }
+        actions.forEachIndexed { idx, (lbl, _) -> menu.menu.add(0, idx, idx, tr(lbl)) }
         menu.setOnMenuItemClickListener { mi -> actions[mi.itemId].second(); true }
         menu.show()
     }
@@ -710,8 +727,8 @@ class YouTubeActivity : AppCompatActivity() {
         row.addView(img, lp(dp(48), dp(48)))
         bindImage(img, avatar, dp(48), dp(48))
         val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        col.addView(text(name, 16f, fg(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        if (sub.isNotBlank()) col.addView(text(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(raw(name, 16f, fg(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        if (sub.isNotBlank()) col.addView(raw(sub, 13f, muted()).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, WRAP) { weight = 1f })
         clickable(row) { go { renderChannel(url, name) } }
         pop(row, TvPop.ROW)
@@ -734,7 +751,7 @@ class YouTubeActivity : AppCompatActivity() {
             lateinit var more: TextView
             more = pill("Load more") {
                 more.isEnabled = false
-                more.text = "Loading…"
+                more.text = tr("Loading…")
                 load({ fetch(next) }) { r ->
                     container.removeView(more)
                     r.onSuccess { applyPage(it, false) }.onFailure { container.addView(note(errorText(it))) }
@@ -745,7 +762,7 @@ class YouTubeActivity : AppCompatActivity() {
         if (first != null) { applyPage(first, true); return }
         load({ fetch(null) }) { r ->
             r.onSuccess { applyPage(it, true) }.onFailure { e ->
-                status.text = errorText(e)
+                status.text = tr(errorText(e))
                 container.addView(pill("Retry") {
                     container.removeAllViews()
                     paged(container, empty, onPage, null, fetch)
@@ -765,7 +782,7 @@ class YouTubeActivity : AppCompatActivity() {
         val back = FrameLayout(this).apply {
             background = interactiveBg(Color.TRANSPARENT, 999)
             addView(icon(R.drawable.ic_back, 24, fg()), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            contentDescription = "Back to CosmiStream"
+            contentDescription = tr("Back to CosmiStream")
         }
         clickable(back) { finish() }
         pop(back, TvPop.BUTTON)
@@ -817,7 +834,7 @@ class YouTubeActivity : AppCompatActivity() {
         val baseFill = if (isRedGiant) Color.parseColor("#240B11") else if (tv) surface() else Color.TRANSPARENT
         val baseStroke = if (isRedGiant) Color.argb(110, Color.red(accent()), Color.green(accent()), Color.blue(accent())) else outline()
         val field = EditText(this).apply {
-            hint = "Search YouTube"
+            hint = tr("Search YouTube")
             setText(searchQuery)
             setTextColor(fg())
             setHintTextColor(muted())
@@ -900,14 +917,14 @@ class YouTubeActivity : AppCompatActivity() {
                 feedPool.execute {
                     runCatching { YouTube.feed(sub.url) }.onSuccess { all.addAll(it) }.onFailure { failed.incrementAndGet() }
                     val n = done.incrementAndGet()
-                    main.post { if (s == serial && !isDestroyed) status.text = "Updating $n / ${subs.size}…" }
+                    main.post { if (s == serial && !isDestroyed) status.text = tr("Updating $n / ${subs.size}…") }
                     if (remaining.decrementAndGet() == 0) {
                         val merged = all.distinctBy { it.url }.sortedByDescending { it.uploadedAt }
                         main.post {
                             feedLoading = false
                             feedCache = System.currentTimeMillis() to merged
                             if (isDestroyed || s != serial) return@post
-                            status.text = "${subs.size} channels" + if (failed.get() > 0) " · ${failed.get()} couldn't be loaded" else ""
+                            status.text = tr("${subs.size} channels") + if (failed.get() > 0) tr(" · ${failed.get()} couldn't be loaded") else ""
                             fill(merged)
                         }
                     }
@@ -945,7 +962,7 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun renderList(title: String, items: List<YtItem>) {
-        val body = page(title, true)
+        val body = page(title, true, ownTitle = true)
         if (items.isEmpty()) body.addView(note("Nothing here."))
         else addItemCollection(body, items)
     }
@@ -963,9 +980,9 @@ class YouTubeActivity : AppCompatActivity() {
                         r.onSuccess { list ->
                             val added = lib.importSubscriptions(list)
                             feedCache = null
-                            Toast.makeText(this, if (list.isEmpty()) "No YouTube channels found in that file" else "Imported $added new of ${list.size} channels", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, tr(if (list.isEmpty()) "No YouTube channels found in that file" else "Imported $added new of ${list.size} channels"), Toast.LENGTH_LONG).show()
                             current()
-                        }.onFailure { Toast.makeText(this, "Couldn't read the file: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }.onFailure { Toast.makeText(this, tr("Couldn't read the file: ${it.message}"), Toast.LENGTH_LONG).show() }
                     }
                 }
             }
@@ -987,7 +1004,7 @@ class YouTubeActivity : AppCompatActivity() {
         val handleUri: (Uri?) -> Unit = { uri ->
             if (uri != null) runNet {
                 val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }.isSuccess
-                main.post { Toast.makeText(this, if (ok) "Subscriptions exported (NewPipe format)" else "Export failed", Toast.LENGTH_SHORT).show() }
+                main.post { Toast.makeText(this, tr(if (ok) "Subscriptions exported (NewPipe format)" else "Export failed"), Toast.LENGTH_SHORT).show() }
             }
         }
         val openBuiltIn = {
@@ -1041,7 +1058,7 @@ class YouTubeActivity : AppCompatActivity() {
         body.addView(toggle("Watch history", "Remember watched videos and resume positions on this device", PREF_HISTORY, true) { lib.historyEnabled = it })
         body.addView(action("Clear watch history", "${lib.history.size} videos") { s ->
             lib.clearHistory()
-            s.text = "Cleared"
+            s.text = tr("Cleared")
         })
         body.addView(sectionTitle("SponsorBlock"))
         body.addView(note("Crowd-sourced segments from sponsor.ajay.app. Only a 4-character hash prefix of the video id is sent."))
@@ -1052,14 +1069,14 @@ class YouTubeActivity : AppCompatActivity() {
                 val modes = SponsorBlock.Mode.entries
                 AlertDialog.Builder(this).setTitle(label).setItems(modes.map { modeLabel(it) }.toTypedArray()) { _, i ->
                     prefs.edit().putString(PREF_SB_CAT + cat, modes[i].name).apply()
-                    s.text = modeLabel(modes[i])
+                    s.text = tr(modeLabel(modes[i]))
                 }.show()
             })
         }
         body.addView(toggle("Return YouTube Dislike", "Show estimated dislikes (returnyoutubedislike.com)", PREF_RYD, false))
         body.addView(sectionTitle("Downloads (yt-dlp)"))
         body.addView(action("Update yt-dlp", "Fetch the newest yt-dlp release (YouTube changes often)") { s ->
-            s.text = "Updating…"
+            s.text = tr("Updating…")
             runNet {
                 val msg = YtDlp.update(this)
                 main.post { s.text = AppI18n.t(msg) }
@@ -1106,19 +1123,19 @@ class YouTubeActivity : AppCompatActivity() {
                 head.addView(img, lp(dp(64), dp(64)))
                 bindImage(img, c.avatar, dp(64), dp(64))
                 val col = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-                col.addView(text(c.name + if (c.verified) " ✓" else "", 18f, fg(), tfBold))
-                col.addView(text(count(c.subscribers, "subscribers"), 13.5f, muted()).apply { setPadding(0, dp(4), 0, 0) })
+                col.addView(raw(c.name + if (c.verified) " ✓" else "", 18f, fg(), tfBold))
+                col.addView(raw(count(c.subscribers, "subscribers"), 13.5f, muted()).apply { setPadding(0, dp(4), 0, 0) })
                 head.addView(col, lp(0, WRAP) { weight = 1f })
                 lateinit var sub: TextView
                 fun label() = if (lib.isSubscribed(c.url)) "Subscribed" else "Subscribe"
                 sub = pill(label(), primary = !lib.isSubscribed(c.url)) {
                     if (lib.isSubscribed(c.url)) lib.unsubscribe(c.url) else lib.subscribe(YtSubscription(c.url, c.name, c.avatar))
                     feedCache = null
-                    sub.text = label()
+                    sub.text = tr(label())
                 }
                 head.addView(sub)
                 headBox.addView(head)
-                if (c.description.isNotBlank()) headBox.addView(text(c.description, 13.5f, muted()).apply {
+                if (c.description.isNotBlank()) headBox.addView(raw(c.description, 13.5f, muted()).apply {
                     maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(20), 0, dp(20), dp(8))
                 })
                 val names = mapOf("videos" to "Videos", "shorts" to "Shorts", "livestreams" to "Live", "playlists" to "Playlists", "podcasts" to "Podcasts")
@@ -1143,8 +1160,8 @@ class YouTubeActivity : AppCompatActivity() {
             head.removeAllViews()
             r.onFailure { head.addView(note(errorText(it))) }
             r.onSuccess { pl ->
-                head.addView(text(pl.title, 18f, fg(), tfBold).apply { setPadding(dp(20), 0, dp(20), dp(4)) })
-                head.addView(text(listOf(pl.uploader, if (pl.count >= 0) "${pl.count} videos" else "").filter { it.isNotBlank() }.joinToString(" · "), 13.5f, muted()).apply {
+                head.addView(raw(pl.title, 18f, fg(), tfBold).apply { setPadding(dp(20), 0, dp(20), dp(4)) })
+                head.addView(raw(listOf(pl.uploader, if (pl.count >= 0) count(pl.count.toLong(), "videos") else "").filter { it.isNotBlank() }.joinToString(" · "), 13.5f, muted()).apply {
                     setPadding(dp(20), 0, dp(20), dp(8))
                 })
                 head.addView(pill("Play all", primary = true) { queue.firstOrNull()?.let { openVideo(it, queue.toList(), 0) } },
@@ -1298,8 +1315,8 @@ class YouTubeActivity : AppCompatActivity() {
         )
         openingOverlay.reset("Loading video…")
         box.addView(openingOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
-        details.addView(text(item.title.ifBlank { "Loading…" }, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0) })
-        if (item.uploader.isNotBlank()) details.addView(text(item.uploader, 14f, muted()).apply { setPadding(dp(16), dp(6), dp(16), 0) })
+        details.addView(raw(item.title.ifBlank { tr("Loading…") }, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0) })
+        if (item.uploader.isNotBlank()) details.addView(raw(item.uploader, 14f, muted()).apply { setPadding(dp(16), dp(6), dp(16), 0) })
 
         YouTube.preferHdr = Hdr.passthrough(this)
         load({ YouTube.hardwareDecoders = VideoDecoders.hardware; YouTube.video(item.url) }) { r ->
@@ -1327,8 +1344,8 @@ class YouTubeActivity : AppCompatActivity() {
 
     private fun fillDetails(details: LinearLayout, item: YtItem, v: YtVideo) {
         details.removeAllViews()
-        details.addView(text(v.title, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0); setLineSpacing(0f, 1.1f) })
-        val metaView = text(listOf(count(v.views, if (v.isLive) "watching" else "views"), v.uploadedText ?: ago(v.uploadedAt),
+        details.addView(raw(v.title, 19f, fg(), tfBold).apply { setPadding(dp(16), dp(8), dp(16), 0); setLineSpacing(0f, 1.1f) })
+        val metaView = raw(listOf(count(v.views, if (v.isLive) "watching" else "views"), uploaded(v.uploadedText, v.uploadedAt),
             if (v.likes >= 0) "👍 " + count(v.likes, "").trim() else "").filter { it.isNotBlank() }.joinToString(" · "), 13.5f, muted()).apply {
             setPadding(dp(16), dp(6), dp(16), dp(4))
         }
@@ -1353,16 +1370,16 @@ class YouTubeActivity : AppCompatActivity() {
             sub = pill(label(), primary = !lib.isSubscribed(cu)) {
                 if (lib.isSubscribed(cu)) lib.unsubscribe(cu) else lib.subscribe(YtSubscription(cu, v.uploader, v.uploaderAvatar))
                 feedCache = null
-                sub.text = label()
+                sub.text = tr(label())
             }
             ch.addView(sub)
         }
         details.addView(ch)
         // Actions.
         lateinit var later: View
-        later = chip(if (lib.isWatchLater(item.url)) "✓ Watch later" else "Watch later", false) {
+        later = chip(laterLabel(lib.isWatchLater(item.url)), false) {
             val on = lib.toggleWatchLater(item)
-            ((later as TextView)).text = if (on) "✓ Watch later" else "Watch later"
+            (later as TextView).text = laterLabel(on)
         }
         val actions = mutableListOf(later)
         if (!isTv()) actions += chip("Download", false) { YtDownloadDialog.show(this, v.title, v.uploader, "YouTube", v.url) }
@@ -1371,7 +1388,7 @@ class YouTubeActivity : AppCompatActivity() {
         details.addView(chipRow(actions))
         // Description with clickable timestamps.
         if (v.description.isNotBlank()) {
-            val desc = text(linkify(v.description), 14f, blend(muted(), fg(), 0.4f)).apply {
+            val desc = raw(linkify(v.description), 14f, blend(muted(), fg(), 0.4f)).apply {
                 setPadding(dp(16), dp(4), dp(16), dp(4))
                 setLineSpacing(0f, 1.2f)
                 maxLines = 5
@@ -1384,7 +1401,7 @@ class YouTubeActivity : AppCompatActivity() {
             more = clickable(text("Show more", 14f, accent(), tfBold).apply { setPadding(dp(16), dp(6), dp(16), dp(8)); pop(this, TvPop.BUTTON) }) {
                 expanded = !expanded
                 desc.maxLines = if (expanded) Int.MAX_VALUE else 5
-                more.text = if (expanded) "Show less" else "Show more"
+                more.text = tr(if (expanded) "Show less" else "Show more")
             }
             details.addView(more)
         }
@@ -1396,8 +1413,8 @@ class YouTubeActivity : AppCompatActivity() {
                     pop(this, TvPop.ROW)
                     layoutParams = rowParams()
                     setPadding(dp(20), dp(8), dp(20), dp(8))
-                    addView(text(clock(c.startMs), 13.5f, accent(), tfBold), lp(dp(64), WRAP))
-                    addView(text(c.title, 14.5f, fg()), lp(0, WRAP) { weight = 1f })
+                    addView(raw(clock(c.startMs), 13.5f, accent(), tfBold), lp(dp(64), WRAP))
+                    addView(raw(c.title, 14.5f, fg()), lp(0, WRAP) { weight = 1f })
                 }) { player?.seekTo(c.startMs) })
             }
         }
@@ -1412,10 +1429,10 @@ class YouTubeActivity : AppCompatActivity() {
             val head = hbox().apply { setPadding(0, 0, dp(16), 0) }
             head.addView(sectionTitle("Up next"), lp(0, WRAP) { weight = 1f })
             lateinit var auto: TextView
-            auto = chip("Autoplay: " + if (prefs.getBoolean(PREF_AUTOPLAY, true)) "on" else "off", false) {
+            auto = chip(if (prefs.getBoolean(PREF_AUTOPLAY, true)) "Autoplay: on" else "Autoplay: off", false) {
                 val on = !prefs.getBoolean(PREF_AUTOPLAY, true)
                 prefs.edit().putBoolean(PREF_AUTOPLAY, on).apply()
-                auto.text = "Autoplay: " + if (on) "on" else "off"
+                auto.text = tr(if (on) "Autoplay: on" else "Autoplay: off")
             } as TextView
             head.addView(auto)
             details.addView(head)
@@ -1524,7 +1541,7 @@ class YouTubeActivity : AppCompatActivity() {
         }
         fun loadAt(ms: Long) {
             captionsPending = true
-            val q = YtStreamProxy.playable(if (audioOnly) v.audioOnly ?: quality else quality, LocalMedia.server)
+            val q = YtStreamProxy.playable(if (audioOnly) v.audioOnly ?: quality else quality, LocalMedia.server, v.url)
             val extras = StreamExtras.forYouTube(q, v.subtitles, langs)
             p.setStreamOptions(extras.userAgent, null, if (q.height == 0) emptyList() else extras.audioUrls)
             p.setExternalSubtitles(extras.subtitles)
@@ -1557,7 +1574,7 @@ class YouTubeActivity : AppCompatActivity() {
             thumbTintList = ColorStateList.valueOf(Color.parseColor("#FF0033"))
             progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 70))
             keyProgressIncrement = 10_000
-            contentDescription = "Seek"
+            contentDescription = tr("Seek")
         }
         val seekFrame = FrameLayout(this)
         seekFrame.addView(segBar, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.CENTER_VERTICAL).apply { setMargins(dp(16), 0, dp(16), 0) })
@@ -1567,7 +1584,7 @@ class YouTubeActivity : AppCompatActivity() {
         fun ctl(res: Int, desc: String, mirror: Boolean = false, onClick: () -> Unit): FrameLayout = clickable(FrameLayout(this).apply {
             background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
             addView(icon(res, 22, Color.WHITE).apply { if (mirror) scaleX = -1f }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            contentDescription = desc
+            contentDescription = tr(desc)
             pop(this, TvPop.BUTTON)
         }, onClick)
         val playBtn = ctl(R.drawable.ic_pause, "Play / pause") { p.togglePause() }
@@ -1594,7 +1611,7 @@ class YouTubeActivity : AppCompatActivity() {
                     quality = pick
                     if (pick.height in 1..4320) prefs.edit().putInt(PREF_YT_MAX_HEIGHT, maxOf(pick.height, 144)).apply()
                 }
-                tv.text = if (audioOnly) "Audio" else pick.label
+                tv.text = if (audioOnly) tr("Audio") else pick.label
                 loadAt(if (v.isLive) 0L else pos)
             }.show()
         }
@@ -1718,7 +1735,7 @@ class YouTubeActivity : AppCompatActivity() {
         }
 
         onError = { msg ->
-            toast.text = "Playback error: $msg"
+            toast.text = tr("Playback error: $msg")
             toast.visibility = View.VISIBLE
         }
         var lastRecord = 0L
@@ -1737,14 +1754,14 @@ class YouTubeActivity : AppCompatActivity() {
                             handled += seg.uuid
                             p.seekTo(seg.endMs)
                             undo = seg
-                            toast.text = "Skipped ${SponsorBlock.label(seg.category).lowercase()} · Undo"
+                            toast.text = tr("Skipped ${segmentName(seg)} · Undo")
                             toast.visibility = View.VISIBLE
                             main.removeCallbacks(hideToast)
                             main.postDelayed(hideToast, 5000)
                         }
                         SponsorBlock.Mode.BUTTON -> {
                             if (skipBtn.visibility != View.VISIBLE) {
-                                skipBtn.text = "Skip ${SponsorBlock.label(seg.category).lowercase()} ›"
+                                skipBtn.text = tr("Skip ${segmentName(seg)} ›")
                                 skipBtn.visibility = View.VISIBLE
                                 clickable(skipBtn) { handled += seg.uuid; p.seekTo(seg.endMs); skipBtn.visibility = View.GONE }
                             }

@@ -720,16 +720,18 @@ internal object WebVideos {
                 for (h in hits) {
                     if (!seen.add(h.url)) continue
                     val ft = fold(h.title).replace(NON_WORD_DOT, " ")
-                    if (!(" $ft ").contains(" $wantTitle ") && !ft.startsWith(wantTitle)) continue
+                    if (!namesTitle(ft, wantTitle)) continue
                     if (minSeconds > 0 && seconds(h.duration) < minSeconds) continue
                     if (epRe == null) {
                         if (!filmTitleMatches(wantTitle, year, ft)) continue
                     } else {
-                        if (!epRe.containsMatchIn(ft)) continue
+                        val em = epRe.find(ft) ?: continue
                         val sm = SEASON_RE.find(ft)
                         if (sm != null) {
                             val sn = (sm.groups[1]?.value ?: sm.groups[2]?.value)?.toIntOrNull()
                             if (sn != null && sn != season) continue
+                        } else if (season > 1 && (em.groups[1]?.value ?: em.groups[2]?.value)?.toIntOrNull() != absoluteEpisode) {
+                            continue // "1. Bölüm" alone is the first season's (or another show's), not S5 E1
                         }
                     }
                     out += h
@@ -740,6 +742,13 @@ internal object WebVideos {
         }
         return out
     }
+
+    /**
+     * [folded] names [want] in whole words; a longer name may also run on into an ending ("Kurtlar Vadisinin").
+     * Short ones may not: "GOT" (Game of Thrones) took "GOT7's Real Thai".
+     */
+    fun namesTitle(folded: String, want: String): Boolean =
+        " $folded ".contains(" $want ") || (want.length >= 6 && folded.startsWith(want))
 
     /** Every word of the query appears as a whole word of the title (case, accents and apostrophes ignored). */
     fun relevant(query: String, title: String): Boolean {

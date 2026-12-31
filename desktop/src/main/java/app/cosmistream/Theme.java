@@ -459,7 +459,7 @@ final class Theme {
     HOME, SEARCH, COMPASS, LIBRARY, CALENDAR, TV, PUZZLE, GEAR, PLAY, PAUSE, PLUS, CHECK, EYE, STAR,
     ARROW_LEFT, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, GLOBE, EXTERNAL, CLOSE, EDIT, PALETTE, DATABASE,
     LINK, SLIDERS, DOWNLOAD, USER, USERS, SPARKLE, SKIP_NEXT, REPLAY, FORWARD, DISK, INFO, PLAY_CIRCLE, FULLSCREEN, FILM,
-    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD, COSMOS, STORE
+    FOLDER, TRASH, FILE_VIDEO, MASKS, RADIO, RECORD, COSMOS, STORE, ALERT, HELP
   }
 
   /** Paints {@code icon} inside the square (x, y, size, size) in the given color. */
@@ -811,6 +811,27 @@ final class Theme {
         t.moveTo(10.2, 11.4); t.lineTo(14.6, 14.2); t.lineTo(10.2, 17); t.closePath();
         g.fill(t); g.draw(t);
       }
+      case ALERT -> {
+        Path2D tri = new Path2D.Double();
+        tri.moveTo(12, 3.6);
+        tri.lineTo(20.6, 18.6);
+        tri.quadTo(21.4, 20, 19.8, 20);
+        tri.lineTo(4.2, 20);
+        tri.quadTo(2.6, 20, 3.4, 18.6);
+        tri.closePath();
+        g.draw(tri);
+        g.draw(new Line2D.Double(12, 9.2, 12, 13.8));
+        g.fill(new Ellipse2D.Double(11, 16, 2, 2));
+      }
+      case HELP -> {
+        g.draw(new Ellipse2D.Double(3.2, 3.2, 17.6, 17.6));
+        Path2D q = new Path2D.Double();
+        q.moveTo(9.4, 9.3);
+        q.curveTo(9.4, 7.2, 14.6, 7.0, 14.6, 9.6);
+        q.curveTo(14.6, 11.4, 12, 11.6, 12, 13.6);
+        g.draw(q);
+        g.fill(new Ellipse2D.Double(11, 15.8, 2, 2));
+      }
     }
     g.dispose();
   }
@@ -1032,13 +1053,21 @@ final class Theme {
           g2.draw(new RoundRectangle2D.Float(0.7f, 0.7f, w - 1.4f, h - 1.4f, arc, arc));
         }
         case DANGER -> {
-          g2.setColor(alpha(DANGER, hovered && en ? 70 : 38));
+          g2.setColor(alpha(DANGER, hovered && en ? 76 : 42));
           g2.fill(shape);
+          g2.setColor(alpha(DANGER, hovered && en ? 170 : 110));
+          g2.setStroke(new BasicStroke(1.2f));
+          g2.draw(new RoundRectangle2D.Float(0.6f, 0.6f, w - 1.2f, h - 1.2f, arc, arc));
         }
         default -> {
           g2.setColor(hovered && en ? SURFACE_ALT : SURFACE);
           g2.fill(shape);
         }
+      }
+      if (isFocusOwner() && en) {
+        g2.setColor(style == Style.PRIMARY_GOLD ? alpha(TEXT, 170) : alpha(GOLD, 185));
+        g2.setStroke(new BasicStroke(1.6f));
+        g2.draw(new RoundRectangle2D.Float(0.8f, 0.8f, w - 1.6f, h - 1.6f, arc, arc));
       }
       if (!en) {
         g2.setColor(alpha(BG, 120));

@@ -1826,3 +1826,51 @@ Seekable	可跳转
 Output	输出
 Waiting for peer statistics	正在等待节点统计信息
 Finished	已完成
+You share while you watch	观看时也在分享
+While it plays or downloads, your device also uploads to other people.	播放或下载时，您的设备也会向其他人上传数据。
+Your IP address is visible	您的 IP 地址可见
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	分享此种子的所有人以及监视它的任何人都能看到。建议使用您信任的 VPN。
+Make sure you may watch it	请确认您可以观看
+HDR: Auto	HDR：自动
+HDR: Always on	HDR：始终开启
+HDR: Tone map	HDR：色调映射
+HDR: Off (SDR)	HDR：关闭 (SDR)
+Sends HDR to the screen as it is	将 HDR 原样发送到屏幕
+Adapts HDR to what the screen can show	调整 HDR 以适应屏幕
+Always shows HDR video as SDR	始终以 SDR 显示 HDR 视频
+HDR when the screen supports it	屏幕支持时使用 HDR
+This screen doesn't report HDR support	此屏幕未报告支持 HDR
+HDR can't be changed for this video	无法更改此视频的 HDR
+Download video	下载视频
+Download subtitles	下载字幕
+Keeps downloading while you watch	观看时继续下载
+Choose the ones to save	选择要保存的字幕
+Looking up the title…	正在查找标题…
+Needs the title's IMDb id	需要该标题的 IMDb ID
+Subtitles saved to	字幕已保存到
+Couldn't save the subtitles	无法保存字幕
+Local profile · 1 profile	本地个人资料 · 1 个
+Community repositories	社区仓库
+Hide community repositories	隐藏社区仓库
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	来自由志愿者编写的 CloudStream 维基。CosmiStream 不检查这些仓库，其中一些未经许可提供电影和剧集。
+Loading community repositories…	正在加载社区仓库…
+Couldn't load the CloudStream wiki	无法加载 CloudStream 维基
+The wiki warns about unwanted features in this repository	维基提醒此仓库含有不受欢迎的功能
+Added	已添加
+This removes the profile and its photo from this device.	这会从此设备移除该个人资料及其照片。
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	CloudStream 插件和 Kodi 插件是由第三方编写的程序。它们在 CosmiStream 内运行，可以访问您的账户、网络和观看内容。CosmiStream 不对其进行审查。\n\n请只添加来自您信任的来源的仓库和插件。
+Repository	仓库
+Warning	警告
+External player	外部播放器
++ Add URL	+ 添加 URL
+Online (Built-in)	在线（内置）
+‹ Prev CH	‹ 上一频道
+Autoplay: on	自动播放：开
+Autoplay: off	自动播放：关
+Next video	下一个视频
+Sponsor	赞助商
+views	次观看
+watching	人正在观看
+subscribers	位订阅者
+videos	个视频
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	不使用 Google 账号：订阅、历史记录和稍后观看都保存在本设备上。视频直接从 YouTube 播放，没有广告；有年龄限制、仅限会员或地区屏蔽的视频无法播放。

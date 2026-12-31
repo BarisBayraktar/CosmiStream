@@ -29,7 +29,7 @@
         season: video.season, episode: video.episode, episodeName: video.name || video.title || '',
         name: meta.name, poster: meta.poster, background: meta.background,
         year: (String(meta.year || meta.releaseInfo || '').match(/\d{4}/) || [''])[0],
-        source: saved ? saved.source : null, startAt: saved ? saved.t : 0
+        source: saved ? saved.source : null, startAt: saved ? saved.t : 0, hdr: saved ? saved.hdr || '' : ''
       };
     }
 

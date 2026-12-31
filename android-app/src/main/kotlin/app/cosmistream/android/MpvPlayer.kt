@@ -70,7 +70,9 @@ class MpvPlayer(
         val sampleRate: Int?,
         val fps: Double?,
         /** Dolby Vision profile and level (mpv 0.38+), null when it isn't. */
-        val dolbyVision: Pair<Int, Int>? = null
+        val dolbyVision: Pair<Int, Int>? = null,
+        /** The codec's profile as the file gives it ("Main 10"), for video. */
+        val profile: String? = null
     ) {
         /**
          * "English" / "English · SDH" / "Commentary" / "Track 2". Release groups often title tracks "en full",
@@ -136,6 +138,30 @@ class MpvPlayer(
     private var exo: ExoBackend? = null
     /** True while the Media3 ExoPlayer engine (Dolby Vision / HDR10+) is handling playback; never with [usingVlc]. */
     var usingExo = false; private set
+    /**
+     * The kind of HDR now playing (null: SDR or not known yet). [named]: what the stream's name says, used where the
+     * engine can't tell: phones' hardware decoders often leave the colours out (mpv then takes the video for SDR), and
+     * libVLC doesn't report them.
+     */
+    internal fun hdrKind(named: TorrentHealth.HdrKind?): TorrentHealth.HdrKind? {
+        if (released || !fileLoaded) return null
+        val video = tracks.firstOrNull { it.type == "video" && it.selected } ?: tracks.firstOrNull { it.type == "video" }
+        val e = exo
+        val seen = when {
+            usingVlc -> null
+            usingExo && e != null -> TorrentHealth.hdrKind(TorrentHealth.Picture(gamma = e.gamma), e.dolbyVision,
+                named == TorrentHealth.HdrKind.HDR10_PLUS)
+            else -> TorrentHealth.hdrKind(picture, video?.dolbyVision != null)
+        }
+        if (seen != null || named == null) return seen
+        val unsure = when {
+            usingVlc -> true
+            usingExo -> e?.colorsUnknown == true
+            else -> hwdec.startsWith("mediacodec")
+        }
+        return named.takeIf { unsure && TorrentHealth.mayBeHdr(if (usingExo) e?.videoMime else video?.codec, video?.profile) }
+    }
+
     /** ExoPlayer failed once in this player: later files go to mpv / libVLC. */
     private var exoFailed = false
     /** ExoPlayer plays and libmpv hasn't been created yet; [ensureDeferredMpv] creates it on the first fallback. */
@@ -182,6 +208,8 @@ class MpvPlayer(
     @Volatile private var obsCoreIdle = false
     /** Colours of the file and of what mpv draws; empty with the other engines. */
     @Volatile internal var picture = TorrentHealth.Picture(); private set
+    /** The hardware decoder mpv is using ("mediacodec"…), "" or "no" without one. */
+    @Volatile private var hwdec = ""
     /** `Content-Type` the add-on says the stream really has. */
     private var streamContentType: String? = null
 
@@ -201,7 +229,7 @@ class MpvPlayer(
      * END_FILE bookkeeping: an END_FILE is only an error when it belongs to the latest loadfile
      * ([startsSeen] >= [loadsIssued]) and we didn't stop that file ourselves ([stoppedLoad]).
      */
-    private var loadsIssued = 0
+    @Volatile private var loadsIssued = 0
     private var startsSeen = 0
     private var stoppedLoad = -1
 
@@ -209,8 +237,8 @@ class MpvPlayer(
         override fun eventProperty(property: String) = onMain {
             if (usingVlc || usingExo) return@onMain
             when (property) {
-                "track-list" -> { readTracks(); listener.onTracksChanged() }
-                "chapter-list" -> { readChapters(); listener.onChaptersChanged() }
+                "track-list" -> readInBackground(tracks = true)
+                "chapter-list" -> readInBackground(tracks = false)
             }
         }
         override fun eventProperty(property: String, value: Long) {
@@ -222,6 +250,7 @@ class MpvPlayer(
                 "duration" -> obsDuration = value
                 "demuxer-cache-time" -> obsCacheTime = value
                 "video-params/max-luma" -> picture = picture.copy(nits = value)
+                "video-params/scene-avg" -> picture = picture.copy(sceneNits = value)
                 "video-target-params/max-luma" -> picture = picture.copy(outNits = value)
             }
         }
@@ -239,6 +268,7 @@ class MpvPlayer(
         }
         override fun eventProperty(property: String, value: String) {
             when (property) {
+                "hwdec-current" -> hwdec = value
                 "video-params/gamma" -> picture = picture.copy(gamma = value)
                 "video-params/primaries" -> picture = picture.copy(primaries = value)
                 "video-target-params/gamma" -> picture = picture.copy(outGamma = value)
@@ -270,17 +300,9 @@ class MpvPlayer(
                 if (usingVlc || usingExo) return
                 fileLoaded = true
                 loadSerial++
-                // `start` is a global option: don't let it apply to a later reload.
-                runCatching { mpv?.setPropertyString("start", "none") }
-                // "auto": add without selecting, so mpv's slang/default selection still decides; the track picker lists them.
+                // (`start` is a global option; every load sets it, so it needs no reset here.)
                 externalSubTracks.clear()
-                for (sub in externalSubs) {
-                    if (!addSubtitle(sub, sub.url) && sub.fallbackUrl != null) addSubtitle(sub, sub.fallbackUrl)
-                }
-                readTracks()
-                readChapters()
-                listener.onTracksChanged()
-                listener.onChaptersChanged()
+                openFileInBackground()
                 listener.onStateChanged()
             }
             MPVLib.MpvEvent.MPV_EVENT_END_FILE -> {
@@ -324,18 +346,76 @@ class MpvPlayer(
         }
     }
 
-    /** Adds [url] for [sub]; true when mpv got a new subtitle track (sub-add runs synchronously). */
-    private fun addSubtitle(sub: ExternalSub, url: String): Boolean {
-        val m = mpv ?: return false
+    /** Adds [url] for the subtitle [key]; its track id when mpv got a new subtitle track (sub-add waits for the download). */
+    private fun addSubtitle(m: MPVLib, sub: ExternalSub, url: String): Int? {
         val before = m.getPropertyInt("track-list/count") ?: 0
-        val cmd = arrayListOf("sub-add", through(url), "auto")
+        val cmd = arrayListOf("sub-add", url, "auto")
         if (sub.title != null || sub.lang != null) cmd += sub.title.orEmpty()
         if (sub.lang != null) cmd += sub.lang
         runCatching { m.command(cmd.toTypedArray()) }
         val after = m.getPropertyInt("track-list/count") ?: 0
-        if (after <= before) return false
-        m.getPropertyInt("track-list/${after - 1}/id")?.let { externalSubTracks[it] = sub.key }
-        return true
+        return if (after > before) m.getPropertyInt("track-list/${after - 1}/id") else null
+    }
+
+    /**
+     * Questions to mpv wait until it is between two steps, and it is busiest while a file opens: asked on the main
+     * thread (some forty of them, and each subtitle's download) they froze the app for seconds.
+     */
+    private val background = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "cosmistream-mpv-reads").apply { isDaemon = true }
+    }
+    /** The [loadSerial] of the file whose subtitles are being added: its tracks are reported once, with them. */
+    private var openingSerial = -1
+    private val tracksQueued = java.util.concurrent.atomic.AtomicBoolean()
+    private val chaptersQueued = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** The file is loaded: adds its subtitles (not selected: mpv's slang decides), then reports tracks and chapters. */
+    private fun openFileInBackground() {
+        val m = mpv ?: return
+        val serial = loadSerial
+        val load = loadsIssued
+        openingSerial = serial
+        val subs = externalSubs.map { Triple(it, through(it.url), it.fallbackUrl?.let(::through)) }
+        background.execute {
+            val added = HashMap<Int, Int>()
+            for ((sub, url, fallback) in subs) {
+                if (released || load != loadsIssued) return@execute
+                (addSubtitle(m, sub, url) ?: fallback?.let { addSubtitle(m, sub, it) })?.let { added[it] = sub.key }
+            }
+            if (released || load != loadsIssued) return@execute
+            val list = fetchTracks(m)
+            val marks = fetchChapters(m)
+            onMain {
+                if (serial != loadSerial || load != loadsIssued || usingVlc || usingExo) return@onMain
+                openingSerial = -1
+                externalSubTracks.putAll(added)
+                applyTracks(list)
+                chapters = marks
+                listener.onTracksChanged()
+                listener.onChaptersChanged()
+                listener.onStateChanged()
+            }
+        }
+    }
+
+    /** mpv says its tracks (or chapters) changed. Several changes in a row are read once. */
+    private fun readInBackground(tracks: Boolean) {
+        val m = mpv ?: return
+        val load = loadsIssued
+        if (openingSerial == loadSerial) return // read when its subtitles are in
+        val queued = if (tracks) tracksQueued else chaptersQueued
+        if (!queued.compareAndSet(false, true)) return
+        background.execute {
+            queued.set(false)
+            if (released || load != loadsIssued) return@execute
+            val list = if (tracks) fetchTracks(m) else null
+            val marks = if (tracks) null else fetchChapters(m)
+            onMain {
+                if (load != loadsIssued || usingVlc || usingExo || openingSerial == loadSerial) return@onMain
+                list?.let { applyTracks(it); listener.onTracksChanged() }
+                marks?.let { chapters = it; listener.onChaptersChanged() }
+            }
+        }
     }
 
     /**
@@ -496,6 +576,46 @@ class MpvPlayer(
         tracks = emptyList()
         ensureDeferredMpv()
         if (mpv != null && surfaceAttached && !audioOnly) attachMpvSurface()
+    }
+
+    /**
+     * The HDR setting changed while playing: [native] plays through ExoPlayer, which can send HDR to the screen, else
+     * mpv shows it as SDR. The file goes on where it was when that takes another engine. False when it can't.
+     */
+    fun changeHdr(native: Boolean, toneMap: Boolean): Boolean {
+        if (released || usingVlc || audioOnly) return false
+        runCatching { mpv?.setPropertyString("tone-mapping", if (toneMap) "bt.2446a" else "auto") }
+        if (native == usingExo) return true
+        val url = lastLoadedUrl ?: return false
+        val at = if (positionMs > 0L) positionMs else lastLoadStartMs
+        if (!native) {
+            leaveExo()
+            loadNow(url, at)
+            listener.onStateChanged()
+            return true
+        }
+        try {
+            ensureExo()
+        } catch (t: Throwable) {
+            Log.w(TAG, "ExoPlayer initialization failed; staying on mpv: ${LogRedact.err(t)}")
+            exo = null
+            return false
+        }
+        exoFailed = false
+        // From here on mpv's own events (it stops) are not the player's.
+        usingExo = true
+        mpv?.let { m ->
+            runCatching { m.command(arrayOf("stop")) }
+            if (surfaceAttached) {
+                runCatching { m.setPropertyString("vo", "null") }
+                runCatching { m.setOptionString("force-window", "no") }
+                runCatching { m.detachSurface() }
+            }
+        }
+        stopRelay()
+        loadNow(url, at)
+        listener.onStateChanged()
+        return true
     }
 
     /** ExoPlayer couldn't play the file (or one of its track types): continue it with mpv / libVLC from where it was. */
@@ -681,6 +801,10 @@ class MpvPlayer(
             m.setOptionString("input-default-bindings", "no")
             m.setOptionString("input-vo-keyboard", "no")
             m.setOptionString("ytdl", "no")
+            // mpv's own Lua scripts (statistics, console, menus): each would start a thread and an interpreter every time
+            // a player opens, and none is reachable here.
+            for (script in listOf("scripts", "stats-overlay", "console", "auto-profiles", "select", "commands", "context-menu", "positioning"))
+                runCatching { m.setOptionString("load-$script", "no") }
             m.setOptionString("save-position-on-quit", "no")
             val language = Locale.getDefault().isO3LanguageOrNull()
             val prefs = listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() }, language, "en", "eng").distinct().joinToString(",")
@@ -705,9 +829,9 @@ class MpvPlayer(
             m.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_NONE)
             for (p in listOf("time-pos", "duration", "demuxer-cache-time")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
             m.observeProperty("cache-buffering-state", MPVLib.MpvFormat.MPV_FORMAT_INT64)
-            for (p in listOf("video-params/gamma", "video-params/primaries", "video-target-params/gamma"))
+            for (p in listOf("video-params/gamma", "video-params/primaries", "video-target-params/gamma", "hwdec-current"))
                 m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_STRING)
-            for (p in listOf("video-params/max-luma", "video-target-params/max-luma")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+            for (p in listOf("video-params/max-luma", "video-params/scene-avg", "video-target-params/max-luma")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
             for (p in listOf("paused-for-cache", "seeking", "core-idle")) m.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_FLAG)
             return m
         } catch (t: Throwable) {
@@ -1229,9 +1353,19 @@ class MpvPlayer(
 
     // region tracks & chapters
 
+    /** At once, on the main thread: after a choice the user made. */
     private fun readTracks() {
         if (released || usingVlc || usingExo) return
-        val m = mpv ?: return
+        applyTracks(fetchTracks(mpv ?: return))
+    }
+
+    private fun applyTracks(read: Pair<List<Track>, Boolean>) {
+        tracks = read.first
+        hasCoverArt = read.second
+    }
+
+    /** The tracks, and whether the file has cover art. */
+    private fun fetchTracks(m: MPVLib): Pair<List<Track>, Boolean> {
         val count = m.getPropertyInt("track-list/count") ?: 0
         val list = ArrayList<Track>(count)
         var cover = false
@@ -1260,23 +1394,21 @@ class MpvPlayer(
                 sampleRate = if (type == "audio") m.getPropertyInt(p + "demux-samplerate") else null,
                 fps = if (type == "video") m.getPropertyDouble(p + "demux-fps") else null,
                 dolbyVision = if (type != "video") null
-                    else m.getPropertyInt(p + "dolby-vision-profile")?.let { it to (m.getPropertyInt(p + "dolby-vision-level") ?: 0) }
+                    else m.getPropertyInt(p + "dolby-vision-profile")?.let { it to (m.getPropertyInt(p + "dolby-vision-level") ?: 0) },
+                profile = if (type == "video") m.getPropertyString(p + "codec-profile")?.takeIf { it.isNotBlank() } else null
             )
         }
-        hasCoverArt = cover
-        tracks = list
+        return list to cover
     }
 
-    private fun readChapters() {
-        if (released || usingVlc || usingExo) return
-        val m = mpv ?: return
+    private fun fetchChapters(m: MPVLib): List<MediaChapter> {
         val count = m.getPropertyInt("chapter-list/count") ?: 0
         val dur = ((m.getPropertyDouble("duration") ?: 0.0) * 1000).toLong()
         val starts = (0 until count).map { i ->
             Triple(i, m.getPropertyString("chapter-list/$i/title").orEmpty(),
                 ((m.getPropertyDouble("chapter-list/$i/time") ?: 0.0) * 1000).toLong())
         }.sortedBy { it.third }
-        chapters = starts.mapIndexedNotNull { idx, (_, title, start) ->
+        return starts.mapIndexedNotNull { idx, (_, title, start) ->
             val end = starts.getOrNull(idx + 1)?.third ?: dur
             if (end > start) MediaChapter(title, start, end) else null
         }
@@ -1366,8 +1498,11 @@ class MpvPlayer(
             }
             // mpv_terminate_destroy waits for the demuxer / network / decoder threads (seconds on a slow box with a
             // stalled HTTP read): the surface is already detached, so let it finish off the main thread.
-            destroyMpvAsync(m)
+            // After a read still going on in the background; "stop" ends a subtitle download it may be waiting for.
+            if (openingSerial == loadSerial) runCatching { m.command(arrayOf("stop")) }
+            background.execute { destroyMpvAsync(m) }
         }
+        background.shutdown()
         mpv = null
         surfaceAttached = false
     }
@@ -1480,8 +1615,32 @@ class MpvPlayer(
          * "system:…"; user-installed CAs are left out) to a PEM bundle once a week. Returns null when nothing
          * could be exported.
          */
+        private val caLock = Any()
+
+        @Volatile private var warmed = false
+
+        /**
+         * What the first player of a run would otherwise do on the main thread (0.5 to 1.3 s on a TV box): loading
+         * libmpv, exporting the system's certificates and asking Android for its decoders. Called where a video is
+         * likely to be opened next; does nothing after the first time.
+         */
+        fun warmUp(ctx: Context) {
+            if (warmed) return
+            warmed = true
+            val app = ctx.applicationContext
+            Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                for (mime in listOf("video/avc", "video/hevc", "video/x-vnd.on2.vp9", "video/av01", "audio/mp4a-latm", "audio/ac3", "audio/eac3")) {
+                    runCatching { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.warmDecoderInfoCache(mime, false, false) }
+                }
+                caBundle(app)
+                // Loads the native libraries; a device that can't falls back when the player opens.
+                runCatching { Class.forName(MPVLib::class.java.name) }
+            }, "player-warmup").start()
+        }
+
         private fun caBundle(ctx: Context): File? = try {
-            exportCaBundle(ctx)
+            synchronized(caLock) { exportCaBundle(ctx) }
         } catch (t: Throwable) {
             Log.w(TAG, "CA bundle export failed", t)
             null

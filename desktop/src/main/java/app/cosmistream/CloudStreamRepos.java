@@ -362,6 +362,7 @@ final class CloudStreamRepos {
       all.add(stored);
       saveInstalled(configDir, all);
     }
+    CloudStreamRuntime.prepareLater(configDir, 1_500);
     return stored;
   }
 
@@ -408,6 +409,7 @@ final class CloudStreamRepos {
       all.add(stored);
       saveInstalled(configDir, all);
     }
+    CloudStreamRuntime.prepareLater(configDir, 1_500);
     return stored;
   }
 

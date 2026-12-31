@@ -1893,3 +1893,71 @@ What else CosmiStream includes, and under which licences	CosmiStream’in içind
 Last used	Son kullanılan
 Resume with Last Source	Son kaynakla devam et
 Continue watching and Play start the source you used last time, when it is still listed	İzlemeye devam et ve Oynat, listede hâlâ varsa geçen sefer kullandığınız kaynağı başlatır
+This audio output can't do passthrough: playing decoded sound	Bu çıkış ses aktarımını desteklemiyor: ses çözülerek çalınıyor
+HDR: Auto	HDR: Otomatik
+HDR: Always on	HDR: Her zaman açık
+HDR: Tone map	HDR: Ton eşleme
+HDR: Off (SDR)	HDR: Kapalı (SDR)
+Sends HDR to the screen as it is	HDR'yi ekrana olduğu gibi gönderir
+Adapts HDR scene by scene to what the screen can show	HDR'yi sahne sahne ekranın gösterebildiğine uyarlar
+Always shows HDR video as SDR	HDR videoyu her zaman SDR olarak gösterir
+HDR when the screen supports it	Ekran destekliyorsa HDR
+Download video	Videoyu indir
+Download subtitles…	Altyazı indir…
+Already in Downloads	Zaten İndirilenler'de
+Added to Downloads	İndirilenler'e eklendi
+Added to Downloads: starts when you close the player	İndirilenler'e eklendi: oynatıcıyı kapatınca başlar
+Starts when you close the player	Oynatıcıyı kapatınca başlar
+This stream is a live / adaptive playlist and can't be saved as a file	Bu yayın canlı / uyarlanabilir bir oynatma listesi, dosya olarak kaydedilemez
+Searching for subtitles…	Altyazı aranıyor…
+No subtitles found	Altyazı bulunamadı
+Subtitles saved to %s	Altyazı şuraya kaydedildi: %s
+Couldn't save the subtitles: %s	Altyazı kaydedilemedi: %s
+Cancel download?	İndirme iptal edilsin mi?
+What has been downloaded so far is deleted.	Şimdiye kadar indirilenler silinir.
+Keep downloading	İndirmeye devam et
+Search history cleared.	Arama geçmişi temizlendi.
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	CloudStream eklentileri ve Kodi eklentileri CosmiStream içinde çalışan üçüncü taraf kodlardır. Hesaplarınıza, ayarlarınıza ve dosyalarınıza erişebilir, her sunucuya bağlanabilirler.
+Only install add-ons and repositories from sources you trust.	Yalnızca güvendiğiniz kaynaklardan eklenti ve depo kurun.
+Install Kodi Dependencies	Kodi Bağımlılıklarını Yükle
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	Bu eklenti %d eklenti daha gerektiriyor; bunlar yüklenecek ve CosmiStream içinde kod çalıştırabilecek:
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	Bu eklenti %d eklenti daha gerektiriyor; yüklenecek ve CosmiStream içinde kod çalıştırabilecek:
+Install them?	Yüklensin mi?
+Active Theme JSON (%s)	Etkin Tema JSON'u (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	Yayın sunucusunun URL'sini girin (ör. http://127.0.0.1:11470/):
+Choose a snapshot to restore:	Geri yüklenecek yedeği seçin:
+Restore	Geri Yükle
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	repo.json veya plugins.json URL'si ya da cloudstreamrepo:// bağlantısı yapıştırın.
+Move up	Yukarı
+Move down	Aşağı
+Log in	Giriş yap
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	İpucu: url-tvg="..." içeren M3U listeleri açılınca yayın akışını kendiliğinden yükler.
+Download the official yt-dlp now?	Resmi yt-dlp şimdi indirilsin mi?
+It is verified against the release's SHA2-256SUMS and saved to:	Sürümün SHA2-256SUMS dosyasıyla doğrulanır ve şuraya kaydedilir:
+(yt-dlp is free software under the Unlicense.)	(yt-dlp, Unlicense lisanslı özgür yazılımdır.)
+Schedule	Zamanla
+Type	Tür
+Container	Kapsayıcı
+Sign-ins are locked	Oturumlar kilitli
+Restore %s backup (v%s)?	%1$s yedeği (v%2$s) geri yüklensin mi?
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	Profil: %d  ·  Kütüphane: %d  ·  İzlenen: %d  ·  Eklenti: %d
+Current local library, profiles and settings will be replaced.	Şu anki kütüphane, profiller ve ayarlar değiştirilecek.
+Stream this torrent?	Bu torrent oynatılsın mı?
+Name: %s	Ad: %s
+Info hash: %s	Info hash: %s
+Trackers: %d	İzleyici: %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrent eşler arasıdır: diğer eşler ve izleyiciler IP adresinizi görür (sizin için önemliyse VPN kullanın).
+Sign in anyway	Yine de giriş yap
+Create	Oluştur
+Connect	Bağlan
+Clear your local YouTube watch history?	Yerel YouTube izleme geçmişiniz temizlensin mi?
+%d upcoming programmes	%d program sırada
+Community repositories	Topluluk depoları
+Hide community repositories	Topluluk depolarını gizle
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Gönüllülerin yazdığı CloudStream wikisinden. CosmiStream bu depoları denetlemez; bazıları izinsiz film ve dizi sunar.
+Loading community repositories…	Topluluk depoları yükleniyor…
+Couldn't load the CloudStream wiki	CloudStream wikisi yüklenemedi
+The wiki warns about unwanted features in this repository	Wiki, bu depodaki istenmeyen özellikler konusunda uyarıyor
+Added	Eklendi
+Repository	Depo
+Warning	Uyarı

@@ -2210,3 +2210,70 @@ What else CosmiStream includes, and under which licences	ما يتضمنه Cosmi
 Last used	آخر استخدام
 Resume with Last Source	المتابعة بآخر مصدر
 Continue watching and Play start the source you used last time, when it is still listed	يبدأ «متابعة المشاهدة» و«تشغيل» المصدر الذي استخدمته آخر مرة إن كان لا يزال في القائمة
+This audio output can't do passthrough: playing decoded sound	مخرج الصوت هذا لا يدعم التمرير: يتم تشغيل الصوت بعد فك ترميزه
+HDR: Auto	HDR: تلقائي
+HDR: Always on	HDR: مفعّل دائمًا
+HDR: Tone map	HDR: تعيين الدرجات
+HDR: Off (SDR)	HDR: متوقف (SDR)
+Sends HDR to the screen as it is	يرسل HDR إلى الشاشة كما هو
+Adapts HDR scene by scene to what the screen can show	يكيّف HDR مشهدًا بمشهد مع ما يمكن للشاشة عرضه
+Always shows HDR video as SDR	يعرض فيديو HDR دائمًا بصيغة SDR
+HDR when the screen supports it	HDR عندما تدعمه الشاشة
+Download video	تنزيل الفيديو
+Download subtitles…	تنزيل الترجمة…
+Already in Downloads	موجود بالفعل في التنزيلات
+Added to Downloads	أُضيف إلى التنزيلات
+Added to Downloads: starts when you close the player	أُضيف إلى التنزيلات: يبدأ عند إغلاق المشغّل
+Starts when you close the player	يبدأ عند إغلاق المشغّل
+This stream is a live / adaptive playlist and can't be saved as a file	هذا البث قائمة تشغيل مباشرة / متكيفة ولا يمكن حفظه كملف
+Searching for subtitles…	جارٍ البحث عن ترجمة…
+No subtitles found	لم يُعثر على ترجمة
+Subtitles saved to %s	حُفظت الترجمة في %s
+Couldn't save the subtitles: %s	تعذّر حفظ الترجمة: %s
+Cancel download?	إلغاء التنزيل؟
+What has been downloaded so far is deleted.	سيتم حذف ما تم تنزيله حتى الآن.
+Keep downloading	متابعة التنزيل
+Search history cleared.	مُسح سجل البحث.
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	إضافات CloudStream وKodi برمجيات من جهات خارجية تعمل داخل CosmiStream. يمكنها الوصول إلى حساباتك وإعداداتك وملفاتك والاتصال بأي خادم.
+Only install add-ons and repositories from sources you trust.	ثبّت الإضافات والمستودعات من مصادر تثق بها فقط.
+Install Kodi Dependencies	تثبيت اعتماديات Kodi
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	تحتاج هذه الإضافة إلى %d إضافات أخرى ستُثبَّت ويمكنها تشغيل برمجيات داخل CosmiStream:
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	تحتاج هذه الإضافة إلى %d إضافة أخرى ستُثبَّت ويمكنها تشغيل برمجيات داخل CosmiStream:
+Install them?	هل تريد التثبيت؟
+Active Theme JSON (%s)	JSON السمة النشطة (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	أدخل عنوان URL لخادم البث (مثل http://127.0.0.1:11470/):
+Choose a snapshot to restore:	اختر نسخة لاستعادتها:
+Restore	استعادة
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	الصق رابط repo.json أو plugins.json أو رابط cloudstreamrepo://.
+Move up	أعلى
+Move down	أسفل
+Log in	تسجيل الدخول
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	تلميح: قوائم M3U التي تحتوي على url-tvg="..." تحمّل دليلها تلقائيًا عند فتحها.
+Download the official yt-dlp now?	هل تريد تنزيل yt-dlp الرسمي الآن؟
+It is verified against the release's SHA2-256SUMS and saved to:	يُتحقق منه بواسطة SHA2-256SUMS الخاص بالإصدار ويُحفظ في:
+(yt-dlp is free software under the Unlicense.)	(yt-dlp برنامج حر برخصة Unlicense.)
+Schedule	جدولة
+Type	النوع
+Container	الحاوية
+Sign-ins are locked	عمليات تسجيل الدخول مقفلة
+Restore %s backup (v%s)?	استعادة نسخة %s (v%s)؟
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	الملفات الشخصية: %d  ·  المكتبة: %d  ·  المُشاهَد: %d  ·  الإضافات: %d
+Current local library, profiles and settings will be replaced.	ستُستبدل المكتبة والملفات الشخصية والإعدادات الحالية.
+Stream this torrent?	هل تريد تشغيل هذا التورنت؟
+Name: %s	الاسم: %s
+Info hash: %s	بصمة التورنت: %s
+Trackers: %d	المتتبعات: %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	‏BitTorrent شبكة نظير إلى نظير: سيرى الأقران والمتتبعات عنوان IP الخاص بك (استخدم VPN إن كان ذلك يهمك).
+Sign in anyway	تسجيل الدخول على أي حال
+Create	إنشاء
+Clear your local YouTube watch history?	هل تريد مسح سجل مشاهدة YouTube المحلي؟
+%d upcoming programmes	%d برامج قادمة
+Community repositories	مستودعات المجتمع
+Hide community repositories	إخفاء مستودعات المجتمع
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	من ويكي CloudStream الذي يكتبه متطوعون. لا يفحص CosmiStream هذه المستودعات، وبعضها يعرض أفلامًا ومسلسلات دون إذن.
+Loading community repositories…	جارٍ تحميل مستودعات المجتمع…
+Couldn't load the CloudStream wiki	تعذّر تحميل ويكي CloudStream
+The wiki warns about unwanted features in this repository	يحذّر الويكي من ميزات غير مرغوبة في هذا المستودع
+Added	تمت الإضافة
+Repository	مستودع
+Warning	تحذير

@@ -106,6 +106,7 @@ Both apps contain the same libraries, except where a row says otherwise.
 | `org.mozilla:rhino` `org.mozilla:rhino-engine` | 1.8.1 | MPL-2.0 | <https://mozilla.github.io/rhino/> |
 | `org.slf4j:slf4j-api` | 2.0.18 | MIT | <http://www.slf4j.org> |
 | `org.unifiedpush.android:connector` | 3.3.6 | Apache-2.0 | <https://unifiedpush.org/developers/android/> |
+| `org.tukaani:xz` | 1.13 | 0BSD | <https://tukaani.org/xz/java.html> |
 | `org.videolan.android:libvlc-all` | 3.6.5 | LGPL-2.1 (see note 2) | <https://code.videolan.org/videolan/libvlcjni> |
 
 ### Native code and programs inside those libraries
@@ -123,8 +124,7 @@ Both apps contain the same libraries, except where a row says otherwise.
 | yt-dlp and yt-dlp-ejs (the app can update yt-dlp) | 2025.11.12 | Unlicense | <https://github.com/yt-dlp/yt-dlp> | `youtubedl-android:library` |
 
 Libraries packed next to Python (built by Termux, <https://github.com/termux/termux-packages>): OpenSSL (Apache-2.0),
-zlib (Zlib), bzip2 (bzip2-1.0.6), XZ Utils liblzma (0BSD), libffi (MIT), SQLite (public domain), Expat (MIT), ncurses
-(MIT-open-group), GNU Readline (GPL-3.0-or-later), GNU gdbm (GPL-3.0-or-later), libxcrypt (LGPL-2.1-or-later),
+zlib (Zlib), bzip2 (bzip2-1.0.6), XZ Utils liblzma (0BSD), libffi (MIT), SQLite (public domain), Expat (MIT), libxcrypt (LGPL-2.1-or-later),
 libandroid-support and libandroid-posix-semaphore (MIT / BSD).
 
 ### FFmpeg for downloads (phone app only)
@@ -135,8 +135,8 @@ libandroid-support and libandroid-posix-semaphore (MIT / BSD).
 | Licence | Libraries |
 |---|---|
 | GPL-2.0-or-later | x264, x265, Xvid, Rubber Band, vid.stab, FFTW |
-| LGPL (2.1 or 3.0, or later) | FriBidi and GLib, GnuTLS, libiconv, libidn2, libunistring, GMP, Nettle, LAME, libmpg123, libbluray, libudfread, soxr, libssh, libv4l, Game_Music_Emu, libcharset |
-| BSD / ISC / MIT / zlib style | libaom, dav1d, SVT-AV1, rav1e, libvpx, libwebp, libvmaf, libass, FreeType (FTL), HarfBuzz, Graphite2 (also LGPL), fontconfig, Little CMS, libxml2, PCRE2, libpng, Ogg, Vorbis, Theora, Opus, libopenmpt, libsamplerate, libsodium, zimg, Brotli, zlib, bzip2, libffi, OpenCL loader (Apache-2.0) |
+| LGPL (2.1 or 3.0, or later) | FriBidi and GLib, GnuTLS, libiconv, libidn2, libunistring, GMP, Nettle, LAME, libmpg123, libbluray, libudfread, soxr, libssh, Game_Music_Emu |
+| BSD / ISC / MIT / zlib style | libaom, dav1d, SVT-AV1, rav1e, libvpx, libwebp, libvmaf, libass, FreeType (FTL), HarfBuzz, Graphite2 (also LGPL), fontconfig, Little CMS, libxml2, PCRE2, libpng, Ogg, Vorbis, Theora, Opus, libopenmpt, libsamplerate, libsodium, zimg, Brotli, zlib, bzip2, OpenCL loader (Apache-2.0) |
 | Apache-2.0 | opencore-amr, vo-amrwbenc |
 | MPL-2.0 | SRT, ZeroMQ |
 | 0BSD / public domain | liblzma |

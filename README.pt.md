@@ -210,6 +210,17 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.5**
+
+- **Apps Android menores**: o app do celular tem cerca de 37 MB a menos e o do Android TV cerca de 15 MB.
+- **Continuar pelo Início**: depois de um episódio terminado, o próximo começa na mesma fonte.
+- **Reprodutor externo**: um botão próprio no reprodutor, no desktop e no Android. Nos celulares o reprodutor tem
+  menos botões e um painel com abas; sincronização, imagem e HDR ficam em Mais.
+- **Selo HDR**: o reprodutor mostra HDR10, HDR10+, HLG ou Dolby Vision.
+- Repositórios CloudStream da comunidade no Marketplace; as listas de fontes não perdem mais itens ao reabrir um
+  título.
+- Novas janelas de atualização, novidades e mensagens, e muitas traduções.
+
 **0.7.4**
 
 - **As extensões ficam longe dos seus dados**: no Android, os plugins do CloudStream correm num processo isolado,

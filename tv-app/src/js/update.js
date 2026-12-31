@@ -1,5 +1,5 @@
 /*
- * CosmiStream TV - update notice.
+ * CosmiStream TV - update notice & structured What's new dialog.
  * Copyright (C) CosmiStream contributors. GPL-3.0-or-later.
  *
  * TV apps can't install packages themselves, so this only tells the user that a newer CosmiStream exists and how
@@ -51,6 +51,72 @@ CS.update = (function () {
     return text.slice(0, cut > 300 ? cut : 1100).trim() + '\n\u2026';
   }
 
+  /** Full cached release notes for the modal viewer. */
+  function fullNotes() {
+    return available() ? get(KEY_NOTES) || '' : '';
+  }
+
+  /** Builds structured DOM nodes (version pills, summaries, section headings, glowing bullets) from release notes. */
+  function renderNotes(text) {
+    var el = CS.el;
+    var wrap = el('div.notes-body');
+    var raw = String(text || '').split('\n');
+    var lines = [];
+    for (var i = 0; i < raw.length; i++) {
+      var trimmed = raw[i].trim();
+      if (trimmed) lines.push(trimmed);
+    }
+    var verRe = /^(\d+(?:\.\d+)+)(?::\s*(.*))?$/;
+    var first = true;
+    for (var j = 0; j < lines.length; j++) {
+      var l = lines[j];
+      var m = verRe.exec(l);
+      if (m) {
+        var verRow = el('div.notes-ver-row' + (first ? '' : '.sep'), null, [
+          el('span.notes-ver-pill', { text: 'v' + m[1] })
+        ]);
+        wrap.appendChild(verRow);
+        if (m[2] && m[2].trim()) wrap.appendChild(el('div.notes-summary', { text: m[2].trim() }));
+      } else if (l.charAt(0) === '\u2022') {
+        wrap.appendChild(el('div.notes-bullet', null, [
+          el('span.notes-dot'),
+          el('span.notes-bullet-text', { text: l.slice(1).trim() })
+        ]));
+      } else if (l.length <= 40 && j + 1 < lines.length && lines[j + 1].charAt(0) === '\u2022') {
+        wrap.appendChild(el('div.notes-sec', { text: l }));
+      } else {
+        wrap.appendChild(el('div.notes-text', { text: l }));
+      }
+      first = false;
+    }
+    return wrap;
+  }
+
+  /** Opens a dedicated modal displaying the version change, how-to-update instructions, and structured release notes. */
+  function openWhatsNew() {
+    var latest = available();
+    if (!latest) return;
+    var el = CS.el;
+    var closeBtn = CS.ui.button(CS.t('Close'), function () { CS.app.closeModal(); }, 'primary');
+    var body = el('div.notes-scroll.vscroll', { 'data-pad': '40' }, [
+      el('p.notes-howto', { text: howTo() }),
+      fullNotes() ? renderNotes(fullNotes()) : null
+    ]);
+    var box = el('div.picker.notes-modal', null, [
+      el('div.notes-modal-head', null, [
+        el('h2.picker-title', { text: CS.t('What\'s new') }),
+        el('div.ver-capsule', null, [
+          el('span.ver-old', { text: 'v' + CS.VERSION }),
+          el('span.ver-arrow', { text: '\u2192' }),
+          el('span.ver-new', { text: 'v' + latest })
+        ])
+      ]),
+      body,
+      el('div.modal-footer', { 'data-group': 'modal-actions' }, [closeBtn])
+    ]);
+    CS.app.openModal(box, closeBtn);
+  }
+
   /** How this TV gets the update (shown in the notice and in Settings → About). */
   function howTo() {
     if (CS.platform.name === 'tizen') return CS.t('TizenBrew installs it the next time you start CosmiStream.');
@@ -93,5 +159,14 @@ CS.update = (function () {
 
   function init() { setTimeout(check, 6000); }
 
-  return { init: init, available: available, notes: notes, plain: plain, howTo: howTo, compare: compare };
+  return {
+    init: init,
+    available: available,
+    notes: notes,
+    renderNotes: renderNotes,
+    openWhatsNew: openWhatsNew,
+    plain: plain,
+    howTo: howTo,
+    compare: compare
+  };
 })();

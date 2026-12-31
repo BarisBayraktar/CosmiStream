@@ -210,6 +210,17 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.5**
+
+- **Smaller Android apps**: the phone app is about 37 MB smaller, the Android TV app about 15 MB.
+- **Resume from Home**: after a finished episode, the next one starts from the same source.
+- **External player**: a button of its own in the player, on the desktop and Android. On phones the player has fewer
+  buttons and a panel with tabs, with sync, picture and HDR under More.
+- **HDR badge**: the player shows HDR10, HDR10+, HLG or Dolby Vision.
+- Community CloudStream repositories in the Marketplace, and source lists no longer lose entries when a title is
+  opened again.
+- New update, What's new and message windows, and many translations.
+
 **0.7.4**
 
 - **Add-ons are kept away from your data**: on Android, CloudStream plugins run in an isolated process, and so do

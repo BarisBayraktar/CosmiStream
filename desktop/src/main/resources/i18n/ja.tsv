@@ -2210,3 +2210,70 @@ What else CosmiStream includes, and under which licences	CosmiStream に含ま�
 Last used	前回使用
 Resume with Last Source	前回のソースで再開
 Continue watching and Play start the source you used last time, when it is still listed	「視聴を続ける」と「再生」は、前回使ったソースがまだ一覧にあればそれを開始します
+This audio output can't do passthrough: playing decoded sound	この音声出力はパススルーに対応していないため、デコードした音声を再生します
+HDR: Auto	HDR：自動
+HDR: Always on	HDR：常にオン
+HDR: Tone map	HDR：トーンマッピング
+HDR: Off (SDR)	HDR：オフ (SDR)
+Sends HDR to the screen as it is	HDRをそのまま画面に送ります
+Adapts HDR scene by scene to what the screen can show	HDRをシーンごとに画面の表示能力に合わせます
+Always shows HDR video as SDR	HDR動画を常にSDRで表示します
+HDR when the screen supports it	画面が対応していればHDR
+Download video	動画をダウンロード
+Download subtitles…	字幕をダウンロード…
+Already in Downloads	すでにダウンロードにあります
+Added to Downloads	ダウンロードに追加しました
+Added to Downloads: starts when you close the player	ダウンロードに追加しました：プレーヤーを閉じると始まります
+Starts when you close the player	プレーヤーを閉じると始まります
+This stream is a live / adaptive playlist and can't be saved as a file	このストリームはライブ/アダプティブのプレイリストのため、ファイルとして保存できません
+Searching for subtitles…	字幕を検索中…
+No subtitles found	字幕が見つかりません
+Subtitles saved to %s	字幕の保存先: %s
+Couldn't save the subtitles: %s	字幕を保存できませんでした: %s
+Cancel download?	ダウンロードをキャンセルしますか？
+What has been downloaded so far is deleted.	これまでにダウンロードした分は削除されます。
+Keep downloading	ダウンロードを続ける
+Search history cleared.	検索履歴を消去しました。
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	CloudStreamプラグインとKodiアドオンは、CosmiStream内で動作する第三者のコードです。アカウント、設定、ファイルにアクセスし、任意のサーバーに接続できます。
+Only install add-ons and repositories from sources you trust.	信頼できる提供元のアドオンとリポジトリだけをインストールしてください。
+Install Kodi Dependencies	Kodiの依存アドオンをインストール
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	このアドオンにはさらに%d個のアドオンが必要です。インストールされ、CosmiStream内でコードを実行できます:
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	このアドオンにはさらに%d個のアドオンが必要です。インストールされ、CosmiStream内でコードを実行できます:
+Install them?	インストールしますか？
+Active Theme JSON (%s)	使用中のテーマのJSON (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	ストリーミングサーバーのURLを入力 (例: http://127.0.0.1:11470/):
+Choose a snapshot to restore:	復元するバックアップを選択:
+Restore	復元
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	repo.jsonまたはplugins.jsonのURL、もしくはcloudstreamrepo://リンクを貼り付けてください。
+Move up	上へ
+Move down	下へ
+Log in	ログイン
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	ヒント: url-tvg="..." 付きのM3Uプレイリストは、開くと自動で番組表を読み込みます。
+Download the official yt-dlp now?	公式のyt-dlpを今すぐダウンロードしますか？
+It is verified against the release's SHA2-256SUMS and saved to:	リリースのSHA2-256SUMSで検証し、次の場所に保存します:
+(yt-dlp is free software under the Unlicense.)	(yt-dlpはUnlicenseの自由ソフトウェアです。)
+Schedule	予約
+Type	種類
+Container	コンテナ
+Sign-ins are locked	サインイン情報はロックされています
+Restore %s backup (v%s)?	%s のバックアップ (v%s) を復元しますか？
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	プロフィール: %d  ·  ライブラリ: %d  ·  視聴済み: %d  ·  アドオン: %d
+Current local library, profiles and settings will be replaced.	現在のライブラリ、プロフィール、設定は置き換えられます。
+Stream this torrent?	このトレントを再生しますか？
+Name: %s	名前: %s
+Info hash: %s	インフォハッシュ: %s
+Trackers: %d	トラッカー: %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrentはP2Pです。他のピアやトラッカーにIPアドレスが見えます (気になる場合はVPNを使用してください)。
+Sign in anyway	それでもサインイン
+Create	作成
+Clear your local YouTube watch history?	ローカルのYouTube視聴履歴を消去しますか？
+%d upcoming programmes	今後の番組: %d件
+Community repositories	コミュニティのリポジトリ
+Hide community repositories	コミュニティのリポジトリを隠す
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	有志が書いている CloudStream wiki の一覧です。CosmiStream はこれらのリポジトリを確認していません。許可なく映画やシリーズを提供するものもあります。
+Loading community repositories…	コミュニティのリポジトリを読み込み中…
+Couldn't load the CloudStream wiki	CloudStream wiki を読み込めませんでした
+The wiki warns about unwanted features in this repository	wiki はこのリポジトリの望ましくない機能について警告しています
+Added	追加済み
+Repository	リポジトリ
+Warning	警告

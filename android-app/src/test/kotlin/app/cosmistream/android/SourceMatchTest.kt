@@ -183,6 +183,12 @@ class SourceMatchTest {
         assertFalse(LastSources.strip(all))
     }
 
+    @Test fun aSeriesIsContinuedFromTheSourceUsedLast() {
+        val all = JSONObject("""{"tt1|1|2":{"p":"new","at":9},"tt1|1|1":{"p":"old","at":5},"tt12|1|3":{"p":"other","at":99}}""")
+        assertEquals("new", LastSources.latest(all, "tt1")?.getString("p"))
+        assertNull(LastSources.latest(all, "tt2"))
+    }
+
     @Test fun aRememberedRowSurvivesStorage() {
         val source = LastSource("P", kind = LastSource.KODI, providerId = "plugin.video.p",
             traits = SourceTraits(identity = "plugin://plugin.video.p/?id=1", label = "a", quality = "720p", source = "s",

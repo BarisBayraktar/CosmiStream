@@ -48,9 +48,9 @@ class LoopbackHttpServerTest {
     fun youTubeProxyOnlyTakesGoogleVideoOfKnownLength() {
         for (url in listOf("https://example.com/videoplayback?clen=5", "https://r1.googlevideo.com/videoplayback?itag=1",
             "https://r1.googlevideo.com/videoplayback?clen=0")) {
-            assertEquals(url, YtStreamProxy.proxied(url, server))
+            assertEquals(url, YtStreamProxy.proxied(url, server, YtStreamProxy.Links("p")))
         }
-        val local = YtStreamProxy.proxied("https://r1.googlevideo.com/videoplayback?clen=5&mime=audio%2Fmp4", server)
+        val local = YtStreamProxy.proxied("https://r1.googlevideo.com/videoplayback?clen=5&mime=audio%2Fmp4", server, YtStreamProxy.Links("p"))
         assertTrue(local.startsWith("http://127.0.0.1:") && local.endsWith("/youtube.m4a"))
     }
 }

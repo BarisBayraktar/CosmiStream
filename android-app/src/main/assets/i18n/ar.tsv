@@ -1826,3 +1826,51 @@ Seekable	قابل للانتقال
 Output	الإخراج
 Waiting for peer statistics	بانتظار إحصاءات الأقران
 Finished	اكتمل
+You share while you watch	أنت تشارك أثناء المشاهدة
+While it plays or downloads, your device also uploads to other people.	أثناء التشغيل أو التنزيل، يرفع جهازك البيانات أيضًا إلى أشخاص آخرين.
+Your IP address is visible	عنوان IP الخاص بك مرئي
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	يمكن أن يراه كل من يشارك هذا التورنت وأي شخص يراقبه. فكّر في استخدام VPN تثق به.
+Make sure you may watch it	تأكد من أنه يحق لك مشاهدته
+HDR: Auto	HDR: تلقائي
+HDR: Always on	HDR: مفعّل دائمًا
+HDR: Tone map	HDR: تعيين الدرجات
+HDR: Off (SDR)	HDR: متوقف (SDR)
+Sends HDR to the screen as it is	يرسل HDR إلى الشاشة كما هو
+Adapts HDR to what the screen can show	يكيّف HDR مع ما يمكن للشاشة عرضه
+Always shows HDR video as SDR	يعرض فيديو HDR دائمًا بصيغة SDR
+HDR when the screen supports it	HDR عندما تدعمه الشاشة
+This screen doesn't report HDR support	لا تُبلغ هذه الشاشة عن دعم HDR
+HDR can't be changed for this video	لا يمكن تغيير HDR لهذا الفيديو
+Download video	تنزيل الفيديو
+Download subtitles	تنزيل الترجمة
+Keeps downloading while you watch	يستمر التنزيل أثناء المشاهدة
+Choose the ones to save	اختر ما تريد حفظه
+Looking up the title…	جارٍ البحث عن العنوان…
+Needs the title's IMDb id	يتطلب معرّف IMDb للعنوان
+Subtitles saved to	حُفظت الترجمة في
+Couldn't save the subtitles	تعذّر حفظ الترجمة
+Local profile · 1 profile	ملف محلي · ملف واحد
+Community repositories	مستودعات المجتمع
+Hide community repositories	إخفاء مستودعات المجتمع
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	من ويكي CloudStream الذي يكتبه متطوعون. لا يفحص CosmiStream هذه المستودعات، وبعضها يعرض أفلامًا ومسلسلات دون إذن.
+Loading community repositories…	جارٍ تحميل مستودعات المجتمع…
+Couldn't load the CloudStream wiki	تعذّر تحميل ويكي CloudStream
+The wiki warns about unwanted features in this repository	يحذّر الويكي من ميزات غير مرغوبة في هذا المستودع
+Added	تمت الإضافة
+This removes the profile and its photo from this device.	يزيل هذا الملف الشخصي وصورته من هذا الجهاز.
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	إضافات CloudStream وKodi برامج كتبتها جهات خارجية. تعمل داخل CosmiStream ويمكنها الوصول إلى حساباتك وشبكتك وما تشاهده. لا يراجعها CosmiStream.\n\nأضف المستودعات والإضافات من مصادر تثق بها فقط.
+Repository	مستودع
+Warning	تحذير
+External player	مشغل خارجي
++ Add URL	+ إضافة رابط
+Online (Built-in)	عبر الإنترنت (مدمج)
+‹ Prev CH	‹ القناة السابقة
+Autoplay: on	التشغيل التلقائي: مفعّل
+Autoplay: off	التشغيل التلقائي: متوقف
+Next video	الفيديو التالي
+Sponsor	راعٍ
+views	مشاهدة
+watching	يشاهدون الآن
+subscribers	مشترك
+videos	فيديو
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	لا يُستخدم أي حساب Google: تبقى الاشتراكات والسجل والمشاهدة لاحقًا على هذا الجهاز. تُشغَّل الفيديوهات مباشرة من YouTube دون إعلانات، ولا تُشغَّل الفيديوهات المقيدة بالعمر أو المخصصة للأعضاء أو المحجوبة في منطقتك.

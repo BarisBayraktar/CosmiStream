@@ -299,8 +299,7 @@ final class YouTubeUi {
         if (!h.isEmpty()) {
           Theme.PillButton clear = new Theme.PillButton("Clear history", Theme.PillButton.Style.OUTLINE).compact();
           clear.addActionListener(e -> {
-            if (JOptionPane.showConfirmDialog(app.frame, "Clear your local YouTube watch history?", "YouTube",
-                JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+            if (Dialogs.confirmLoss(app.frame, "Clear history", "Clear your local YouTube watch history?", "Cancel", "Clear history")) {
               store.clearHistory();
               render();
             }
@@ -514,10 +513,10 @@ final class YouTubeUi {
     }, subs -> {
       int n = store.addAll(subs);
       feed = null;
-      JOptionPane.showMessageDialog(app.frame, "Imported " + n + " new subscription" + (n == 1 ? "" : "s")
-          + " (" + subs.size() + " channels in the file).", "YouTube", JOptionPane.INFORMATION_MESSAGE);
+      Dialogs.message(app.frame, Dialogs.Kind.INFO, "YouTube", "Imported " + n + " new subscription" + (n == 1 ? "" : "s")
+          + " (" + subs.size() + " channels in the file).");
       render();
-    }, e -> JOptionPane.showMessageDialog(app.frame, "Couldn't import: " + e, "YouTube", JOptionPane.WARNING_MESSAGE));
+    }, e -> Dialogs.message(app.frame, Dialogs.Kind.ERROR, "YouTube", "Couldn't import: " + e));
   }
 
   // =========================================================================================================
@@ -1346,8 +1345,7 @@ final class YouTubeUi {
         + "Source: " + YtDlp.RELEASE_BASE + YtDlp.releaseAsset() + "\n"
         + "It is verified against the release's SHA2-256SUMS and saved to:\n" + YtDlp.installedBinary()
         + (YtDlp.needsPython() ? "\n(This build needs python3; " : "\n(") + "yt-dlp is free software under the Unlicense.)";
-    if (JOptionPane.showConfirmDialog(app.frame, msg, "Install yt-dlp", JOptionPane.OK_CANCEL_OPTION,
-        JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
+    if (!Dialogs.confirm(app.frame, Dialogs.Kind.QUESTION, "Install yt-dlp", msg, "Install")) return;
     JDialog dlg = busyDialog("Installing yt-dlp…");
     io.execute(() -> {
       String result;
@@ -1363,7 +1361,7 @@ final class YouTubeUi {
       boolean good = ok;
       SwingUtilities.invokeLater(() -> {
         dlg.dispose();
-        JOptionPane.showMessageDialog(app.frame, r, "yt-dlp", good ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+        Dialogs.message(app.frame, good ? Dialogs.Kind.INFO : Dialogs.Kind.ERROR, "yt-dlp", r);
         if (after != null) after.run();
       });
     });
@@ -1453,10 +1451,17 @@ final class YouTubeUi {
     buttons.add(cancel);
     buttons.add(go);
     buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, buttons.getPreferredSize().height));
-    col.add(buttons);
-    bodyPanel.add(col, BorderLayout.CENTER);
+    // The buttons stay in view: the options scroll when the screen is too small for them.
+    JScrollPane options = Theme.modernScroll(col, false);
+    Dimension want = col.getPreferredSize();
+    int room = app.frame.getGraphicsConfiguration().getBounds().height * 92 / 100 - Theme.s(150);
+    options.setPreferredSize(new Dimension(want.width + Theme.s(14), Math.min(want.height, room)));
+    options.getViewport().setBackground(Theme.BG);
+    buttons.setBorder(Theme.pad(10, 20, 16, 10));
+    bodyPanel.add(options, BorderLayout.CENTER);
+    bodyPanel.add(buttons, BorderLayout.SOUTH);
     dlg.setContentPane(bodyPanel);
-    Theme.fitDialog(dlg, 620, ffmpeg ? 680 : 740);
+    Theme.fitDialog(dlg, 620, 0);
     dlg.setLocationRelativeTo(app.frame);
     dlg.getRootPane().registerKeyboardAction(e -> dlg.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
         JComponent.WHEN_IN_FOCUSED_WINDOW);

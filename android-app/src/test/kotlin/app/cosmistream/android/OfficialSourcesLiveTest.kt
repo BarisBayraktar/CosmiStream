@@ -45,7 +45,7 @@ class OfficialSourcesLiveTest {
         q1080.audioUrl?.let { assertTrue(head(it) in 200..299) }
         // Through the loopback chunk proxy, played by a desktop mpv (when installed) like the app's libmpv would.
         val server = LoopbackHttpServer("test")
-        val proxied = YtStreamProxy.playable(q1080, server)
+        val proxied = YtStreamProxy.playable(q1080, server, "https://www.youtube.com/watch?v=x")
         println("Proxied: ${proxied.url} + ${proxied.audioUrl}")
         // Bytes across a chunk boundary must equal a direct bounded request.
         fun bytes(u: String, from: Long, to: Long): ByteArray {

@@ -31,4 +31,35 @@ class TorrentHealthTest {
             TorrentHealth.hdr(p.copy(outGamma = "bt.1886", outNits = 203.0), true))
         assertEquals("Downloading metadata", TorrentHealth.state("DOWNLOADING_METADATA"))
     }
+
+    @Test
+    fun hdrBadge() {
+        val pq = TorrentHealth.Picture("pq", "bt.2020")
+        assertNull(TorrentHealth.hdrKind(TorrentHealth.Picture("bt.1886"), false, namedPlus = true))
+        assertEquals(TorrentHealth.HdrKind.HDR10, TorrentHealth.hdrKind(pq, false))
+        assertEquals(TorrentHealth.HdrKind.HDR10_PLUS, TorrentHealth.hdrKind(pq.copy(sceneNits = 80.0), false))
+        assertEquals(TorrentHealth.HdrKind.HLG, TorrentHealth.hdrKind(TorrentHealth.Picture("hlg"), false))
+        assertEquals(TorrentHealth.HdrKind.DOLBY_VISION, TorrentHealth.hdrKind(pq, true))
+    }
+
+    @Test fun theNameSaysWhichHdrWhereTheDecoderCannot() {
+        val k = TorrentHealth.HdrKind.entries.associateBy { it.name }
+        assertEquals(k["HDR10"], TorrentHealth.namedHdr("Film.2024.2160p.HDR.x265"))
+        assertEquals(k["HDR10_PLUS"], TorrentHealth.namedHdr("Film 2160p HDR10+ HEVC"))
+        assertEquals(k["HDR10_PLUS"], TorrentHealth.namedHdr("Film.2160p.HDR10Plus.HEVC"))
+        assertEquals(k["DOLBY_VISION"], TorrentHealth.namedHdr("Film.2160p.DV.HDR.HEVC"))
+        assertEquals(k["HLG"], TorrentHealth.namedHdr("Show.2160p.HLG"))
+        assertNull(TorrentHealth.namedHdr("Film.2024.1080p.HDRip.x264"))
+        assertNull(TorrentHealth.namedHdr("Film.2024.1080p.WEB"))
+    }
+
+    @Test fun anEightBitVideoIsNeverHdr() {
+        assertEquals(true, TorrentHealth.mayBeHdr("hevc", "Main 10"))
+        assertEquals(true, TorrentHealth.mayBeHdr("hevc", null))
+        assertEquals(true, TorrentHealth.mayBeHdr("av1", "Main"))
+        assertEquals(false, TorrentHealth.mayBeHdr("hevc", "Main"))
+        assertEquals(false, TorrentHealth.mayBeHdr("vp9", "Profile 0"))
+        assertEquals(false, TorrentHealth.mayBeHdr("h264", "High"))
+        assertEquals(false, TorrentHealth.mayBeHdr(null, null))
+    }
 }

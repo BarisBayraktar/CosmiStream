@@ -99,7 +99,7 @@ mkdir -p "$WORK/manifest-check"
   && cat META-INF/MANIFEST.MF)
 
 jlink \
-  --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
+  --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,jdk.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
   --strip-debug --no-man-pages --no-header-files --compress=2 \
   --output "$WORK/runtime"
 

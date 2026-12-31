@@ -32,7 +32,7 @@ internal object TorrentHealth {
 
     /** What mpv says of the picture: [gamma] / [primaries] of the file, [outGamma] of what it draws ("" when unknown). */
     data class Picture(val gamma: String = "", val primaries: String = "", val nits: Double = 0.0,
-                       val outGamma: String = "", val outNits: Double = 0.0)
+                       val outGamma: String = "", val outNits: Double = 0.0, val sceneNits: Double = 0.0)
 
     /** What the file is (SDR, HDR10, HLG, Dolby Vision) and what reaches the display; null until a frame is decoded. */
     fun hdr(p: Picture, dolbyVision: Boolean): String? {
@@ -55,6 +55,45 @@ internal object TorrentHealth {
             else -> "tone mapped to SDR$out"
         }
         return parts.joinToString(" · ")
+    }
+
+    /** The player's badge: the kind of HDR that was decoded; null for SDR or before the first frame. */
+    enum class HdrKind(val label: String) { HDR10("HDR10"), HDR10_PLUS("HDR10+"), HLG("HLG"), DOLBY_VISION("Dolby Vision") }
+
+    /** [namedPlus]: the stream's name says HDR10+ (ExoPlayer doesn't tell; mpv gives the scene's brightness). */
+    fun hdrKind(p: Picture, dolbyVision: Boolean, namedPlus: Boolean = false): HdrKind? = when {
+        dolbyVision -> HdrKind.DOLBY_VISION
+        p.gamma == "hlg" -> HdrKind.HLG
+        p.gamma != "pq" -> null
+        p.sceneNits > 0 || namedPlus -> HdrKind.HDR10_PLUS
+        else -> HdrKind.HDR10
+    }
+
+    private val NAMED_PLUS = Regex("(?i)hdr10(\\+|[ ._-]?p(lus)?(?![a-z0-9]))")
+    private val NAMED_DV = Regex("(?i)(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision)(?![a-z0-9])")
+    private val NAMED_HLG = Regex("(?i)(?<![a-z0-9])hlg(?![a-z0-9])")
+
+    /** The HDR a stream's name claims; null when it claims none. */
+    fun namedHdr(name: String): HdrKind? = when {
+        NAMED_DV.containsMatchIn(name) -> HdrKind.DOLBY_VISION
+        NAMED_PLUS.containsMatchIn(name) -> HdrKind.HDR10_PLUS
+        NAMED_HLG.containsMatchIn(name) -> HdrKind.HLG
+        Hdr.isHdrName(name) -> HdrKind.HDR10
+        else -> null
+    }
+
+    /** Whether a video of this codec and profile can be HDR at all: 10-bit HEVC, AV1 or VP9 (H.264 never is). */
+    fun mayBeHdr(codec: String?, profile: String?): Boolean {
+        val c = codec.orEmpty().lowercase(java.util.Locale.ROOT)
+        val hevc = listOf("hevc", "h265", "h.265", "hev1", "hvc1", "dvh").any { it in c }
+        val vp9 = listOf("vp9", "vp09", "vp90").any { it in c }
+        if (!hevc && !vp9 && !listOf("av1", "av01", "dav1").any { it in c }) return false
+        val p = profile?.lowercase(java.util.Locale.ROOT) ?: return true
+        return when {
+            hevc -> p != "main" && !p.startsWith("main still")
+            vp9 -> p != "profile 0" && p != "profile 1"
+            else -> true // AV1's Main profile covers 8 and 10 bits
+        }
     }
 
     private const val SDR_WHITE_NITS = 203

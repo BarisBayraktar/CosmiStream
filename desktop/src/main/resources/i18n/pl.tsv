@@ -2210,3 +2210,70 @@ What else CosmiStream includes, and under which licences	Co jeszcze zawiera Cosm
 Last used	Ostatnio używane
 Resume with Last Source	Wznawiaj z ostatniego źródła
 Continue watching and Play start the source you used last time, when it is still listed	„Oglądaj dalej” i „Odtwórz” uruchamiają ostatnio używane źródło, jeśli nadal jest na liście
+This audio output can't do passthrough: playing decoded sound	To wyjście audio nie obsługuje passthrough: odtwarzany jest zdekodowany dźwięk
+HDR: Auto	HDR: Automatycznie
+HDR: Always on	HDR: Zawsze włączone
+HDR: Tone map	HDR: Mapowanie tonów
+HDR: Off (SDR)	HDR: Wyłączone (SDR)
+Sends HDR to the screen as it is	Wysyła HDR na ekran bez zmian
+Adapts HDR scene by scene to what the screen can show	Dostosowuje HDR scena po scenie do możliwości ekranu
+Always shows HDR video as SDR	Zawsze pokazuje wideo HDR jako SDR
+HDR when the screen supports it	HDR, gdy ekran je obsługuje
+Download video	Pobierz wideo
+Download subtitles…	Pobierz napisy…
+Already in Downloads	Już jest w Pobranych
+Added to Downloads	Dodano do Pobranych
+Added to Downloads: starts when you close the player	Dodano do Pobranych: rozpocznie się po zamknięciu odtwarzacza
+Starts when you close the player	Rozpocznie się po zamknięciu odtwarzacza
+This stream is a live / adaptive playlist and can't be saved as a file	Ten strumień to playlista na żywo / adaptacyjna i nie można go zapisać jako plik
+Searching for subtitles…	Szukanie napisów…
+No subtitles found	Nie znaleziono napisów
+Subtitles saved to %s	Napisy zapisano w %s
+Couldn't save the subtitles: %s	Nie udało się zapisać napisów: %s
+Cancel download?	Anulować pobieranie?
+What has been downloaded so far is deleted.	Dotychczas pobrane dane zostaną usunięte.
+Keep downloading	Kontynuuj pobieranie
+Search history cleared.	Wyczyszczono historię wyszukiwania.
+CloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.	Wtyczki CloudStream i dodatki Kodi to kod innych firm działający w CosmiStream. Mogą uzyskać dostęp do kont, ustawień i plików oraz łączyć się z dowolnym serwerem.
+Only install add-ons and repositories from sources you trust.	Instaluj dodatki i repozytoria tylko z zaufanych źródeł.
+Install Kodi Dependencies	Zainstaluj zależności Kodi
+This add-on needs %d more add-ons that will be installed and can run code inside CosmiStream:	Ten dodatek wymaga jeszcze dodatków: %d. Zostaną zainstalowane i mogą uruchamiać kod w CosmiStream:
+This add-on needs %d more add-on that will be installed and can run code inside CosmiStream:	Ten dodatek wymaga jeszcze %d dodatku. Zostanie zainstalowany i może uruchamiać kod w CosmiStream:
+Install them?	Zainstalować?
+Active Theme JSON (%s)	JSON aktywnego motywu (%s)
+Enter streaming server URL (e.g. http://127.0.0.1:11470/):	Podaj adres URL serwera strumieniowania (np. http://127.0.0.1:11470/):
+Choose a snapshot to restore:	Wybierz kopię do przywrócenia:
+Restore	Przywróć
+Paste a repo.json URL, plugins.json URL, or cloudstreamrepo:// link.	Wklej adres repo.json lub plugins.json albo link cloudstreamrepo://.
+Move up	W górę
+Move down	W dół
+Log in	Zaloguj się
+Tip: M3U playlists with url-tvg="..." automatically load their EPG when opened.	Wskazówka: playlisty M3U z url-tvg="..." same wczytują EPG po otwarciu.
+Download the official yt-dlp now?	Pobrać teraz oficjalny yt-dlp?
+It is verified against the release's SHA2-256SUMS and saved to:	Zostanie sprawdzony z SHA2-256SUMS wydania i zapisany w:
+(yt-dlp is free software under the Unlicense.)	(yt-dlp to wolne oprogramowanie na licencji Unlicense.)
+Schedule	Zaplanuj
+Type	Typ
+Container	Kontener
+Sign-ins are locked	Loginy są zablokowane
+Restore %s backup (v%s)?	Przywrócić kopię %s (v%s)?
+Profiles: %d  ·  Library: %d  ·  Watched: %d  ·  Add-ons: %d	Profile: %d  ·  Biblioteka: %d  ·  Obejrzane: %d  ·  Dodatki: %d
+Current local library, profiles and settings will be replaced.	Obecna biblioteka, profile i ustawienia zostaną zastąpione.
+Stream this torrent?	Odtworzyć ten torrent?
+Name: %s	Nazwa: %s
+Info hash: %s	Info hash: %s
+Trackers: %d	Trackery: %d
+BitTorrent is peer-to-peer: other peers and trackers will see your IP address (use a VPN if that matters to you).	BitTorrent działa w modelu peer-to-peer: inni użytkownicy i trackery zobaczą Twój adres IP (użyj VPN, jeśli to ważne).
+Sign in anyway	Zaloguj mimo to
+Create	Utwórz
+Clear your local YouTube watch history?	Wyczyścić lokalną historię oglądania YouTube?
+%d upcoming programmes	Nadchodzące programy: %d
+Community repositories	Repozytoria społeczności
+Hide community repositories	Ukryj repozytoria społeczności
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Z wiki CloudStream, pisanej przez wolontariuszy. CosmiStream nie sprawdza tych repozytoriów, a niektóre oferują filmy i seriale bez zezwolenia.
+Loading community repositories…	Wczytywanie repozytoriów społeczności…
+Couldn't load the CloudStream wiki	Nie udało się wczytać wiki CloudStream
+The wiki warns about unwanted features in this repository	Wiki ostrzega przed niechcianymi funkcjami w tym repozytorium
+Added	Dodano
+Repository	Repozytorium
+Warning	Ostrzeżenie

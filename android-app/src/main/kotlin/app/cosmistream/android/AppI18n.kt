@@ -274,6 +274,9 @@ internal object AppI18n {
 
     private fun unescapeTsv(s: String): String = s.replace("\\n", "\n").replace("\\t", "\t")
 
+    /** Capitals by the app's language: Turkish "i" becomes "İ". For text already translated. */
+    fun upper(s: String): String = s.uppercase(locale()).replace("COSMİSTREAM", "COSMISTREAM")
+
     /** "{0} titles in library" → the literal pieces around the placeholders, which are captured in order. */
     private fun template(en: String, tr: String): AssetTemplate? {
         val markers = MARKER_RE.findAll(en).map { it.groupValues[1] }.toList()
@@ -1112,7 +1115,7 @@ internal object AppI18n {
             "Remove from history" to "Geçmişten kaldır",
             "Open series" to "Seriyi aç",
             "Saved" to "Kaydedildi",
-            "More" to "Tümü",
+            "More" to "Daha fazla",
             "Details & sources" to "Ayrıntılar ve kaynaklar",
             "Pick another source from Details & sources." to "Ayrıntılar ve kaynaklar bölümünden başka bir kaynak seçin.",
             "Site" to "Site",

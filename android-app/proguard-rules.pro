@@ -30,11 +30,8 @@
 -dontwarn javax.annotation.**
 
 # youtubedl-android (yt-dlp downloads & Kodi Python 3 runtime): Jackson maps yt-dlp's JSON onto these classes by
-# reflection, and commons-compress 1.12 registers ZipExtraField implementations via Class.newInstance() during
-# libpython.zip.so extraction (stripping their no-arg constructors breaks YoutubeDL.init() in release builds).
+# reflection. Its own unzipping (commons-compress, commons-io) is never used: PackedTools unpacks Python and FFmpeg.
 -keep class com.yausername.** { *; }
--keep class org.apache.commons.compress.** { *; }
--keep class org.apache.commons.io.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.fasterxml.jackson.databind.ext.**
 -dontwarn org.apache.commons.compress.**
@@ -56,7 +53,8 @@
 -keep class com.lagradost.** { *; }
 -keep class app.cosmistream.android.cs.** { *; }
 -keep class kotlin.** { *; }
--keep class kotlinx.** { *; }
+# (kotlinx.html is ours alone, for the parts we use.)
+-keep class !kotlinx.html.**,kotlinx.** { *; }
 -keep class okhttp3.** { *; }
 -keep class okio.** { *; }
 -keep class org.jsoup.** { *; }

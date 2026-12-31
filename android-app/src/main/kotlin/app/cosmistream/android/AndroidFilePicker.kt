@@ -402,12 +402,22 @@ internal object AndroidFilePicker {
                 val dir = currentDir ?: return@makeChip
                 val input = EditText(activity).apply {
                     hint = AppI18n.t("New folder name")
+                    setTextColor(colors.text)
+                    setHintTextColor(colors.muted)
+                    textSize = 15f
                     setSingleLine(true)
+                    background = rounded(colors.bg, 12, colors.outline, dp(1))
+                    setPadding(dp(14), dp(11), dp(14), dp(11))
                 }
-                android.app.AlertDialog.Builder(activity)
-                    .setTitle(AppI18n.t("New folder"))
-                    .setView(input)
-                    .setPositiveButton(AppI18n.t("Create")) { _, _ ->
+                val box = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(22), dp(14), dp(22), dp(14))
+                    addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                AlertDialog.Builder(activity)
+                    .setTitle("New folder")
+                    .setView(box)
+                    .setPositiveButton("Create") { _, _ ->
                         val safe = AndroidFilePickerCore.sanitizeFileName(input.text.toString(), "")
                         if (safe.isNotEmpty()) {
                             val sub = File(dir, safe)
@@ -419,7 +429,7 @@ internal object AndroidFilePicker {
                             }
                         }
                     }
-                    .setNegativeButton(AppI18n.t("Cancel"), null)
+                    .setNegativeButton("Cancel", null)
                     .show()
             }
             navRow.addView(newDirBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

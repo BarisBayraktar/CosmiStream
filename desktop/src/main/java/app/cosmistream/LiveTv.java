@@ -737,25 +737,6 @@ final class LiveTv {
   private void openXtreamDialog(JTextField urlField) {
     Xtream.Login cur = Xtream.parse(app.prefs.getProperty("iptv.m3u", ""));
     JDialog dlg = new JDialog(app.frame, "Xtream Codes login", true);
-    Theme.fitDialog(dlg, 520, 380);
-    dlg.setLocationRelativeTo(app.frame);
-
-    JPanel body = new JPanel(new BorderLayout(0, 14));
-    body.setBackground(Theme.SURFACE);
-    body.setBorder(Theme.pad(22, 24, 20, 24));
-
-    JPanel top = new JPanel();
-    top.setOpaque(false);
-    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-    JLabel h = new JLabel("Xtream Codes login");
-    h.setFont(Theme.font(Font.BOLD, 19f));
-    h.setForeground(Theme.TEXT);
-    JLabel sub = new JLabel("The details your IPTV provider gave you. Live channels and the TV guide load from them.");
-    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
-    sub.setForeground(Theme.TEXT_MUTED);
-    top.add(h);
-    top.add(Box.createVerticalStrut(4));
-    top.add(sub);
 
     JPanel mid = new JPanel();
     mid.setOpaque(false);
@@ -770,14 +751,12 @@ final class LiveTv {
       l.setForeground(Theme.TEXT);
       l.setAlignmentX(Component.LEFT_ALIGNMENT);
       mid.add(l);
-      mid.add(Box.createVerticalStrut(5));
+      mid.add(Box.createVerticalStrut(Theme.s(5)));
       mid.add((JComponent) row[1]);
-      mid.add(Box.createVerticalStrut(10));
+      mid.add(Box.createVerticalStrut(Theme.s(10)));
     }
 
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    footer.setOpaque(false);
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.GLASS).compact();
     cancel.addActionListener(e -> dlg.dispose());
     Theme.PillButton ok = new Theme.PillButton("Log in", Theme.PillButton.Style.PRIMARY_GOLD).compact();
     Runnable submit = () -> {
@@ -801,14 +780,10 @@ final class LiveTv {
     };
     ok.addActionListener(e -> submit.run());
     pass.addActionListener(e -> submit.run());
-    footer.add(cancel);
-    footer.add(ok);
 
-    body.add(top, BorderLayout.NORTH);
-    body.add(mid, BorderLayout.CENTER);
-    body.add(footer, BorderLayout.SOUTH);
-    dlg.setContentPane(body);
-    dlg.setVisible(true);
+    JPanel content = Dialogs.chrome(Theme.Icon.TV, Theme.GOLD, "Xtream Codes login",
+        "The details your IPTV provider gave you. Live channels and the TV guide load from them.", mid, null, cancel, ok);
+    Dialogs.present(dlg, app.frame, content, 520, 0, ok);
   }
 
   // =========================================================================================================
@@ -922,6 +897,7 @@ final class LiveTv {
     cal.set(java.util.Calendar.SECOND, 0);
     cal.set(java.util.Calendar.MILLISECOND, 0);
     JSpinner start = new JSpinner(new SpinnerDateModel(cal.getTime(), null, null, java.util.Calendar.MINUTE));
+    start.setLocale(I18n.locale());
     start.setEditor(new JSpinner.DateEditor(start, "EEE d MMM  HH:mm"));
     JSpinner length = new JSpinner(new SpinnerNumberModel(60, 5, 720, 5));
     JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
@@ -935,9 +911,7 @@ final class LiveTv {
     Object[] msg = {form, note};
     // Over the window the menu came from (the player's, in full screen), not behind it.
     Component parent = SwingUtilities.getWindowAncestor(anchor);
-    int r = JOptionPane.showConfirmDialog(parent != null ? parent : app.frame, msg, "Schedule a recording",
-        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-    if (r != JOptionPane.OK_OPTION) return;
+    if (!Dialogs.confirm(parent != null ? parent : app.frame, Dialogs.Kind.PLAIN, "Schedule a recording", msg, "Schedule")) return;
     long at = ((java.util.Date) start.getValue()).getTime();
     long len = ((Number) length.getValue()).longValue() * 60_000L;
     if (at + len <= System.currentTimeMillis()) {
@@ -991,8 +965,6 @@ final class LiveTv {
     Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
     Window owner = active != null ? active : app.frame;
     JDialog dlg = new JDialog(owner, "Recordings", Dialog.ModalityType.APPLICATION_MODAL);
-    Theme.fitDialog(dlg, 660, 520);
-    dlg.setLocationRelativeTo(owner);
     JPanel body = new JPanel(new BorderLayout(0, 12));
     body.setBackground(Theme.SURFACE);
     body.setBorder(Theme.pad(20, 22, 18, 22));
@@ -1006,8 +978,8 @@ final class LiveTv {
       col.removeAll();
       List<java.nio.file.Path> saved = savedRecordings();
       if (Recorder.JOBS.isEmpty() && saved.isEmpty()) {
-        JLabel none = new JLabel("<html>Nothing recorded yet. Use Record in the live player or in a channel's schedule "
-            + "(the programme on now, a length, or Schedule\u2026), or Save on a catch-up programme.</html>");
+        JLabel none = new JLabel("<html><div style='width:" + Theme.s(420) + "px'>Nothing recorded yet. Use Record in the live player or in a channel's schedule "
+            + "(the programme on now, a length, or Schedule\u2026), or Save on a catch-up programme.</div></html>");
         none.setFont(Theme.font(Font.PLAIN, 13.5f));
         none.setForeground(Theme.TEXT_MUTED);
         none.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1087,9 +1059,7 @@ final class LiveTv {
         });
         Theme.PillButton del = new Theme.PillButton("Delete", Theme.PillButton.Style.SUBTLE).compact().withIcon(Theme.Icon.TRASH);
         del.addActionListener(e -> {
-          int ok = JOptionPane.showConfirmDialog(dlg, "Delete \u201C" + name + "\u201D?", "Delete recording",
-              JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-          if (ok != JOptionPane.OK_OPTION) return;
+          if (!Dialogs.confirmLoss(dlg, "Delete recording", "Delete \u201C" + name + "\u201D?", "Cancel", "Delete")) return;
           try { java.nio.file.Files.deleteIfExists(f); } catch (IOException ex) { app.showError("Couldn't delete " + f); }
           fill[0].run();
         });
@@ -1126,6 +1096,8 @@ final class LiveTv {
     body.add(footer, BorderLayout.SOUTH);
     dlg.setContentPane(body);
     dlg.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+    Theme.fitDialog(dlg, 660, 520);
+    dlg.setLocationRelativeTo(owner);
     dlg.setVisible(true);
   }
 
@@ -1133,23 +1105,6 @@ final class LiveTv {
   private void openStalkerDialog(JTextField urlField) {
     Stalker.Portal cur = Stalker.parse(app.prefs.getProperty("iptv.m3u", ""));
     JDialog dlg = new JDialog(app.frame, "Stalker portal", true);
-    Theme.fitDialog(dlg, 520, 330);
-    dlg.setLocationRelativeTo(app.frame);
-    JPanel body = new JPanel(new BorderLayout(0, 14));
-    body.setBackground(Theme.SURFACE);
-    body.setBorder(Theme.pad(22, 24, 20, 24));
-    JPanel top = new JPanel();
-    top.setOpaque(false);
-    top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-    JLabel h = new JLabel("Stalker portal");
-    h.setFont(Theme.font(Font.BOLD, 19f));
-    h.setForeground(Theme.TEXT);
-    JLabel sub = new JLabel("The portal address and the MAC address your provider registered (00:1A:79:…).");
-    sub.setFont(Theme.font(Font.PLAIN, 12.5f));
-    sub.setForeground(Theme.TEXT_MUTED);
-    top.add(h);
-    top.add(Box.createVerticalStrut(4));
-    top.add(sub);
     JPanel mid = new JPanel();
     mid.setOpaque(false);
     mid.setLayout(new BoxLayout(mid, BoxLayout.Y_AXIS));
@@ -1161,13 +1116,11 @@ final class LiveTv {
       l.setForeground(Theme.TEXT);
       l.setAlignmentX(Component.LEFT_ALIGNMENT);
       mid.add(l);
-      mid.add(Box.createVerticalStrut(5));
+      mid.add(Box.createVerticalStrut(Theme.s(5)));
       mid.add((JComponent) row[1]);
-      mid.add(Box.createVerticalStrut(10));
+      mid.add(Box.createVerticalStrut(Theme.s(10)));
     }
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    footer.setOpaque(false);
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.GLASS).compact();
     cancel.addActionListener(e -> dlg.dispose());
     Theme.PillButton ok = new Theme.PillButton("Sign in", Theme.PillButton.Style.PRIMARY_GOLD).compact();
     Runnable submit = () -> {
@@ -1190,13 +1143,9 @@ final class LiveTv {
     };
     ok.addActionListener(e -> submit.run());
     mac.addActionListener(e -> submit.run());
-    footer.add(cancel);
-    footer.add(ok);
-    body.add(top, BorderLayout.NORTH);
-    body.add(mid, BorderLayout.CENTER);
-    body.add(footer, BorderLayout.SOUTH);
-    dlg.setContentPane(body);
-    dlg.setVisible(true);
+    JPanel content = Dialogs.chrome(Theme.Icon.TV, Theme.GOLD, "Stalker portal",
+        "The portal address and the MAC address your provider registered (00:1A:79:…).", mid, null, cancel, ok);
+    Dialogs.present(dlg, app.frame, content, 520, 0, ok);
   }
 
   private static JTextField xtreamField(String value, String placeholder) {
@@ -1206,16 +1155,9 @@ final class LiveTv {
   }
 
   private static void styleXtreamField(JTextField f, String placeholder) {
-    f.setBackground(Theme.SURFACE_ALT);
-    f.setForeground(Theme.TEXT);
-    f.setCaretColor(Theme.GOLD);
-    f.setFont(Theme.font(Font.PLAIN, 13.5f));
+    Dialogs.style(f);
     f.putClientProperty("placeholder", placeholder);
-    f.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
-        Theme.pad(9, 12, 9, 12)
-    ));
-    f.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+    f.setMaximumSize(new Dimension(Integer.MAX_VALUE, f.getPreferredSize().height));
     f.setAlignmentX(Component.LEFT_ALIGNMENT);
   }
 
@@ -1396,8 +1338,6 @@ final class LiveTv {
 
   private void openEpgSetupDialog() {
     JDialog dlg = new JDialog(app.frame, "Electronic Program Guide (XMLTV EPG)", true);
-    Theme.fitDialog(dlg, 560, 310);
-    dlg.setLocationRelativeTo(app.frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 14));
     body.setBackground(Theme.SURFACE);
@@ -1431,7 +1371,8 @@ final class LiveTv {
         BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true),
         Theme.pad(9, 12, 9, 12)
     ));
-    urlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+    urlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, urlField.getPreferredSize().height));
+    urlField.setAlignmentX(Component.LEFT_ALIGNMENT);
     mid.add(urlField);
     mid.add(Box.createVerticalStrut(12));
 
@@ -1443,7 +1384,7 @@ final class LiveTv {
     infoLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
     mid.add(infoLbl);
 
-    JPanel actionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 12));
+    JPanel actionsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 12));
     actionsRow.setOpaque(false);
     actionsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
     Theme.PillButton uploadBtn = new Theme.PillButton("Upload .xml / .xml.gz", Theme.PillButton.Style.OUTLINE)
@@ -1492,8 +1433,7 @@ final class LiveTv {
     }
     mid.add(actionsRow);
 
-    JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-    footer.setOpaque(false);
+    JPanel footer = Dialogs.footer();
     Theme.PillButton cancel = new Theme.PillButton("Close", Theme.PillButton.Style.OUTLINE).compact();
     cancel.addActionListener(e -> dlg.dispose());
     Theme.PillButton load = new Theme.PillButton("Load EPG URL", Theme.PillButton.Style.PRIMARY_GOLD).compact();
@@ -1515,6 +1455,8 @@ final class LiveTv {
     body.add(mid, BorderLayout.CENTER);
     body.add(footer, BorderLayout.SOUTH);
     dlg.setContentPane(body);
+    Theme.fitDialog(dlg, 560, 0);
+    dlg.setLocationRelativeTo(app.frame);
     dlg.setVisible(true);
   }
 
@@ -1523,8 +1465,6 @@ final class LiveTv {
     List<XmltvEpg.Programme> progs = epgGuide.upcoming(c.tvgId(), c.tvgName(), c.name(), now, 24);
 
     JDialog dlg = new JDialog(app.frame, c.name() + " — TV Guide", true);
-    Theme.fitDialog(dlg, 540, 560);
-    dlg.setLocationRelativeTo(app.frame);
 
     JPanel body = new JPanel(new BorderLayout(0, 14));
     body.setBackground(Theme.SURFACE);
@@ -1539,7 +1479,7 @@ final class LiveTv {
     nameLbl.setFont(Theme.font(Font.BOLD, 19f));
     nameLbl.setForeground(Theme.TEXT);
     JLabel subLbl = new JLabel(Theme.plain((c.group() == null || c.group().isBlank() ? "Live TV" : c.group())
-        + "  \u00B7  " + progs.size() + " upcoming programme" + (progs.size() == 1 ? "" : "s")));
+        + "  \u00B7  " + I18n.display(progs.size() + " upcoming programmes")));
     subLbl.setFont(Theme.font(Font.PLAIN, 12.5f));
     subLbl.setForeground(Theme.TEXT_MUTED);
     titles.add(nameLbl);
@@ -1697,6 +1637,8 @@ final class LiveTv {
     body.add(footer, BorderLayout.SOUTH);
 
     dlg.setContentPane(body);
+    Theme.fitDialog(dlg, 540, 560);
+    dlg.setLocationRelativeTo(app.frame);
     dlg.setVisible(true);
   }
 
@@ -1928,25 +1870,9 @@ final class LiveTv {
 
   private void addStreamUrl() {
     JDialog dlg = new JDialog(app.frame, "Add Live Stream URL", true);
-    Theme.fitDialog(dlg, 480, 195);
-    dlg.setLocationRelativeTo(app.frame);
-    JPanel body = new JPanel(new BorderLayout(0, 12));
-    body.setBackground(Theme.SURFACE);
-    body.setBorder(Theme.pad(20, 22, 18, 22));
-    JLabel h = new JLabel("Play a direct live stream URL");
-    h.setFont(Theme.font(Font.BOLD, 17f));
-    h.setForeground(Theme.TEXT);
-    JTextField tf = CosmiStream.placeholderField("");
-    tf.setBackground(Theme.SURFACE_ALT);
-    tf.setForeground(Theme.TEXT);
-    tf.setCaretColor(Theme.GOLD);
-    tf.setFont(Theme.font(Font.PLAIN, 13.5f));
+    JTextField tf = Dialogs.style(CosmiStream.placeholderField(""));
     tf.putClientProperty("placeholder", "https://example.com/live/stream.m3u8");
-    tf.setBorder(BorderFactory.createCompoundBorder(
-        BorderFactory.createLineBorder(Theme.BORDER_STRONG, 1, true), Theme.pad(8, 12, 8, 12)));
-    JPanel foot = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-    foot.setOpaque(false);
-    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.GLASS).compact();
     cancel.addActionListener(e -> dlg.dispose());
     Theme.PillButton add = new Theme.PillButton("Add & Play", Theme.PillButton.Style.PRIMARY_GOLD).compact();
     Runnable submit = () -> {
@@ -1966,13 +1892,9 @@ final class LiveTv {
     };
     add.addActionListener(e -> submit.run());
     tf.addActionListener(e -> submit.run());
-    foot.add(cancel);
-    foot.add(add);
-    body.add(h, BorderLayout.NORTH);
-    body.add(tf, BorderLayout.CENTER);
-    body.add(foot, BorderLayout.SOUTH);
-    dlg.setContentPane(body);
-    dlg.setVisible(true);
+    JPanel content = Dialogs.chrome(Theme.Icon.LINK, Theme.GOLD, "Play a direct live stream URL",
+        null, Dialogs.natural(tf), null, cancel, add);
+    Dialogs.present(dlg, app.frame, content, 480, 0, add);
   }
 
   private void loadPluto() {

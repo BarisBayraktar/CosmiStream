@@ -22,12 +22,14 @@ internal object ImdbPosters {
     private val V1 = Regex("""\._V1_.*\.jpg$""")
     private val memory = ConcurrentHashMap<String, String>()
     private val basicsMemory = ConcurrentHashMap<String, Basics>()
+    private val kindMemory = ConcurrentHashMap<String, String>()
     @Volatile private var table: KvFile? = null
     /** Where the lookups were kept before [init]'s file; only read to move them. */
     @Volatile var store: SharedPreferences? = null
 
     private const val OLD_PREFS = "cosmistream_imdb_posters"
     private const val BASICS = "basics."
+    private const val KIND = "kind."
 
     /** Once per process, from the application. Cheap: the file is read on first use (or by [preload]). */
     fun init(context: Context) {
@@ -112,6 +114,19 @@ internal object ImdbPosters {
         return basicsMemory[id]
     }
 
+    /** Whether IMDb lists [id] as a series; null when it can't be reached or doesn't say. Kept across runs. */
+    fun isSeries(id: String, userAgent: String): Boolean? {
+        val key = KIND + id
+        val kind = table?.get(key) ?: kindMemory[id] ?: run {
+            lookup(id, userAgent)
+            kindMemory[id]
+        }
+        return kind?.let(::isSeriesKind)
+    }
+
+    /** IMDb's own kinds: "movie", "tvMovie", "short", "video", "tvSeries", "tvMiniSeries", "tvEpisode"... */
+    fun isSeriesKind(kind: String): Boolean = kind == "tvSeries" || kind == "tvMiniSeries"
+
     /** One request answers both questions: the poster and the basics of [id] are remembered. False when it failed. */
     private fun lookup(id: String, userAgent: String): Boolean {
         try {
@@ -124,6 +139,8 @@ internal object ImdbPosters {
                     if (e.optString("id") != id) continue
                     val image = e.optJSONObject("i")?.optString("imageUrl")?.takeIf { it.startsWith("https://") }
                     if (image != null && found == "-") found = image
+                    val kind = e.optString("qid")
+                    if (kind.isNotEmpty()) { kindMemory[id] = kind; table?.put(KIND + id, kind) }
                     val name = e.optString("l").trim()
                     if (basics == null && name.isNotEmpty()) basics = Basics(name, e.optInt("y", 0), image)
                 }

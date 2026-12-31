@@ -111,10 +111,14 @@ internal object YtDlp {
     fun ensureInit(ctx: Context) = synchronized(KodiRuntime.pythonInitLock) {
         if (ready) return@synchronized
         val app = ctx.applicationContext
-        explaining { YoutubeDL.getInstance().init(app) }
+        explaining {
+            PackedTools.preparePython(app)
+            YoutubeDL.getInstance().init(app)
+        }
         // youtubedl-android's ffmpeg (reached by reflection, so a build without it still runs: single-file downloads).
         val ffmpeg = runCatching { Class.forName("com.yausername.ffmpeg.FFmpeg") }.getOrNull()
         ffmpegReady = ffmpeg != null && runCatching {
+            PackedTools.prepareFfmpeg(app)
             val inst = ffmpeg.getMethod("getInstance").invoke(null)
             ffmpeg.getMethod("init", Context::class.java).invoke(inst, app)
             ffmpegRuns(app)

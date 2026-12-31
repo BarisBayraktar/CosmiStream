@@ -284,13 +284,29 @@
           : null
       ]));
     page('about', 'About');
+    var availVer = CS.update && CS.update.available();
+    var availNotes = availVer ? CS.update.notes() : '';
+    var updateCard = availVer ? el('div.update-card', null, [
+      el('div.update-card-head', null, [
+        el('div.update-card-title', { text: CS.t('CosmiStream {0} is available.').replace('{0}', availVer) }),
+        el('div.ver-capsule', null, [
+          el('span.ver-old', { text: 'v' + CS.VERSION }),
+          el('span.ver-arrow', { text: '\u2192' }),
+          el('span.ver-new', { text: 'v' + availVer })
+        ])
+      ]),
+      el('p.set-about', { text: CS.update.howTo() }),
+      availNotes ? el('div.update-card-notes', null, [
+        el('div.update-card-notes-title', { text: CS.t('What\'s new') }),
+        CS.update.renderNotes(availNotes)
+      ]) : null,
+      availNotes ? el('div.set-line', null, [
+        CS.ui.button(CS.t('What\'s new'), function () { CS.update.openWhatsNew(); }, 'primary')
+      ]) : null
+    ]) : null;
     add(section(CS.t('About'), null, [
       el('p.set-about', { text: 'CosmiStream TV ' + CS.VERSION + ' · ' + CS.platform.name }),
-      (CS.update && CS.update.available())
-        ? el('p.set-about', { text: CS.t('CosmiStream {0} is available.').replace('{0}', CS.update.available()) + ' ' + CS.update.howTo() })
-        : null,
-      (CS.update && CS.update.notes()) ? el('p.set-hint', { text: CS.t('What\'s new') }) : null,
-      (CS.update && CS.update.notes()) ? el('p.set-about.set-notes', { text: CS.update.notes() }) : null,
+      updateCard,
       el('p.set-about', { text: CS.t('Free software under the GNU GPL v3 or later. Includes hls.js (Apache-2.0).') }),
       el('p.set-about', { text: CS.t('Metadata from Cinemeta. CosmiStream hosts no content.') })
     ]));

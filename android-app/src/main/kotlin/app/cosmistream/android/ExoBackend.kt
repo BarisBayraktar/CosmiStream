@@ -277,6 +277,24 @@ internal class ExoBackend(
         subtitleView.setApplyEmbeddedFontSizes(false)
     }
 
+    /** The decoded video is Dolby Vision. */
+    val dolbyVision: Boolean get() = !released && player.videoFormat?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
+
+    val videoMime: String? get() = if (released) null else player.videoFormat?.sampleMimeType
+
+    /** The video is there, but neither the file nor the decoder says which colours it has. */
+    val colorsUnknown: Boolean get() = !released && player.videoFormat?.let {
+        val t = it.colorInfo?.colorTransfer
+        t == null || t == androidx.media3.common.Format.NO_VALUE
+    } == true
+
+    /** "pq", "hlg" or "" (SDR / not known yet), as mpv names them. */
+    val gamma: String get() = when (if (released) null else player.videoFormat?.colorInfo?.colorTransfer) {
+        C.COLOR_TRANSFER_ST2084 -> "pq"
+        C.COLOR_TRANSFER_HLG -> "hlg"
+        else -> ""
+    }
+
     /**
      * Settings → Video & HDR Pipeline → Match frame rate: the panel follows the selected video track (TvPicture).
      * Format.NO_VALUE (-1) and unknown rates leave the display as it is; the same rate again changes nothing.

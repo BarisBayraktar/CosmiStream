@@ -27,6 +27,7 @@ appimagetool
 
 # Local screen recordings & screenshots
 /*.mkv
+/screen-*.mp4
 /Screenshot_*.png
 /Screenshot_*.jpg
 

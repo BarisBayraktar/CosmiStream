@@ -120,6 +120,11 @@ jobs:
              android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-x86_64.apk \
              android-app/build/outputs/apk/tv/release/CosmiStream-TV-*-x86.apk apks/
           ls -l apks
+      - name: Check the APKs for miscompiled methods
+        run: |
+          set -eu
+          dexdump=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          python3 packaging/check-dex.py "$dexdump" apks/android-app-arm64-v8a-release.apk apks/CosmiStream-TV-*-arm64.apk
       - name: Check that the Kodi add-ons' Python library is precompiled
         run: |
           set -eu
@@ -231,7 +236,7 @@ jobs:
       - name: Bundle minimal Java 17 runtime for AppImage
         run: |
           jlink \
-            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,jdk.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
             --strip-debug \
             --no-man-pages \
             --no-header-files \
@@ -484,7 +489,7 @@ jobs:
           python3 -I packaging/natives/make-jar.py natives-out/linux-arm64/libtorrent4j.so arm64 \
             "$RUNNER_TEMP/libtorrent4j-linux-arm64-2.1.0-35.jar"
           jlink \
-            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
+            --add-modules java.base,java.desktop,java.net.http,java.xml,java.logging,jdk.crypto.ec,jdk.charsets,jdk.unsupported,java.management,jdk.management,java.scripting,java.sql,java.naming,jdk.dynalink,jdk.localedata,jdk.httpserver \
             --strip-debug --no-man-pages --no-header-files --compress=2 --output "$RUNNER_TEMP/jre"
           JRE="$RUNNER_TEMP/jre" LT4J_JAR="$RUNNER_TEMP/libtorrent4j-linux-arm64-2.1.0-35.jar" packaging/build-portable.sh
       - name: Check that the app starts and torrents load

@@ -73,7 +73,7 @@ public final class CloudStreamBridge implements CloudStreamEngine {
 
   private record Loaded(List<MainAPI> apis, URLClassLoader loader) {}
 
-  /** Bump when the DEX → JVM translation changes, so cached translations are rebuilt. */
+  /** Bump when the DEX → JVM translation changes, so cached translations are rebuilt (with SandboxedCloudStreamEngine.CONVERSION). */
   private static final String CONVERSION_FORMAT = "c2";
 
   private final Map<String, Loaded> loaded = new ConcurrentHashMap<>();
@@ -277,7 +277,7 @@ public final class CloudStreamBridge implements CloudStreamEngine {
   }
 
   /** How long after the latest link findLinks stops waiting for more. */
-  private static final long LINKS_QUIET_MS = 6_000;
+  private static final long LINKS_QUIET_MS = 2_500;
 
   /** A link as the plugin reported it; its subtitles may still arrive until it is returned. */
   private record Pending(ExtractorLink link, String dub, List<Subtitle> subs, String matchedTitle) {
@@ -312,16 +312,60 @@ public final class CloudStreamBridge implements CloudStreamEngine {
 
   private void collect(MainAPI api, List<String> titles, String year, boolean isSeries, Integer season, Integer episode,
                        List<Pending> out, AtomicLong lastLinkAt, Consumer<String> log) throws Throwable {
-    // 1. Search every title variant at once (each was a full round trip, one after another) and keep the
-    //    best-scoring result; ties go to the earlier query, as before.
+    // 1. Search every title variant at once (each was a full round trip, one after another) and rank the results;
+    //    ties go to the earlier query, as before. Nothing fits: once more with the year, for sites that rank badly.
     Set<String> tried = new LinkedHashSet<>();
     List<String> queries = new ArrayList<>();
     for (String title : titles) {
       for (String q : queriesFor(title)) if (tried.add(q.toLowerCase(Locale.ROOT))) queries.add(q);
     }
+    Throwable[] searchError = {null};
+    List<Candidate> found = rank(api, queries, titles, year, isSeries, searchError, log);
+    if (found.isEmpty() && year != null && year.length() >= 4 && !titles.isEmpty()) {
+      found = rank(api, List.of(titles.get(0).trim() + " " + year.substring(0, 4)), titles, year, isSeries, searchError, log);
+    }
+    if (found.isEmpty()) {
+      if (searchError[0] != null) throw searchError[0];
+      throw new IOException("no matching title on " + host(api.getMainUrl()));
+    }
+    // The best match, then the next ones when it has nothing to play (a dead page, another upload of the film).
+    Throwable first = null;
+    long since = System.currentTimeMillis();
+    for (Candidate c : found.subList(0, Math.min(MAX_CANDIDATES, found.size()))) {
+      if (first != null && c.score() < found.get(0).score() - 15) break; // clearly another title
+      if (first != null && System.currentTimeMillis() - since > NEXT_CANDIDATE_MS) break;
+      try {
+        open(api, c.result(), isSeries, season, episode, out, lastLinkAt, log);
+        return;
+      } catch (InterruptedException | java.util.concurrent.CancellationException e) {
+        throw e;
+      } catch (Throwable e) {
+        if (!out.isEmpty()) return;
+        if (e instanceof OutOfMemoryError) throw e;
+        log.accept(api.getName() + ":   " + e.getMessage());
+        if (first == null) first = e;
+      }
+    }
+    throw first;
+  }
+
+  private static final int MAX_CANDIDATES = 3;
+
+  /** How long the other queries may still answer once one found the exact title. */
+  private static final long SURE_WAIT_MS = 700;
+  /** After this, a match without links isn't followed by the next one. */
+  private static final long NEXT_CANDIDATE_MS = 12_000;
+
+  private record Candidate(SearchResponse result, int score, int query) {}
+
+  /** The results of all [queries] that fit the title, best first; each page once. */
+  private List<Candidate> rank(MainAPI api, List<String> queries, List<String> titles, String year, boolean isSeries,
+                               Throwable[] searchError, Consumer<String> log) throws InterruptedException {
+    // Read as they answer: one slow query (a title in another language) must not hold up a match already found.
+    var answers = new java.util.concurrent.ExecutorCompletionService<List<? extends SearchResponse>>(pool);
     List<Future<List<? extends SearchResponse>>> pending = new ArrayList<>();
     for (String q : queries) {
-      pending.add(pool.submit(() -> {
+      pending.add(answers.submit(() -> {
         try {
           return search(api, q);
         } catch (Exception | Error e) {
@@ -331,24 +375,28 @@ public final class CloudStreamBridge implements CloudStreamEngine {
         }
       }));
     }
-    SearchResponse best = null;
-    int bestScore = 0;
-    Throwable searchError = null;
+    List<Candidate> fits = new ArrayList<>();
+    Set<String> pages = new java.util.HashSet<>();
     List<String> ranked = new ArrayList<>(); // "score name (year) url", for the trace
     try {
-      for (int i = 0; i < queries.size(); i++) {
+      boolean sure = false; // the exact name, and the year where the site gives one
+      for (int n = 0; n < queries.size(); n++) {
+        Future<List<? extends SearchResponse>> answer = sure ? answers.poll(SURE_WAIT_MS, TimeUnit.MILLISECONDS) : answers.take();
+        if (answer == null) break;
+        int i = pending.indexOf(answer);
         List<? extends SearchResponse> results;
         try {
-          results = pending.get(i).get();
+          results = answer.get();
         } catch (java.util.concurrent.ExecutionException e) {
-          if (searchError == null) searchError = e.getCause() == null ? e : e.getCause();
+          if (searchError[0] == null) searchError[0] = e.getCause() == null ? e : e.getCause();
           continue;
         }
         log.accept(api.getName() + ": " + results.size() + " results for \"" + queries.get(i) + "\"");
         for (SearchResponse r : results) {
           int s = 0;
           for (String t : titles) s = Math.max(s, score(r, t, year, isSeries));
-          if (s > bestScore) { bestScore = s; best = r; }
+          if (s >= 55 && pages.add(String.valueOf(r.getUrl()))) fits.add(new Candidate(r, s, i));
+          if (s >= 100) sure = true;
           if (s > 0) {
             Integer y = yearOf(r);
             ranked.add(String.format("%03d", s) + " \"" + r.getName() + "\"" + (y == null ? "" : " (" + y + ")")
@@ -361,9 +409,13 @@ public final class CloudStreamBridge implements CloudStreamEngine {
     } finally {
       for (Future<?> f : pending) f.cancel(true); // on cancellation of the whole search
     }
-    if (best == null && searchError != null) throw searchError;
-    if (best == null || bestScore < 55) throw new IOException("no matching title on " + host(api.getMainUrl()));
-    SearchResponse match = best;
+    fits.sort(java.util.Comparator.comparingInt((Candidate c) -> -c.score()).thenComparingInt(Candidate::query)); // ties: the earlier query
+    return fits;
+  }
+
+  /** Opens one search result and collects its links; throws when it has none. */
+  private void open(MainAPI api, SearchResponse match, boolean isSeries, Integer season, Integer episode,
+                    List<Pending> out, AtomicLong lastLinkAt, Consumer<String> log) throws Throwable {
     log.accept(api.getName() + ": matched \"" + match.getName() + "\" (" + match.getUrl() + ")");
 
     // 2. Load it and pick the data string for the movie / episode.
@@ -452,6 +504,10 @@ public final class CloudStreamBridge implements CloudStreamEngine {
   private static final Set<String> SEQUEL_WORDS = Set.of("part", "chapter", "two", "three", "four", "five", "ii", "iii",
       "iv", "2", "3", "4", "5", "6", "bolum", "iki", "uc", "dort", "returns", "reloaded", "resurrection");
 
+  /** Words of an upload that isn't the film itself. */
+  private static final Set<String> EXTRA_WORDS = Set.of("trailer", "teaser", "clip", "review", "podcast", "soundtrack",
+      "commentary", "fragman", "episode");
+
   private static int score(SearchResponse r, String title, String year, boolean isSeries) {
     String target = norm(title);
     if (target.isEmpty()) return 0;
@@ -482,6 +538,10 @@ public final class CloudStreamBridge implements CloudStreamEngine {
       s = meaningful > 0 && hits == meaningful ? 60 : 0;
     }
     if (s == 0 || s == 100) return s;
+    // A trailer or clip only when nothing better turns up.
+    for (String w : nameNoYear.split(" ")) {
+      if (EXTRA_WORDS.contains(w) && !(" " + target + " ").contains(" " + w + " ")) return Math.max(1, s - 40);
+    }
     // "Dune Part Three" for "Dune": the extra words make it a sequel, not the film asked for.
     Set<String> wanted = new java.util.HashSet<>(List.of(target.split(" ")));
     for (String w : nameNoYear.split(" ")) {

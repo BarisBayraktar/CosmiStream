@@ -1826,3 +1826,51 @@ Seekable	탐색 가능
 Output	출력
 Waiting for peer statistics	피어 통계 대기 중
 Finished	완료됨
+You share while you watch	시청하는 동안 공유됩니다
+While it plays or downloads, your device also uploads to other people.	재생하거나 다운로드하는 동안 기기가 다른 사람에게 업로드도 합니다.
+Your IP address is visible	IP 주소가 공개됩니다
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	이 토렌트를 공유하는 모든 사람과 이를 모니터링하는 사람이 볼 수 있습니다. 신뢰하는 VPN 사용을 고려하세요.
+Make sure you may watch it	시청해도 되는지 확인하세요
+HDR: Auto	HDR: 자동
+HDR: Always on	HDR: 항상 켜기
+HDR: Tone map	HDR: 톤 매핑
+HDR: Off (SDR)	HDR: 끄기 (SDR)
+Sends HDR to the screen as it is	HDR을 그대로 화면에 보냅니다
+Adapts HDR to what the screen can show	화면 성능에 맞게 HDR을 조정합니다
+Always shows HDR video as SDR	HDR 동영상을 항상 SDR로 표시합니다
+HDR when the screen supports it	화면이 지원하면 HDR
+This screen doesn't report HDR support	이 화면은 HDR 지원을 보고하지 않습니다
+HDR can't be changed for this video	이 동영상에서는 HDR을 변경할 수 없습니다
+Download video	동영상 다운로드
+Download subtitles	자막 다운로드
+Keeps downloading while you watch	시청하는 동안 계속 다운로드합니다
+Choose the ones to save	저장할 자막을 선택하세요
+Looking up the title…	제목을 찾는 중…
+Needs the title's IMDb id	제목의 IMDb ID가 필요합니다
+Subtitles saved to	자막 저장 위치:
+Couldn't save the subtitles	자막을 저장하지 못했습니다
+Local profile · 1 profile	로컬 프로필 · 1개
+Community repositories	커뮤니티 저장소
+Hide community repositories	커뮤니티 저장소 숨기기
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	자원봉사자들이 작성하는 CloudStream 위키의 목록입니다. CosmiStream은 이 저장소들을 확인하지 않으며, 일부는 허가 없이 영화와 시리즈를 제공합니다.
+Loading community repositories…	커뮤니티 저장소 불러오는 중…
+Couldn't load the CloudStream wiki	CloudStream 위키를 불러올 수 없습니다
+The wiki warns about unwanted features in this repository	위키가 이 저장소의 원치 않는 기능에 대해 경고합니다
+Added	추가됨
+This removes the profile and its photo from this device.	이 기기에서 프로필과 프로필 사진을 삭제합니다.
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	CloudStream 플러그인과 Kodi 애드온은 제3자가 만든 프로그램입니다. CosmiStream 안에서 실행되며 계정, 네트워크, 시청 내용에 접근할 수 있습니다. CosmiStream은 이를 검토하지 않습니다.\n\n신뢰할 수 있는 출처의 저장소와 애드온만 추가하세요.
+Repository	저장소
+Warning	경고
+External player	외부 플레이어
++ Add URL	+ URL 추가
+Online (Built-in)	온라인(내장)
+‹ Prev CH	‹ 이전 채널
+Autoplay: on	자동 재생: 켬
+Autoplay: off	자동 재생: 끔
+Next video	다음 동영상
+Sponsor	스폰서
+views	조회수
+watching	시청 중
+subscribers	구독자
+videos	동영상
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	Google 계정을 사용하지 않습니다. 구독, 기록, 나중에 볼 동영상은 이 기기에만 저장됩니다. 동영상은 광고 없이 YouTube에서 직접 재생되며, 연령 제한, 회원 전용, 지역 차단 동영상은 재생되지 않습니다.

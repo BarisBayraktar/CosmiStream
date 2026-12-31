@@ -10,14 +10,15 @@
 # Android 12 has no 32-bit ARM emulator image, so it is Android TV 12 (API 31) on x86 with the app's x86 APK: the
 # same 32-bit address space and heap limits as armeabi-v7a, which is what matters for memory crashes.
 # Settings: HEAP_MB (Java heap for largeHeap apps, default 384), RAM_MB (4096), CORES (4),
-# SLOW_CORES=1 (hybrid Intel: run on the E-cores, closer to a Cortex-A53).
+# SLOW_CORES=1 (hybrid Intel: run on the E-cores, closer to a Cortex-A53), PORT (5554), AVD (its name: with
+# another name and port a second one runs beside the first, e.g. AVD=CosmiStream-H618-2 PORT=5556).
 # Needs KVM (/dev/kvm) and a display. Uses the SDK in .tools/ when present (. .tools/env.sh), else ANDROID_HOME.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$ROOT/.tools/env.sh" ] && . "$ROOT/.tools/env.sh"
 : "${ANDROID_HOME:?set ANDROID_HOME (or create .tools/env.sh)}"
 
-AVD=CosmiStream-H618
+AVD="${AVD:-CosmiStream-H618}"
 IMAGE="system-images;android-31;android-tv;x86" # Google's current revision: sdkmanager has no way to pin it
 HEAP_MB="${HEAP_MB:-384}"
 RAM_MB="${RAM_MB:-4096}"
@@ -34,7 +35,10 @@ APK="${1:-}"
 [ -w /dev/kvm ] || die "/dev/kvm isn't usable: 'sudo modprobe kvm_intel' (and stop VirtualBox / the macOS VM first)"
 
 if [ ! -d "$ANDROID_HOME/system-images/android-31/android-tv/x86" ] || ! command -v emulator >/dev/null; then
-  yes | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
+  echo "Downloading the Android TV image (about 1 GB, once)..."
+  # "yes" is cut off (SIGPIPE) when sdkmanager ends, which pipefail would take for a failure: look at the result instead.
+  yes 2>/dev/null | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null || true
+  [ -f "$ANDROID_HOME/system-images/android-31/android-tv/x86/system.img" ] || die "the Android TV image didn't download"
 fi
 
 # Where avdmanager keeps AVDs: ANDROID_AVD_HOME, else ANDROID_USER_HOME/avd (.tools/env.sh sets that), else ~/.android.
@@ -66,8 +70,11 @@ if [ "${SLOW_CORES:-0}" = 1 ] && [ -r /sys/devices/cpu_atom/cpus ] && command -v
   pin=(taskset -c "$(cat /sys/devices/cpu_atom/cpus)")
   echo "Running on the E-cores $(cat /sys/devices/cpu_atom/cpus) (slower, closer to a Cortex-A53)."
 fi
-LOG="${TMPDIR:-/tmp}/cosmistream-h618-emulator.log"
-"${pin[@]}" emulator -avd "$AVD" -no-snapshot-save -no-boot-anim >"$LOG" 2>&1 &
+LOG="${TMPDIR:-/tmp}/cosmistream-$AVD.log"
+# Its own port and serial, so other connected devices and emulators don't get in the way.
+PORT="${PORT:-5554}"
+export ANDROID_SERIAL="emulator-$PORT"
+"${pin[@]}" emulator -avd "$AVD" -port "$PORT" -no-snapshot-save -no-boot-anim >"$LOG" 2>&1 &
 EMU=$!
 echo "Starting the emulator (first boot takes a few minutes; its output: $LOG)…"
 # Wait for the boot, but stop with the emulator's own error if it exits instead.

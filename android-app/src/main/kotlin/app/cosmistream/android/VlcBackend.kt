@@ -78,6 +78,7 @@ internal class VlcBackend(
             listOfNotNull(AudioLanguages.deviceLanguage(), "eng")
         })
         opts += "--audio-language=" + audioLangs.joinToString(",")
+        PackedTools.loadVlc(context.applicationContext)
         libVLC = LibVLC(context.applicationContext, opts)
         mediaPlayer = MediaPlayer(libVLC)
         // Surround off: OpenSL ES takes stereo only, so libVLC mixes down to it.
@@ -364,7 +365,8 @@ internal class VlcBackend(
         mediaPlayer.videoTracks?.forEach { td ->
             if (td.id >= 0) {
                 list += MpvPlayer.Track(
-                    type = "video", id = td.id, lang = null, title = td.name, codec = null,
+                    type = "video", id = td.id, lang = null, title = td.name,
+                    codec = if (fileLoaded && td.id == curVid) runCatching { mediaPlayer.currentVideoTrack?.let { fourccName(it.fourcc) } }.getOrNull() else null,
                     selected = td.id == curVid, isDefault = false, forced = false, external = false,
                     width = null, height = null, channels = null, sampleRate = null, fps = null,
                 )

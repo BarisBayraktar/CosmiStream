@@ -225,6 +225,8 @@ final class KWinVideoOverlay implements WaylandVideoPlacer {
           mpv.noBorder = true;
           place();
           restack();
+          // It opened with the keyboard: CosmiStream wouldn't notice when another app is used, and left its controls up.
+          if ((workspace.activeWindow || workspace.activeClient) === mpv) activated(mpv);
         }
         function activated(w) {
           if (!w || !app) return;

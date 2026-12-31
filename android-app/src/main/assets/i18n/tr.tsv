@@ -1110,3 +1110,52 @@ Seekable	Sarılabilir
 Output	Çıkış
 Waiting for peer statistics	Eş istatistikleri bekleniyor
 Finished	Tamamlandı
+You share while you watch	İzlerken paylaşırsınız
+While it plays or downloads, your device also uploads to other people.	Oynatılırken veya indirilirken cihazınız başkalarına da veri yükler.
+Your IP address is visible	IP adresiniz görünür
+Everyone sharing this torrent can see it, and so can anyone monitoring it. Consider using a VPN you trust.	Bu torrenti paylaşan herkes ve trafiği takip eden herhangi biri görebilir. Güvendiğiniz bir VPN kullanmayı düşünün.
+Make sure you may watch it	İzleme hakkınız olduğundan emin olun
+HDR: Auto	HDR: Otomatik
+HDR: Always on	HDR: Her zaman açık
+HDR: Tone map	HDR: Ton eşleme
+HDR: Off (SDR)	HDR: Kapalı (SDR)
+Sends HDR to the screen as it is	HDR'yi ekrana olduğu gibi gönderir
+Adapts HDR to what the screen can show	HDR'yi ekranın gösterebildiğine uyarlar
+Always shows HDR video as SDR	HDR videoyu her zaman SDR olarak gösterir
+HDR when the screen supports it	Ekran destekliyorsa HDR
+This screen doesn't report HDR support	Bu ekran HDR desteği bildirmiyor
+HDR can't be changed for this video	Bu videoda HDR değiştirilemiyor
+Download video	Videoyu indir
+Download subtitles	Altyazı indir
+Keeps downloading while you watch	Siz izlerken inmeye devam eder
+Choose the ones to save	Kaydedilecekleri seçin
+Looking up the title…	Başlık aranıyor…
+Needs the title's IMDb id	Başlığın IMDb kimliği gerekli
+Subtitles saved to	Altyazı şuraya kaydedildi:
+Couldn't save the subtitles	Altyazı kaydedilemedi
+Local profile · 1 profile	Yerel profil · 1 profil
+Community repositories	Topluluk depoları
+Hide community repositories	Topluluk depolarını gizle
+From the CloudStream wiki, written by volunteers. CosmiStream doesn't check these repositories, and some offer films and series without permission.	Gönüllülerin yazdığı CloudStream wikisinden. CosmiStream bu depoları denetlemez; bazıları izinsiz film ve dizi sunar.
+Loading community repositories…	Topluluk depoları yükleniyor…
+Couldn't load the CloudStream wiki	CloudStream wikisi yüklenemedi
+The wiki warns about unwanted features in this repository	Wiki, bu depodaki istenmeyen özellikler konusunda uyarıyor
+Added	Eklendi
+This removes the profile and its photo from this device.	Bu, profili ve fotoğrafını bu cihazdan kaldırır.
+CloudStream plugins and Kodi add-ons are programs written by third parties. They run inside CosmiStream and can access your accounts, your network and what you watch. CosmiStream does not review them.\n\nOnly add repositories and add-ons from sources you trust.	CloudStream eklentileri ve Kodi eklentileri üçüncü tarafların yazdığı programlardır. CosmiStream içinde çalışırlar; hesaplarınıza, ağınıza ve izlediklerinize erişebilirler. CosmiStream bunları incelemez.\n\nYalnızca güvendiğiniz kaynaklardan depo ve eklenti ekleyin.
+Repository	Depo
+Warning	Uyarı
+‹ Prev CH	‹ Önceki KN
++ Add URL	+ URL ekle
+Online (Built-in)	Çevrimiçi (Yerleşik)
+External player	Harici oynatıcı
+Open in external player	Harici oynatıcıda aç
+Autoplay: on	Otomatik oynatma: açık
+Autoplay: off	Otomatik oynatma: kapalı
+Next video	Sonraki video
+Sponsor	Sponsor
+views	görüntüleme
+watching	izleyici
+subscribers	abone
+videos	video
+No Google account is used: subscriptions, history and Watch later stay on this device. Videos stream straight from YouTube without ads; age-restricted, members-only and region-blocked videos are not played.	Google hesabı kullanılmaz: abonelikler, geçmiş ve Daha sonra izle bu cihazda kalır. Videolar doğrudan YouTube'dan reklamsız oynatılır; yaş sınırlı, üyelere özel ve bölgeye kapalı videolar oynatılmaz.

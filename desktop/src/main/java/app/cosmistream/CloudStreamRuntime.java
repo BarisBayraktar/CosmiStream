@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -97,7 +98,55 @@ final class CloudStreamRuntime {
       e = workers.computeIfAbsent(sourceKey(CloudStreamRepos.loadInstalled(configDir), plugin.localPath()), newWorker);
     }
     return e.findLinks(Path.of(plugin.localPath()), plugin.name(), configDir.resolve("cloudstream-classes"), titles, year,
-        isSeries, season, episode, 75_000, log);
+        isSeries, season, episode, 40_000, log);
+  }
+
+  private static final java.util.concurrent.ScheduledExecutorService PREPARE =
+      java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "cs-prepare");
+        t.setDaemon(true);
+        return t;
+      });
+  private static java.util.concurrent.ScheduledFuture<?> preparing; // guarded by PREPARE
+
+  /**
+   * Converts the installed plugins that aren't yet, in the background: after one was installed, and after the app has
+   * started. Several calls in a row (a list of plugins being installed) become one run.
+   */
+  static void prepareLater(Path configDir, long delayMs) {
+    if (!bundled() || PluginSandbox.cloudStreamInProcess()) return;
+    synchronized (PREPARE) {
+      if (preparing != null) preparing.cancel(false);
+      preparing = PREPARE.schedule(() -> prepareAll(configDir), delayMs, TimeUnit.MILLISECONDS);
+    }
+  }
+
+  private static void prepareAll(Path configDir) {
+    List<CloudStreamRepos.Plugin> all = CloudStreamRepos.loadInstalled(configDir).stream()
+        .filter(CloudStreamRepos.Plugin::isInstalled).toList();
+    if (all.isEmpty()) return;
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, all.size()), r -> {
+      Thread t = new Thread(r, "cs-prepare-plugin");
+      t.setDaemon(true);
+      return t;
+    });
+    try {
+      if (!(engine(configDir) instanceof SandboxedCloudStreamEngine)) return;
+      for (CloudStreamRepos.Plugin p : all) {
+        pool.submit(() -> {
+          try {
+            CloudStreamRepos.verifyInstalledPlugin(configDir, p);
+            workers.computeIfAbsent(sourceKey(all, p.localPath()), newWorker).prepare(Path.of(p.localPath()));
+          } catch (Exception e) {
+            System.err.println("[cloudstream] " + p.internalName() + " not converted: " + e.getMessage()); // a search says it too
+          }
+        });
+      }
+    } catch (Exception e) {
+      System.err.println("[cloudstream] plugins not converted ahead: " + e.getMessage());
+    } finally {
+      pool.shutdown();
+    }
   }
 
   /**

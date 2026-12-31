@@ -313,6 +313,21 @@ internal data class DetailsLink(val type: String, val id: String, val season: In
         /** "kitsu:12", "tmdb:5:1:2": a prefix and plain parts. */
         private val ADDON_ID = Regex("^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)+$")
 
+        /** A title in a `stremio://` link; [type] is null when the link only names an id. */
+        data class Title(val id: String, val type: String?, val season: Int?, val episode: Int?)
+
+        private val STREMIO_ID = Regex("\\b(tt\\d{5,10})\\b")
+        private val STREMIO_TYPE = Regex("/(movie|series)/tt\\d")
+        private val STREMIO_EPISODE = Regex("\\btt\\d{5,10}(?::|%3A)(\\d{1,4})(?::|%3A)(\\d{1,5})(?!\\d)", RegexOption.IGNORE_CASE)
+
+        /** `stremio:///detail/series/tt0903747/tt0903747:1:2`; the type and the episode are optional. */
+        fun parseStremio(raw: String): Title? {
+            val id = STREMIO_ID.find(raw)?.groupValues?.get(1) ?: return null
+            val ep = STREMIO_EPISODE.find(raw)?.groupValues
+            val type = if (ep != null) "series" else STREMIO_TYPE.find(raw)?.groupValues?.get(1)
+            return Title(id, type, ep?.get(1)?.toIntOrNull(), ep?.get(2)?.toIntOrNull())
+        }
+
         fun parse(uri: String?): DetailsLink? {
             if (uri == null || uri.length > 512) return null
             val u = runCatching { URI(uri) }.getOrNull() ?: return null

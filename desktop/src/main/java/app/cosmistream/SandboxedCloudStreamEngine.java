@@ -69,7 +69,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
   private final Path sandboxHome;
 
   /** How long the worker stays after the last answer, for the next search (another episode or title). */
-  private static final long IDLE_STOP_MS = 30_000;
+  private static final long IDLE_STOP_MS = 120_000;
   private static final java.util.concurrent.ScheduledExecutorService IDLE =
       java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "cs-worker-idle");
@@ -78,8 +78,21 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
       });
   private volatile long lastCallNs;
 
-  // Each worker is a JVM of its own (about 100 MB): a user with many sources must not get one for each at once.
-  static final int MAX_WORKERS = 4;
+  // Each worker is a JVM of its own (about 100 MB): a user with many sources must not get one for each at once. More on
+  // a computer with room for them: with 4, the fifth source waited for one of the first to finish.
+  static final int MAX_WORKERS = roomy() ? 6 : 4;
+
+  private static boolean roomy() { return Runtime.getRuntime().availableProcessors() >= 8 && physicalMemoryGb() >= 15; }
+
+  private static long physicalMemoryGb() {
+    try {
+      return ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean())
+          .getTotalMemorySize() >> 30;
+    } catch (RuntimeException | LinkageError e) { // not this JVM's
+      return 0;
+    }
+  }
+
   private static final Set<SandboxedCloudStreamEngine> slots = new java.util.HashSet<>(); // may have a worker
   private int users; // calls holding the slot; guarded by slots
 
@@ -102,7 +115,12 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
       });
 
   private static final Map<Path, Object> conversionLocks = new ConcurrentHashMap<>();
-  private static final Semaphore converterSlots = new Semaphore(2);
+  // Each is a JVM on one core for about 10 s (dex2jar works through the plugin's large methods): with two at a time, 69
+  // plugins took minutes, in which a search found nothing. Not more than this: ten filled a 32 GB computer's memory.
+  private static final int CONVERTERS = roomy() ? 4 : 2;
+  private static final Semaphore converterSlots = new Semaphore(CONVERTERS);
+  /** Part of a converted plugin's folder name. Raise it when CloudStreamBridge.convert or AndroidStubs writes something else. */
+  private static final String CONVERSION = "1";
   private final Set<Process> converters = ConcurrentHashMap.newKeySet();
 
   /**
@@ -205,12 +223,25 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
 
   // ---------- Conversion ----------
 
+  /** Converts the plugin now, so the first search needn't wait for it. Blocking. */
+  void prepare(Path cs3) throws Exception {
+    Path file = cs3.toAbsolutePath().normalize();
+    if (!file.startsWith(pluginsDir)) throw new IOException("Plugin is outside the plugins folder");
+    converted(file, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))), null);
+  }
+
+  /** The jars whose code decides what a conversion looks like: dex2jar and ASM. */
+  private static final Pattern CONVERTER_JAR = Pattern.compile("(?i)(^|-)(dex|d2j|asm)[-.]");
+
   /** The folder with this plugin file's JVM classes, converting it first if this runtime hasn't yet. */
   private Path converted(Path cs3, String sha, Consumer<String> log) throws Exception {
     String base = cs3.getFileName().toString().replaceFirst("\\.cs3$", "").replaceAll("[^A-Za-z0-9._-]", "_");
-    // Named after the runtime and bridge jars too, so an update converts again.
-    StringBuilder jars = new StringBuilder();
-    for (Path p : classpath) jars.append(p.getFileName()).append('\n');
+    // Named after the converter too, so a new one converts again; not after the other jars: every update of the app
+    // converted all plugins anew.
+    StringBuilder jars = new StringBuilder(CONVERSION).append('\n');
+    for (Path p : classpath) {
+      if (CONVERTER_JAR.matcher(p.getFileName().toString()).find()) jars.append(p.getFileName()).append('\n');
+    }
     String runtime = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
         .digest(jars.toString().getBytes(StandardCharsets.UTF_8))).substring(0, 12);
     Path dir = jvmCacheDir.resolve(base + "-" + sha.substring(0, 16) + "-" + runtime);
@@ -225,7 +256,9 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
       try {
         runConverter(cs3, sha, dir);
         try (var list = Files.list(dir)) { // a bridge jar without the converter exits 0 too
-          if (list.noneMatch(p -> p.toString().endsWith(".jar"))) throw new IOException("worker failed");
+          if (list.noneMatch(p -> p.toString().endsWith(".jar"))) {
+            throw new IOException("the CloudStream adapter in this build is out of date (desktop/cloudstream-bridge/build.sh)");
+          }
         }
         converted = true;
       } finally {
@@ -253,7 +286,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     req.put("cs3", cs3.toString());
     req.put("sha256", sha);
     req.put("cache", dir.toString());
-    Process p = PluginSandbox.builder(spec, workerCommand(home, false))
+    Process p = PluginSandbox.builder(spec, workerCommand(home, false, true))
         .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     converters.add(p);
     try {
@@ -263,6 +296,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
           String line;
           while ((line = readLine(in)) != null) {
             if (line.startsWith("cs-convert: ")) reason[0] = line.substring(12);
+            else if (line.contains("OutOfMemoryError")) reason[0] = "not enough memory to convert this plugin";
           }
         } catch (IOException ignored) {}
       }, "cs-converter-err");
@@ -413,7 +447,7 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     PluginSandbox.Spec spec = new PluginSandbox.Spec().ro(runtimeDir).ro(pluginsDir).ro(jvmCacheDir);
     spec.home = sandboxHome;
     boolean sni = SniBypass.enabled();
-    List<String> cmd = workerCommand(sandboxHome, sni);
+    List<String> cmd = workerCommand(sandboxHome, sni, false);
     ProcessBuilder pb = PluginSandbox.builder(spec, cmd);
     Process p = PluginSandbox.start(pb);
     Worker w = new Worker(p);
@@ -430,7 +464,8 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     return w;
   }
 
-  private List<String> workerCommand(Path home, boolean sni) {
+  /** [converter]: a short run on one core, where the full compiler and a second collector thread only cost more. */
+  private List<String> workerCommand(Path home, boolean sni, boolean converter) {
     StringBuilder cp = new StringBuilder();
     for (Path p : classpath) {
       if (cp.length() > 0) cp.append(java.io.File.pathSeparatorChar);
@@ -440,7 +475,8 @@ final class SandboxedCloudStreamEngine implements CloudStreamEngine {
     // A worker whose plugins fill its memory ends itself (the next search starts a new one). With the serial collector
     // it went on collecting garbage without end, a CPU core at 100%; the parallel one gives up when that is futile.
     return List.of(java,
-        "-Xmx1g", "-XX:+UseParallelGC", "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
+        "-Xmx1g", converter ? "-XX:+UseSerialGC" : "-XX:+UseParallelGC",
+        converter ? "-XX:TieredStopAtLevel=1" : "-XX:ParallelGCThreads=2", "-XX:+ExitOnOutOfMemoryError",
         "-XX:-UsePerfData", "-Xshare:auto",
         "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8",
         "-Duser.home=" + home, "-Djava.io.tmpdir=" + PluginSandbox.tempDir(home),

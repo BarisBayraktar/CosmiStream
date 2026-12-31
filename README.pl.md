@@ -218,6 +218,18 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.5**
+
+- **Mniejsze aplikacje na Androida**: aplikacja na telefon jest mniejsza o około 37 MB, a na Android TV o około 15
+  MB.
+- **Wznawianie z ekranu głównego**: po ukończonym odcinku następny startuje z tego samego źródła.
+- **Zewnętrzny odtwarzacz**: osobny przycisk w odtwarzaczu na komputerze i Androidzie. Na telefonach odtwarzacz ma
+  mniej przycisków i panel z kartami; synchronizacja, obraz i HDR są pod Więcej.
+- **Oznaczenie HDR**: odtwarzacz pokazuje HDR10, HDR10+, HLG lub Dolby Vision.
+- Repozytoria CloudStream społeczności w Marketplace; listy źródeł nie tracą już pozycji po ponownym otwarciu
+  tytułu.
+- Nowe okna aktualizacji, nowości i komunikatów oraz wiele tłumaczeń.
+
 **0.7.4**
 
 - **Dodatki z dala od twoich danych**: na Androidzie wtyczki CloudStream działają w odizolowanym procesie, podobnie

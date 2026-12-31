@@ -210,6 +210,17 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.5**
+
+- **Applications Android plus légères** : environ 37 Mo de moins sur téléphone et 15 Mo sur Android TV.
+- **Reprise depuis l'accueil** : après un épisode terminé, le suivant démarre depuis la même source.
+- **Lecteur externe** : un bouton dédié dans le lecteur, sur ordinateur et Android. Sur téléphone, le lecteur a
+  moins de boutons et un panneau à onglets ; synchronisation, image et HDR sont sous Plus.
+- **Badge HDR** : le lecteur indique HDR10, HDR10+, HLG ou Dolby Vision.
+- Dépôts CloudStream de la communauté dans le Marketplace ; les listes de sources ne perdent plus d'entrées à la
+  réouverture d'un titre.
+- Nouvelles fenêtres de mise à jour, de nouveautés et de messages, et de nombreuses traductions.
+
 **0.7.4**
 
 - **Les extensions restent à l'écart de vos données** : sur Android, les plugins CloudStream s'exécutent dans un

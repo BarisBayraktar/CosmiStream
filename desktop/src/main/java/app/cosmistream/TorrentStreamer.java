@@ -634,6 +634,17 @@ final class TorrentStreamer {
     return sb.toString();
   }
 
+  /** The trackers named in a magnet link. */
+  static List<String> trackersOf(String magnet) {
+    List<String> out = new ArrayList<>();
+    int q = magnet.indexOf('?');
+    for (String p : magnet.substring(q + 1).split("&")) {
+      // libtorrent numbers them when there are several (tr.1=).
+      if (p.matches("tr(\\.\\d+)?=.+")) out.add(java.net.URLDecoder.decode(p.substring(p.indexOf('=') + 1), StandardCharsets.UTF_8));
+    }
+    return out;
+  }
+
   /**
    * Fetches metadata and starts streaming. Blocking (call off the EDT).
    *
@@ -937,6 +948,7 @@ final class TorrentStreamer {
     private final boolean keepCache;
     /** False for streams attached to a download: closing them never removes the torrent. */
     private final boolean owned;
+    private final int fileIdx;
     private final long fileOffset;
     private final long fileSize;
     private final int pieceLen;
@@ -980,6 +992,7 @@ final class TorrentStreamer {
       this.hash = hash;
       this.keepCache = keepCache;
       FileStorage fs = ti.files();
+      this.fileIdx = idx;
       this.fileOffset = fs.fileOffset(idx);
       this.fileSize = fs.fileSize(idx);
       this.pieceLen = ti.pieceLength();
@@ -1003,6 +1016,11 @@ final class TorrentStreamer {
 
     String fileName() { return fileName; }
     long fileSize() { return fileSize; }
+    String infoHash() { return hash; }
+    /** Which file of the torrent this is. */
+    int fileIndex() { return fileIdx; }
+    /** This stream reads a torrent that is already in Downloads. */
+    boolean fromDownload() { return !owned; }
 
     /** A shareable magnet link for this torrent (with its trackers when libtorrent can build one). */
     String magnetUri() {

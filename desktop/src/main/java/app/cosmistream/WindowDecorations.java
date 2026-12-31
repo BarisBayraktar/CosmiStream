@@ -81,6 +81,7 @@ final class WindowDecorations {
       frame.setUndecorated(true);
     }
     Controller c = new Controller(frame, !mac);
+    root.putClientProperty(Controller.class, c);
     TitleBar bar = new TitleBar(c, !mac);
     c.bar = bar;
     root.getLayeredPane().add(bar, JLayeredPane.FRAME_CONTENT_LAYER);
@@ -108,6 +109,17 @@ final class WindowDecorations {
     frame.addPropertyChangeListener("title", e -> bar.repaint());
     frame.addPropertyChangeListener("iconImage", e -> bar.repaint());
     c.update();
+  }
+
+  /** Maximized, by the window manager or (where that refuses undecorated windows) by the title bar. */
+  static boolean isMaximized(JFrame frame) {
+    return frame.getRootPane().getClientProperty(Controller.class) instanceof Controller c
+        ? c.maximized() : (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
+  }
+
+  static void maximize(JFrame frame) {
+    if (frame.getRootPane().getClientProperty(Controller.class) instanceof Controller c) c.maximize();
+    else frame.setExtendedState(frame.getExtendedState() | Frame.MAXIMIZED_BOTH);
   }
 
   /** After a theme change: the bars (painted from {@link Theme}'s colours) to the new theme. */

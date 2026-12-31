@@ -791,16 +791,19 @@ final class WebVideos {
         for (Hit h : hits) {
           if (h.title() == null || !seen.add(h.url())) continue;
           String ft = fold(h.title()).replaceAll("[^\\p{L}\\p{N}.]+", " ");
-          if (!(" " + ft + " ").contains(" " + wantTitle + " ") && !ft.startsWith(wantTitle)) continue;
+          if (!namesTitle(ft, wantTitle)) continue;
           if (minSeconds > 0 && seconds(h.duration()) < minSeconds) continue;
           if (film) {
             if (!filmTitleMatches(wantTitle, year, ft)) continue;
           } else {
-            if (!epRe.matcher(ft).find()) continue;
+            Matcher em = epRe.matcher(ft);
+            if (!em.find()) continue;
             Matcher sm = seasonRe.matcher(ft);
             if (sm.find()) {
               int sn = Integer.parseInt(sm.group(1) != null ? sm.group(1) : sm.group(2));
               if (sn != season) continue;
+            } else if (season > 1 && Integer.parseInt(em.group(1) != null ? em.group(1) : em.group(2)) != absoluteEpisode) {
+              continue; // "1. Bölüm" alone is the first season's (or another show's), not S5 E1
             }
           }
           out.add(h);
@@ -810,6 +813,14 @@ final class WebVideos {
       pool.shutdownNow();
     }
     return out;
+  }
+
+  /**
+   * [folded] title names [want] in whole words; a longer name may also run on into an ending ("Kurtlar Vadisinin").
+   * Short ones may not: "GOT" (Game of Thrones) took "GOT7's Real Thai".
+   */
+  static boolean namesTitle(String folded, String want) {
+    return (" " + folded + " ").contains(" " + want + " ") || (want.length() >= 6 && folded.startsWith(want));
   }
 
   /** "Küçük Ev 2. Bölüm" → "Kucuk Ev 2. Bolum" (case kept). */

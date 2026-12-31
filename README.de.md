@@ -217,6 +217,17 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.5**
+
+- **Kleinere Android-Apps**: Die Handy-App ist etwa 37 MB kleiner, die Android-TV-App etwa 15 MB.
+- **Fortsetzen von der Startseite**: Nach einer beendeten Folge startet die nächste von derselben Quelle.
+- **Externer Player**: eine eigene Schaltfläche im Player, auf dem Desktop und unter Android. Auf Handys hat der
+  Player weniger Schaltflächen und ein Fenster mit Tabs; Synchronisation, Bild und HDR stehen unter Mehr.
+- **HDR-Kennzeichen**: Der Player zeigt HDR10, HDR10+, HLG oder Dolby Vision an.
+- CloudStream-Repositorys der Community im Marketplace; Quellenlisten verlieren beim erneuten Öffnen eines Titels
+  keine Einträge mehr.
+- Neue Fenster für Updates, Neuerungen und Meldungen sowie viele Übersetzungen.
+
 **0.7.4**
 
 - **Add-ons bleiben von deinen Daten getrennt**: Auf Android laufen CloudStream-Plugins in einem isolierten Prozess,

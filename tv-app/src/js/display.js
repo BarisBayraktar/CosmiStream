@@ -63,6 +63,8 @@
   var HDR10P = /(?:^|[^a-z0-9])(hdr10\+|hdr10[ ._-]?plus)(?![a-z0-9])/i;
   var HDR = /(?:^|[^a-z0-9])(hdr|hdr10|hlg|pq10|bt\.?2020)(?![a-z0-9])/i;
 
+  var NOT_HDR = /(?:^|[^a-z0-9])(sdr|hdr2sdr|[xh][ .]?264|avc|8[ ._-]?bits?)(?![a-z0-9])/i;
+
   /** {dv, hdr10plus, hdr} as a stream's name / description says. */
   function ofText(text) {
     var t = String(text || '');
@@ -78,5 +80,39 @@
     return !!(flags && flags.dv && !flags.hdr && caps().dolbyVision === false);
   }
 
-  CS.display = { caps: caps, ofText: ofText, dvOnlyUnsupported: dvOnlyUnsupported };
+  /**
+   * The player's badge for a source named like this: 'dv', 'hdr10plus', 'hlg', 'hdr' or '' (SDR). A TV without Dolby
+   * Vision shows the HDR10 / HDR10+ picture of a file that has both.
+   */
+  function kindOf(text) {
+    var f = ofText(text);
+    // Names that mention HDR for an SDR picture: "HDR to SDR", or 8-bit / H.264 video, which carries no HDR.
+    if (!f.dv && NOT_HDR.test(String(text || ''))) return '';
+    if (f.dv && !(f.hdr && caps().dolbyVision === false)) return 'dv';
+    if (f.hdr10plus) return 'hdr10plus';
+    if (/(?:^|[^a-z0-9])hlg(?![a-z0-9])/i.test(String(text || ''))) return 'hlg';
+    return f.hdr ? 'hdr' : '';
+  }
+
+  var KIND_LABEL = { dv: 'Dolby Vision', hdr10plus: 'HDR10+', hdr10: 'HDR10', hlg: 'HLG', hdr: 'HDR' };
+
+  /** Draws the badge for a kind into its element; dim when this TV's screen has no HDR. */
+  function drawBadge(node, kind) {
+    var label = KIND_LABEL[kind] || '';
+    node.className = 'hdr-badge' + (kind === 'dv' ? ' dv' : '') + (label ? '' : ' off') + (caps().hdr === false ? ' dim' : '');
+    node.setAttribute('aria-label', label);
+    node.textContent = '';
+    if (kind === 'dv') {
+      ['l', 'r'].forEach(function (side) {
+        var d = document.createElement('span');
+        d.className = 'dd ' + side;
+        node.appendChild(d);
+      });
+      node.appendChild(document.createTextNode('VISION'));
+    } else {
+      node.textContent = label;
+    }
+  }
+
+  CS.display = { caps: caps, ofText: ofText, dvOnlyUnsupported: dvOnlyUnsupported, kindOf: kindOf, drawBadge: drawBadge };
 })();

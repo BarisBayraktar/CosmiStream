@@ -34,7 +34,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class Artwork {
   /** Decoded images kept in memory, by size: a poster takes about 0.5 MB, a 1280 px backdrop about 3 MB. */
-  private static final long MAX_CACHED_BYTES = 256L * 1024 * 1024;
+  private static final long MAX_CACHED_BYTES = 128L * 1024 * 1024;
+  /** What stays while a video plays. */
+  private static final long PLAYING_BYTES = 16L * 1024 * 1024;
   private static final int MAX_BYTES = 6 * 1024 * 1024;
   private static final int MAX_WIDTH = 1280;
   private static final int MAX_HEIGHT = 1280;
@@ -51,16 +53,31 @@ final class Artwork {
     return (long) d.getSize() * java.awt.image.DataBuffer.getDataTypeSize(d.getDataType()) / 8;
   }
 
-  private static void cache(String url, BufferedImage img) {
+  static void cache(String url, BufferedImage img) {
     synchronized (CACHE) {
       BufferedImage old = CACHE.put(url, img);
       cachedBytes += bytes(img) - (old == null ? 0 : bytes(old));
-      java.util.Iterator<BufferedImage> it = CACHE.values().iterator(); // least recently used first
-      while (cachedBytes > MAX_CACHED_BYTES && CACHE.size() > 1) {
-        cachedBytes -= bytes(it.next());
-        it.remove();
-      }
+      dropDownTo(MAX_CACHED_BYTES);
     }
+  }
+
+  /** Least recently used first, but never the last one. Call with CACHE locked. */
+  private static void dropDownTo(long max) {
+    java.util.Iterator<BufferedImage> it = CACHE.values().iterator();
+    while (cachedBytes > max && CACHE.size() > 1) {
+      cachedBytes -= bytes(it.next());
+      it.remove();
+    }
+  }
+
+  /** A video fills the window: most pictures aren't needed until it closes, and are read back from the disk then. */
+  static void playerOpened() {
+    synchronized (CACHE) { dropDownTo(PLAYING_BYTES); }
+  }
+
+  /** What the cache holds now, in bytes. */
+  static long cachedBytes() {
+    synchronized (CACHE) { return cachedBytes; }
   }
 
   private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
