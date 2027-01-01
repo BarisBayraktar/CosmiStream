@@ -80,7 +80,7 @@ internal object AlertDialog {
 
         val bg = Color.parseColor(theme.backgroundHex)
         val surface = Color.parseColor(theme.surfaceHex)
-        val accent = Color.parseColor(theme.accentHex)
+        val accent = prefs?.let { ProfileData.accent(it) } ?: Color.parseColor(theme.accentHex)
         val highlight = Color.parseColor(theme.secondaryAccentHex)
         val text = Color.parseColor(theme.textHex)
         val muted = Color.parseColor(theme.mutedTextHex)
@@ -211,7 +211,7 @@ internal object AlertDialog {
         override fun setMessage(messageId: Int): Builder = setMessage(ctx.getText(messageId))
 
         override fun setItems(items: Array<out CharSequence>?, listener: DialogInterface.OnClickListener?): Builder {
-            this.items = items
+            this.items = items?.let { all -> Array<CharSequence>(all.size) { i -> tr(all[i]) ?: "" } }
             this.itemsListener = listener
             this.singleItems = null
             this.multiItems = null

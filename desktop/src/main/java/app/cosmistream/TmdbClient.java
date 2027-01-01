@@ -383,6 +383,52 @@ final class TmdbClient {
     return out;
   }
 
+  /** TMDB's episode plots of a season in {@code lang}, by episode number. */
+  static Map<Integer, String> episodePlots(String apiKey, String imdbId, int season, String lang) {
+    Map<Integer, String> out = new java.util.TreeMap<>();
+    if (!usable(apiKey)) return out;
+    try {
+      long id = resolveTmdbId(apiKey, imdbId, true);
+      Map<String, Object> root = id <= 0 ? null : getJson(apiKey, "/tv/" + id + "/season/" + season, langParam(lang));
+      List<Object> list = root == null ? null : Json.arr(root.get("episodes"));
+      if (list != null) for (Object o : list) {
+        Long n = Json.num(Json.obj(o), "episode_number");
+        String plot = Json.str(Json.obj(o), "overview");
+        if (n != null && plot != null && !plot.isBlank()) out.put(n.intValue(), plot.strip());
+      }
+    } catch (IOException ignored) {
+    }
+    return out;
+  }
+
+  /** The services that stream a title in {@code region} (not those that only rent or sell it); null without an answer. */
+  static List<WatchPlatforms.Platform> watchProviders(String apiKey, String imdbId, boolean show, String region) {
+    if (!usable(apiKey)) return null;
+    try {
+      long id = resolveTmdbId(apiKey, imdbId, show);
+      if (id <= 0) return null;
+      Map<String, Object> root = getJson(apiKey, (show ? "/tv/" : "/movie/") + id + "/watch/providers", "");
+      Map<String, Object> all = root == null ? null : Json.obj(root.get("results"));
+      if (all == null) return null;
+      List<WatchPlatforms.Platform> out = new ArrayList<>();
+      Map<String, Object> here = Json.obj(all.get(region));
+      if (here == null) return out;
+      String link = Json.str(here, "link");
+      for (String kind : new String[]{"flatrate", "free", "ads"}) {
+        List<Object> list = Json.arr(here.get(kind));
+        if (list != null) for (Object o : list) {
+          String name = Json.str(Json.obj(o), "provider_name");
+          String logo = Json.str(Json.obj(o), "logo_path");
+          if (name != null) out.add(new WatchPlatforms.Platform(name, link == null ? "" : link,
+              logo != null && logo.startsWith("/") ? "https://image.tmdb.org/t/p/w92" + logo : ""));
+        }
+      }
+      return out;
+    } catch (IOException ex) {
+      return null;
+    }
+  }
+
   private static long resolveTmdbId(String apiKey, String imdbId, boolean show) throws IOException {
     String ck = (show ? "tv:" : "movie:") + imdbId;
     Long hit = IMDB_TO_TMDB.get(ck);

@@ -295,3 +295,7 @@ Added {0}	已添加：{0}
 Queue · {0} / {1}	队列 · {0} / {1}
 Updating {0} / {1}…	正在更新 {0} / {1}…
 YouTube changed something the extractor doesn't understand yet ({0}). An app update usually fixes this.	YouTube 更改了应用尚不支持的内容（{0}）。通常更新应用即可解决。
+Cinemeta found nothing for "{0}".	Cinemeta 未找到与“{0}”相关的内容。
+No channels or programmes match "{0}".	没有与“{0}”匹配的频道或节目。
+No settings match "{0}"	没有与“{0}”匹配的设置
+Or open {0} and enter this code:	或打开 {0} 并输入此代码：

@@ -1,0 +1,6 @@
+- Where to watch on title pages, with logos; theater services on the Theater page
+- Each profile has its own theme and accent colour
+- Episode synopses filled in where they were missing
+- Trakt sign-in on TV: scan and approve on your phone
+- No more "search failed" lines for sources without the title
+- Search fields and menus translated; side rail names no longer cut off

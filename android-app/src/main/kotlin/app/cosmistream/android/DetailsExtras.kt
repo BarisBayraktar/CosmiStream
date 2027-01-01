@@ -776,6 +776,33 @@ internal object DetailsExtras {
         return hit
     }
 
+    /** TMDB's episode plots of a season in [lang], by episode number. */
+    fun episodePlots(apiKey: String, imdbId: String, season: Int, lang: String): Map<Int, String> {
+        if (apiKey.isBlank()) return emptyMap()
+        val id = tmdbGet(apiKey, "/find/${enc(imdbId)}", "external_source=imdb_id")?.optJSONArray("tv_results")
+            ?.optJSONObject(0)?.optLong("id") ?: return emptyMap()
+        val list = tmdbGet(apiKey, "/tv/$id/season/$season", "language=${enc(normLang(lang))}")?.optJSONArray("episodes") ?: return emptyMap()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            .associate { it.optInt("episode_number") to optStr(it, "overview") }.filterValues { it.isNotBlank() }
+    }
+
+    /** The services that stream a title in [region] (not those that only rent or sell it); null without an answer. */
+    fun watchProviders(apiKey: String, imdbId: String, series: Boolean, region: String): List<WatchPlatforms.Platform>? {
+        if (apiKey.isBlank()) return null
+        val type = if (series) "tv" else "movie"
+        val hits = tmdbGet(apiKey, "/find/${enc(imdbId)}", "external_source=imdb_id")?.optJSONArray("${type}_results") ?: return null
+        val id = hits.optJSONObject(0)?.optLong("id") ?: return emptyList()
+        val all = tmdbGet(apiKey, "/$type/$id/watch/providers", "")?.optJSONObject("results") ?: return null
+        val here = all.optJSONObject(region) ?: return emptyList()
+        val link = optStr(here, "link").takeIf { it.startsWith("https://") }.orEmpty()
+        return listOf("flatrate", "free", "ads").flatMap { kind ->
+            val list = here.optJSONArray(kind) ?: return@flatMap emptyList()
+            (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                .map { WatchPlatforms.Platform(optStr(it, "provider_name"), link,
+                    optStr(it, "logo_path").let { p -> if (p.startsWith("/")) "https://image.tmdb.org/t/p/w92$p" else "" }) }
+        }
+    }
+
     private fun tmdbGet(apiKey: String, path: String, query: String): JSONObject? {
         val key = apiKey.trim()
         val bearer = key.length > 40 || key.startsWith("eyJ")

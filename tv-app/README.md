@@ -19,6 +19,11 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
   A hero area at the top shows the focused title.
 - **Your language.** Titles are shown in the app's language where Wikidata has a translation (`src/js/titles.js`; the
   IMDb ids of the titles on screen are sent there), and so are dates and episodes without a name of their own.
+  A series made in the app's language goes by its own title (TVmaze), and its description and episode plots come from
+  its tabii page where it has one (`src/js/platforms.js`).
+- **Where to watch.** Title pages name the streaming services that have the title (TVmaze, Wikidata), with logos loaded
+  from the services' own sites. They may not have it in every country.
+- **A theme per profile.** Each profile keeps the theme picked in it.
 - **Documentaries and Cartoons.** Cinemeta genre rows (popular and top rated films and series). With CosmiStream
   on your PC connected, rows from the free documentary (ihavenotv) and cartoon (SuperCartoons) sites come first;
   a series opens as a grid of its episodes.

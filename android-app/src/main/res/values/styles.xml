@@ -1,5 +1,7 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.CosmiStream" parent="Theme.AppCompat.NoActionBar">
+        <!-- The app draws its own dark theme: a phone's forced dark mode turned title shadows white and dimmed buttons. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">#000000</item>

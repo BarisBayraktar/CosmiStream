@@ -89,6 +89,17 @@ final class LocalTitles {
     if (!title.equals(FALLBACK.put(id + "|" + language, title))) onFound.run();
   }
 
+  /** A title from TVmaze, used when neither has one and kept on disk as Wikidata's are. */
+  static void keep(String id, String language, String title) {
+    if (title == null || title.isBlank() || !applies(id, language) || dir == null) return;
+    WORKER.execute(() -> {
+      if (LOADED.add(language)) load(language); // before saving: the file is written whole
+      if (title.equals(TITLES.put(id + "|" + language, title))) return;
+      save(language);
+      onFound.run();
+    });
+  }
+
   static boolean applies(String id, String language) {
     if (id == null || language == null || language.isEmpty() || language.equals("en")) return false;
     if (id.length() < 3 || !id.startsWith("tt")) return false;

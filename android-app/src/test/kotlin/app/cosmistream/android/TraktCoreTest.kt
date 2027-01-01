@@ -406,4 +406,19 @@ class TraktCoreTest {
     }
 
     // endregion
+
+    @Test
+    fun deviceSignIn() {
+        val o = JSONObject().put("device_code", "d").put("user_code", "ABS95NFU")
+            .put("verification_url", "https://auth.trakt.tv/activate").put("expires_in", 600).put("interval", 6)
+        val c = TraktDeviceCode.fromResponse(o, 1_000L)!!
+        assertEquals("https://auth.trakt.tv/activate/ABS95NFU", c.scanUrl)
+        assertEquals(6_000L, c.intervalMs)
+        assertEquals(601_000L, c.expiresAtMs)
+        assertNull(TraktDeviceCode.fromResponse(JSONObject(o.toString()).put("verification_url", "https://trakt.tv.example/activate"), 0))
+        assertEquals(TraktDeviceCode.Answer.WAITING, TraktDeviceCode.answer(400))
+        assertEquals(TraktDeviceCode.Answer.DENIED, TraktDeviceCode.answer(418))
+        assertEquals(TraktDeviceCode.Answer.UNSUPPORTED, TraktDeviceCode.answer(401))
+        assertEquals(TraktDeviceCode.Answer.RETRY, TraktDeviceCode.answer(503))
+    }
 }

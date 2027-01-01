@@ -241,8 +241,19 @@ final class Theme {
     applyPalette(target);
   }
 
-  static void applyPalette(Palette p) {
-    activePalette = p;
+  private static Color profileAccent;
+
+  /** The active profile's own accent colour in place of the theme's, or null for the theme's. */
+  static void setProfileAccent(Color c) {
+    if (java.util.Objects.equals(c, profileAccent)) return;
+    profileAccent = c;
+    applyPalette(activePalette);
+  }
+
+  static void applyPalette(Palette theme) {
+    activePalette = theme;
+    Palette p = profileAccent == null ? theme : new Palette(theme.id(), theme.name(), theme.bg(), theme.sidebar(),
+        theme.surface(), profileAccent, theme.secondaryAccent(), theme.text(), theme.mutedText(), theme.builtIn());
     BG = p.bg();
     SIDEBAR = p.sidebar();
     SURFACE = p.surface();

@@ -208,6 +208,17 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 
 以下是最新版本；完整说明见[所有版本](https://codefloe.com/BarisBayraktar/CosmiStream/releases)。桌面版、Android 和 Android TV 应用在安装更新之前会显示**新功能**，列出自您当前版本以来每个版本的说明（最多最近 10 个）。
 
+**0.7.8**
+
+- 作品页面显示可观看的平台及其标志；舞台作品会链接到 National Theatre at Home、Marquee TV 或 Globe Player，戏剧页面列出戏剧流媒体平台
+- 每个配置文件都有自己的主题和强调色
+- 以您的语言制作的剧集显示其本来的名称（“Çırak”），缺少的单集简介会被补全，并尽可能使用您的语言
+- 在电视或其他设备上登录 Trakt：扫描二维码并在手机上批准，无需输入
+- 没有该作品的来源不再显示“搜索失败”
+- 搜索框和列表菜单已翻译；Android TV 侧边栏不再截断名称
+- 手机的强制深色模式不再使按钮变暗，也不再让标题后面发光
+- Samsung, LG: 这里同样支持观看平台、每个配置文件独立主题，以及您的语言的名称和单集简介；重命名正在使用的配置文件不再切换到其他配置文件
+
 **0.7.7**
 
 - 海报、主页、详情页和播放器中的片名以元数据语言显示（有译名时）
@@ -884,6 +895,9 @@ RSS、Simkl、MDBList 或自定义 webhook）、YouTube（通过 yt-dlp / NewPip
 用于直播电视的 iptv-org 和 Pluto TV、用于检查更新的 CodeFloe、你为一起看选择的 Syncplay 服务器，
 以及串流种子时的 BitTorrent 节点。种子节点能看到你的 IP 地址（建议使用 VPN），
 UPnP / NAT-PMP 路由器端口映射默认关闭，除非你手动开启（设置 → 流媒体 → 打开路由器端口）。
+
+作品页面还会向 TVmaze 查询剧集的本来名称、流媒体平台和单集简介，向 tabii 查询其剧集的简介，并向 National Theatre at Home、Marquee TV 和 Globe Player
+的目录查询舞台作品。平台标志从各平台自己的网站或 TMDB 加载。
 
 ## 安全
 

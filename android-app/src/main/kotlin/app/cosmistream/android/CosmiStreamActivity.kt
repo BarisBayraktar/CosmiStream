@@ -1414,6 +1414,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 .apply()
         }
         dataProfile = activeProfile
+        loadProfileTheme(switched = old != null)
         // Trakt / tracker sign-ins are per profile too, so a new profile doesn't sync another account into its Library.
         ProfileData.useAccountsOf(this, prefs, activeProfile)
         forgetAccountFlags()
@@ -1426,6 +1427,24 @@ class CosmiStreamActivity : AppCompatActivity() {
             syncTvWatchNext()
             ReleaseNotifications.followsChanged(this)
         }
+    }
+
+    /**
+     * Each profile has its own theme. On start (or after a restore) the saved theme is the active profile's, and
+     * profiles without one yet (from before themes were per profile) get it too; a [switched] one brings its own.
+     */
+    private fun loadProfileTheme(switched: Boolean) {
+        val own = ProfileData.key(ProfileData.THEME_KEY, activeProfile)
+        if (switched) prefs.getString(own, null)?.let { id ->
+            activeTheme = allThemes().firstOrNull { it.id == id } ?: AppTheme.BUILT_IN.first()
+            AppIcons.syncAuto(this, isLight(bgColor()))
+        }
+        val ed = prefs.edit().putString(ProfileData.THEME_KEY, activeTheme.id).putString(own, activeTheme.id)
+        if (!switched) for (p in profiles) {
+            val key = ProfileData.key(ProfileData.THEME_KEY, p)
+            if (!prefs.contains(key)) ed.putString(key, activeTheme.id)
+        }
+        ed.apply()
     }
 
     private fun saveLibrary() {
@@ -2364,16 +2383,26 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** The theme's colours, parsed once: they are asked for many times over for every card. */
     private var parsedTheme: AppTheme? = null
     private var parsedColors = IntArray(0)
+    private var parsedProfile: String? = null
 
     private fun themeColor(i: Int): Int {
         val theme = activeTheme
-        if (parsedTheme !== theme) {
+        if (parsedTheme !== theme || parsedProfile != activeProfile) {
             parsedColors = intArrayOf(Color.parseColor(theme.backgroundHex), Color.parseColor(theme.surfaceHex),
-                Color.parseColor(theme.accentHex), Color.parseColor(theme.secondaryAccentHex),
+                ProfileData.accent(prefs, activeProfile) ?: Color.parseColor(theme.accentHex), Color.parseColor(theme.secondaryAccentHex),
                 Color.parseColor(theme.textHex), Color.parseColor(theme.mutedTextHex))
             parsedTheme = theme
+            parsedProfile = activeProfile
         }
         return parsedColors[i]
+    }
+
+    /** Saves a picked theme; its own accent replaces the active profile's colour (the last choice wins). */
+    private fun saveThemeChoice(theme: AppTheme) {
+        prefs.edit().putString(ProfileData.THEME_KEY, theme.id)
+            .putString(ProfileData.key(ProfileData.THEME_KEY, activeProfile), theme.id)
+            .putBoolean(ProfileData.themeAccentKey(activeProfile), true).apply()
+        parsedTheme = null
     }
 
     private fun bgColor() = themeColor(0)
@@ -2644,7 +2673,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun avatarColor(name: String): Int = prefs.getInt(colorKey(name), defaultAvatarColor(name))
 
-    private fun colorKey(name: String) = "avatar_color_" + name.lowercase()
+    private fun colorKey(name: String) = ProfileData.colorKey(name)
 
     private fun avatarFile(name: String): File =
         File(File(filesDir, "avatars"), "p_" + Integer.toHexString(name.lowercase().hashCode()) + ".png")
@@ -3268,7 +3297,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(profileRow) { renderProfileGate(fromShell = true) }
         rail.addView(profileRow, lp(dp(46), dp(46)))
 
-        for (tag in tags.values) railRoot.addView(tag, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        for (tag in tags.values) {
+            // Its full width: with WRAP the rail's own width was the limit, which cut longer names ("Belgeseller").
+            tag.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            railRoot.addView(tag, FrameLayout.LayoutParams(tag.measuredWidth, WRAP, Gravity.TOP or Gravity.START))
+        }
         // Posted: the tags are laid out after the rail (their height is known then). Translation needs no layout.
         rail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> railRoot.post { placeTags() } }
         return railRoot to (activeView ?: rail)
@@ -4021,6 +4054,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 Toast.makeText(this, AppI18n.t("A profile named $clean already exists"), Toast.LENGTH_SHORT).show(); return
             }
         }
+        // A newly chosen colour becomes the app's accent for this profile; saving only a name or photo changes nothing.
+        val themeAccent = original != null && editorColor == avatarColor(original) &&
+            (!prefs.contains(colorKey(original)) || prefs.getBoolean(ProfileData.themeAccentKey(original), false))
         val ed = prefs.edit()
         val dir = File(filesDir, "avatars").apply { mkdirs() }
         if (original == null) {
@@ -4035,13 +4071,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             if (dataProfile == original) dataProfile = clean
             if (activeProfile == clean) ProfileData.useAccountsOf(this, prefs, clean) // follow the renamed sign-ins
             forgetAccountFlags()
-            ed.remove(colorKey(original))
+            ed.remove(colorKey(original)).remove(ProfileData.themeAccentKey(original))
             if (!editorPhotoChanged && !original.equals(clean, ignoreCase = true)) {
                 val from = avatarFile(original)
                 if (from.isFile) from.renameTo(avatarFile(clean))
             }
         }
-        ed.putInt(colorKey(clean), editorColor).apply()
+        ed.putInt(colorKey(clean), editorColor).putBoolean(ProfileData.themeAccentKey(clean), themeAccent).apply()
+        parsedTheme = null
         if (editorPhotoChanged) {
             if (original != null && !original.equals(clean, ignoreCase = true)) avatarFile(original).delete()
             val target = avatarFile(clean)
@@ -4074,7 +4111,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 ProfileData.move(prefs, name, null)
                 ProfileData.moveAccounts(this, prefs, name, null)
                 forgetAccountFlags()
-                prefs.edit().remove(colorKey(name)).apply()
+                prefs.edit().remove(colorKey(name)).remove(ProfileData.themeAccentKey(name)).apply()
                 liveCacheStore.clear()
                 avatarFile(name).delete()
                 avatarCache.clear()
@@ -5282,7 +5319,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun stopWatchingCircle(title: String, tv: Boolean, onStop: () -> Unit): View = FrameLayout(this).apply {
-        contentDescription = "Stop watching $title"
+        contentDescription = AppI18n.t("Stop watching $title")
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(165, 0, 0, 0)) }
         addView(icon(R.drawable.ic_close, 16, Color.WHITE), FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
         setOnClickListener { onStop() }
@@ -5837,7 +5874,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val shownItem = item ?: return@setOnLongClickListener false
                 val shownRec = rec ?: return@setOnLongClickListener false
                 AlertDialog.Builder(this@CosmiStreamActivity)
-                    .setTitle(shownItem.title)
+                    .setTitle(shownTitle(shownItem))
                     .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
                         if (which == 0) openDetailsView(shownItem) else stopWatching(shownRec)
                     }
@@ -5856,7 +5893,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         holder.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(Color.argb(180, 0, 0, 0), 0.55f)
         bindArt(holder.art, rec.background ?: item.background ?: rec.poster ?: item.poster, holder.w, holder.h)
-        holder.stop.contentDescription = "Stop watching ${shownTitle(item)}"
+        holder.stop.contentDescription = AppI18n.t("Stop watching ${shownTitle(item)}")
         holder.badge.removeAllViews()
         val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
         if (remEps > 0) holder.badge.addView(stackedCountBadge(remEps))
@@ -6372,7 +6409,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         field.addView(icon(R.drawable.ic_search, 24, textColor()))
         val input = EditText(this).apply {
-            hint = if (jellyfin != null) "Search movies, series and your Jellyfin" else "Search movies and series"
+            hint = AppI18n.t(if (jellyfin != null) "Search movies, series and your Jellyfin" else "Search movies and series")
             setText(searchQuery)
             setSelection(searchQuery.length)
             setTextColor(textColor())
@@ -6400,7 +6437,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(9), dp(9), dp(9), dp(9))
             background = interactiveBg(Color.TRANSPARENT, 999)
             visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
-            contentDescription = "Clear search"
+            contentDescription = AppI18n.t("Clear search")
         }
         field.addView(clear, lp(dp(40), dp(40)))
         body.addView(field, lp(MATCH, dp(56)) { setMargins(dp(20), dp(4), dp(20), dp(16)) })
@@ -7117,6 +7154,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(0, dp(10), 0, 0)
         }
 
+        // Where to watch: the streaming services that have it (WatchPlatforms.kt), filled once they are known.
+        val platformsSlot = vbox().apply {
+            visibility = View.GONE
+            clipChildren = false
+            clipToPadding = false
+        }
+
         val content = vbox().apply { setPadding(dp(if (tv) 44 else 20), dp(if (tv) 8 else 18), dp(if (tv) 44 else 20), 0) }
         if (tv) {
             titleBlock.addView(synopsisView)
@@ -7124,6 +7168,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             backdrop.addView(titleBlock, FrameLayout.LayoutParams(minOf((screenW() * 0.64f).toInt(), dp(720)), WRAP, Gravity.BOTTOM or Gravity.START))
             col.addView(backdrop, lp(MATCH, backdropH))
             content.addView(infoView)
+            content.addView(platformsSlot)
         } else {
             backdrop.addView(titleBlock, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
             col.addView(backdrop, lp(MATCH, backdropH))
@@ -7131,6 +7176,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             content.addView(actions)
             content.addView(synopsisView)
             content.addView(infoView)
+            content.addView(platformsSlot)
+        }
+        // An uploaded performance: the site it is on.
+        theaterCard?.let { h ->
+            renderPlatforms(platformsSlot, WatchPlatforms.Found(listOf(WatchPlatforms.Platform(h.site, h.url)), regional = false, note = false))
         }
         val defaultMetaLang = AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
         val curLang = prefs.getString("meta_language", defaultMetaLang) ?: defaultMetaLang
@@ -8073,24 +8123,18 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 streamCol.removeView(pending)
                                 val links = res.getOrNull()
                                 if (links == null) {
-                                    // A short line, not the plugin's own message (a site's raw error text in its language,
-                                    // often repeating the plugin's name); the full error goes to the App log.
+                                    // Most often the site just doesn't have the title, or its links are dead: no error line, as on
+                                    // desktop; the reason goes to the App log. Only what the user can fix is shown.
                                     val ex = res.exceptionOrNull()
                                     Log.w("CosmiStream", "${plugin.name} search: ${LogRedact.text(ex?.message)}")
-                                    val blocked = ex?.message == app.cosmistream.android.cs.CsEngine.DCL_MEMORY_BLOCKED
-                                    val why = when {
-                                        blocked -> CS_BLOCKED_MESSAGE
-                                        ex is java.net.UnknownHostException || ex is java.net.SocketTimeoutException ||
-                                            ex is java.net.ConnectException || ex is org.json.JSONException -> friendlyError(ex)
-                                        else -> AppI18n.t("search failed")
+                                    if (ex?.message == app.cosmistream.android.cs.CsEngine.DCL_MEMORY_BLOCKED) {
+                                        streamCol.addView(text("${plugin.name}: ${AppI18n.t(CS_BLOCKED_MESSAGE)}", 13.5f, mutedColor(), tfRegular).apply {
+                                            maxLines = 6
+                                            ellipsize = TextUtils.TruncateAt.END
+                                            setPadding(dp(2), dp(4), 0, dp(8))
+                                            this.tag = plugin.name
+                                        }, at)
                                     }
-                                    streamCol.addView(text("${plugin.name}: ${AppI18n.t(why)}", 13.5f, mutedColor(), tfRegular).apply {
-                                        // What to switch on has to be readable in full.
-                                        maxLines = if (blocked) 6 else 1
-                                        ellipsize = TextUtils.TruncateAt.END
-                                        setPadding(dp(2), dp(4), 0, dp(8))
-                                        this.tag = plugin.name
-                                    }, at)
                                     applyStreamSourceFilter()
                                     return@post
                                 }
@@ -8645,16 +8689,27 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                     }
                 }
-                // No title in that language on Wikidata (LocalTitles): TMDB may have one (with a key).
+                // No title in that language on Wikidata (LocalTitles): TMDB (with a key) or, for a series made in
+                // that language, TVmaze may have one.
                 val titleLang = MultiLangTitles.normalizeLang(curLang)
-                if (tmdbKey.isNotBlank() && LocalTitles.applies(idSnap, titleLang) && LocalTitles.cached(idSnap, titleLang) == null) {
+                if ((tmdbKey.isNotBlank() || seriesSnap) && LocalTitles.applies(idSnap, titleLang) && LocalTitles.cached(idSnap, titleLang) == null) {
                     runNet {
                         val onWikidata = MultiLangTitles.labels(listOf(idSnap), titleLang)
                         val local = if (onWikidata == null || idSnap in onWikidata) null
-                            else DetailsExtras.localizedTitle(tmdbKey, idSnap, seriesSnap, curLang, titleSnap, yearSnap)
+                            else DetailsExtras.localizedTitle(tmdbKey, idSnap, seriesSnap, curLang, titleSnap, yearSnap)?.takeIf { it != titleSnap }
+                                ?: if (seriesSnap) HomeTitles.title(idSnap, titleLang) else null
                         if (local != null) {
-                            LocalTitles.put(idSnap, titleLang, local)
+                            LocalTitles.put(idSnap, titleLang, local, cacheDir)
                             runOnUiThread { if (screenTag == tag) titleView.text = local }
+                        }
+                    }
+                }
+                if (platformsSlot.childCount == 0) {
+                    val region = AppI18n.deviceLocale(this).country.uppercase(Locale.ROOT)
+                    runNet {
+                        val found = WatchPlatforms.find(idSnap, seriesSnap, tmdbKey, region, curLang, titleSnap, yearSnap)
+                        runOnUiThread {
+                            if (screenTag == tag && found.platforms.isNotEmpty()) renderPlatforms(platformsSlot, found)
                         }
                     }
                 }
@@ -8664,6 +8719,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (!MultiLangTitles.normalizeLang(curLang).let { it.isEmpty() || it == "en" } && !localizedSynopsis.containsKey(synKey)) {
                     runNet {
                         val local = DetailsExtras.localizedOverview(tmdbKey, idSnap, seriesSnap, curLang, item.title, item.year)
+                            ?: (if (seriesSnap) HomeTitles.plot(idSnap, curLang) else null)
                             ?: WikiSummaries.summary(idSnap, curLang)
                             ?: translatedIfOn(item.synopsis, curLang)
                         if (local != null) {
@@ -9527,6 +9583,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         col.addView(circle, lp(dp(50), dp(50)))
         col.addView(text(label, 12.5f, labelColor, tfMedium).apply {
+            gravity = Gravity.CENTER_HORIZONTAL // the label is as wide as its column
             setPadding(0, dp(7), 0, 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -9534,6 +9591,38 @@ class CosmiStreamActivity : AppCompatActivity() {
         clickable(circle, onClick)
         if (tv) applyTvFocusScale(circle, 1.08f)
         return col
+    }
+
+    /** Episode plot views waiting for their season's plots ([EpisodePlots.key]), and the episode each shows. */
+    private val episodePlotViews = java.util.WeakHashMap<TextView, Pair<String, CinemetaVideo>>()
+    private val episodePlotsAsked = HashSet<String>()
+
+    /** Cinemeta's plot of [ep] at once, then a better one (the metadata language's, or any where it has none). */
+    private fun bindEpisodePlot(view: TextView, item: ShowItem, ep: CinemetaVideo) {
+        fun show(v: TextView, plot: String) {
+            v.text = plot
+            v.visibility = if (plot.isBlank()) View.GONE else View.VISIBLE
+        }
+        val lang = prefs.getString("meta_language", null) ?: AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this))
+        val key = EpisodePlots.key(item.id, ep.season, lang)
+        val known = EpisodePlots.cached(key)
+        show(view, known?.of(ep.episode, ep.overview) ?: ep.overview)
+        val english = MultiLangTitles.normalizeLang(lang).let { it.isEmpty() || it == "en" }
+        if (known != null || !item.hasImdbId || (english && ep.overview.isNotBlank())) return
+        episodePlotViews[view] = key to ep
+        if (!episodePlotsAsked.add(key)) return
+        val tmdbKey = prefs.getString("meta_tmdb_api_key", "").orEmpty().trim()
+        runNet {
+            val found = runCatching { EpisodePlots.load(item.id, ep.season, lang, tmdbKey) }.getOrNull()
+            mainHandler.post {
+                episodePlotsAsked -= key
+                if (isDestroyed) return@post
+                for ((v, want) in episodePlotViews.entries.filter { it.value.first == key }.map { it.key to it.value.second }) {
+                    episodePlotViews.remove(v)
+                    if (found != null) show(v, found.of(want.episode, want.overview))
+                }
+            }
+        }
     }
 
     /**
@@ -9579,14 +9668,13 @@ class CosmiStreamActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(4), 0, 0)
         })
-        if (ep.overview.isNotBlank()) {
-            content.addView(text(ep.overview, 11.5f, Color.argb(225, 255, 255, 255), tfRegular).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(0f, 1.1f)
-                setPadding(0, dp(3), 0, 0)
-            })
-        }
+        content.addView(text("", 11.5f, Color.argb(225, 255, 255, 255), tfRegular).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.1f)
+            setPadding(0, dp(3), 0, 0)
+            bindEpisodePlot(this, item, ep)
+        })
         val runtime = AppI18n.runtime(item.duration)
         val aired = formatAirDate(ep.released)
         if (runtime.isNotBlank() || aired.isNotBlank()) {
@@ -9694,12 +9782,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             }, lp(WRAP, WRAP) { if (metaText.isNotEmpty()) marginStart = dp(8) })
         }
         if (metaRow.childCount > 0) info.addView(metaRow)
-        if (ep.overview.isNotBlank()) {
-            info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-            })
-        }
+        info.addView(text("", 13f, mutedColor(), tfRegular).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            bindEpisodePlot(this, item, ep)
+        })
         card.addView(info, lp(0, WRAP) { weight = 1f })
         val watchBtn = FrameLayout(this).apply {
             background = interactiveBg(if (watched) withAlpha(Color.parseColor("#22C55E"), 52) else surfaceColor(), 999)
@@ -14039,7 +14126,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     saveCustomThemes()
                     if (activeTheme.id == removed.id) {
                         activeTheme = AppTheme.BUILT_IN.first()
-                        prefs.edit().putString("theme_id", activeTheme.id).apply()
+                        saveThemeChoice(activeTheme)
                     }
                     renderShell()
                 }
@@ -14205,7 +14292,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(text(if (theme.builtIn) "Preset" else "Custom", 12.5f, mutedColor(), tfMedium).apply { setPadding(dp(4), dp(2), 0, 0) })
         clickable(card) {
             activeTheme = theme
-            prefs.edit().putString("theme_id", theme.id).apply()
+            saveThemeChoice(theme)
             AppIcons.syncAuto(this, isLight(bgColor()))
             renderShell()
         }
@@ -14678,7 +14765,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
             val controls = hbox().apply { setPadding(dp(16), 0, dp(16), dp(8)); gravity = Gravity.CENTER_VERTICAL }
             val filterInput = EditText(this).apply {
-                hint = "Filter add-ons…"
+                hint = AppI18n.t("Filter add-ons…")
                 setText(filterQuery)
                 setSelection(text.length)
                 setTextColor(textColor())
@@ -15008,7 +15095,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
             val controls = hbox().apply { setPadding(dp(16), 0, dp(16), dp(10)); gravity = Gravity.CENTER_VERTICAL }
             val filterInput = EditText(this).apply {
-                hint = "Filter items…"
+                hint = AppI18n.t("Filter items…")
                 setText(filterQuery)
                 setSelection(text.length)
                 setTextColor(textColor())
@@ -17280,7 +17367,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         customThemes.add(custom)
         saveCustomThemes()
         activeTheme = custom
-        prefs.edit().putString("theme_id", custom.id).apply()
+        saveThemeChoice(custom)
         AppIcons.syncAuto(this, isLight(bgColor()))
         openSettings(PAGE_THEME)
     }
@@ -17831,7 +17918,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     }
 
     private fun searchField(hint: String, onChange: (String) -> Unit): EditText = EditText(this).apply {
-        this.hint = hint
+        this.hint = AppI18n.t(hint)
         setTextColor(textColor())
         setHintTextColor(mutedColor())
         textSize = 15f
@@ -20527,6 +20614,8 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         body.addView(chipRow(*chipViews.toTypedArray()))
+        body.addView(text("Theater streaming services", 13f, mutedColor(), tfMedium).apply { setPadding(dp(22), 0, dp(22), dp(8)) })
+        body.addView(platformRow(StagePlatforms.SERVICES, sideDp = 20), lp(MATCH, WRAP) { bottomMargin = dp(14) })
         val status = text("", 13f, mutedColor(), tfRegular).apply { setPadding(dp(22), 0, dp(22), dp(8)) }
         body.addView(status)
         val grid = vbox()
@@ -27310,6 +27399,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     // Sign-in state (main thread only): the authorize link shown for another device, and the code typed in.
     private var traktOob: String? = null
+    private var traktDevice: TraktDeviceCode? = null
     private var traktCodeInput = ""
     private var traktFlowSerial = 0
     private var traktBusy = false
@@ -27520,6 +27610,40 @@ class CosmiStreamActivity : AppCompatActivity() {
                 ), hasIcons = true))
                 (Trakt.lastError(ctx)?.takeIf { traktStatus == null })?.let { body.addView(note(it, errorColor)) }
             }
+            traktDevice != null -> {
+                // A short code approved on the phone; the app notices by itself, nothing is typed here.
+                val code = traktDevice!!
+                val card = vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = rounded(surfaceColor(), 20)
+                    setPadding(dp(20), dp(20), dp(20), dp(20))
+                }
+                fun line(s: String, size: Float, color: Int, face: Typeface = tfMedium) = text(s, size, color, face).apply {
+                    gravity = Gravity.CENTER
+                    setLineSpacing(0f, 1.15f)
+                }
+                card.addView(line("Scan with your phone and approve CosmiStream. There is nothing to type on this device.", 15f, textColor()))
+                traktQrBitmap(code.scanUrl)?.let { bmp ->
+                    card.addView(ImageView(this).apply {
+                        setImageBitmap(bmp)
+                        contentDescription = "QR code of the Trakt sign-in link"
+                    }, lp(dp(220), dp(220)) { topMargin = dp(14); bottomMargin = dp(14) })
+                }
+                card.addView(line("Or open ${code.verifyUrl.removePrefix("https://")} and enter this code:", 14f, mutedColor()))
+                card.addView(rawText(code.userCode, 34f, textColor(), tfBlack).apply {
+                    gravity = Gravity.CENTER
+                    letterSpacing = 0.14f
+                    setPadding(0, dp(8), 0, dp(8))
+                })
+                card.addView(line("Waiting for your approval…", 14f, mutedColor()))
+                card.addView(pill("Cancel", primary = false) {
+                    traktFlowSerial++
+                    traktDevice = null
+                    traktStatus = null
+                    refreshTraktPage()
+                }, lp(WRAP, WRAP) { topMargin = dp(14) })
+                body.addView(card, lp(MATCH, WRAP) { setMargins(dp(18), dp(6), dp(18), 0) })
+            }
             traktOob != null -> {
                 // Other device / no browser: the authorize link as text + QR, and the code Trakt shows after approval.
                 val url = traktOob!!
@@ -27575,12 +27699,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (traktHasBrowser() && !traktIsTv()) {
                     rows += row(if (traktBusy) "Signing in…" else "Sign in with Trakt", "Scrobbling, watched history, watchlist and Up next. " +
                         "Opens trakt.tv in your browser and comes back here.", R.drawable.ic_link) { traktStartSignIn(otherDevice = false) }
-                    rows += row("Sign in on another device", "Show a link and QR code, then type the code Trakt gives you", R.drawable.ic_open_in_new) {
+                    rows += row("Sign in on another device", "Scan a QR code with your phone and approve", R.drawable.ic_open_in_new) {
                         traktStartSignIn(otherDevice = true)
                     }
                 } else {
                     rows += row(if (traktBusy) "Signing in…" else "Sign in with Trakt", "Scrobbling, watched history, watchlist and Up next. " +
-                        "Scan a QR code with your phone, approve, and type the code Trakt shows.", R.drawable.ic_link) { traktStartSignIn(otherDevice = true) }
+                        "Scan a QR code with your phone and approve.", R.drawable.ic_link) { traktStartSignIn(otherDevice = true) }
                 }
                 rows += ownAppRow
                 body.addView(group(rows, hasIcons = true))
@@ -27963,6 +28087,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         traktFlowSerial++
         traktStatus = null
         traktCodeInput = ""
+        traktDevice = null
+        if (otherDevice && Trakt.credentials(this) != null) {
+            traktStartDeviceSignIn()
+            return
+        }
         val url = Trakt.beginSignIn(this, toApp = !otherDevice)
         if (url == null) {
             traktStatus = "No Trakt API app is configured." to true
@@ -27978,6 +28107,83 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         refreshTraktPage()
+    }
+
+    /** A short code to approve on the phone; where Trakt doesn't offer that, the link and a code to type in. */
+    private fun traktStartDeviceSignIn() {
+        val serial = traktFlowSerial
+        val app = applicationContext
+        traktOob = null
+        traktBusy = true
+        refreshTraktPage()
+        fun typedCode() {
+            traktDevice = null
+            traktOob = Trakt.beginSignIn(this, toApp = false)
+            refreshTraktPage()
+        }
+        runNet {
+            val r = runCatching { Trakt.beginDeviceSignIn(app) }
+            mainHandler.post {
+                if (isDestroyed || serial != traktFlowSerial) return@post
+                traktBusy = false
+                val signIn = r.getOrNull()
+                when {
+                    r.isFailure -> {
+                        traktStatus = friendlyError(r.exceptionOrNull()!!) to true
+                        refreshTraktPage()
+                    }
+                    signIn == null -> typedCode()
+                    else -> {
+                        traktDevice = signIn.code
+                        refreshTraktPage()
+                        traktPollDevice(signIn, serial, signIn.code.intervalMs) { typedCode() }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun traktPollDevice(signIn: Trakt.DeviceSignIn, serial: Int, waitMs: Long, unsupported: () -> Unit) {
+        val app = applicationContext
+        fun ended(message: String) {
+            traktDevice = null
+            traktStatus = message to true
+            refreshTraktPage()
+        }
+        mainHandler.postDelayed({
+            if (isDestroyed || serial != traktFlowSerial) return@postDelayed
+            if (System.currentTimeMillis() >= signIn.code.expiresAtMs) {
+                ended("The code ran out. Start signing in again.")
+                return@postDelayed
+            }
+            runNet {
+                val r = runCatching { signIn.poll() }
+                mainHandler.post {
+                    if (isDestroyed || serial != traktFlowSerial) return@post
+                    when (r.getOrNull()) {
+                        TraktDeviceCode.Answer.SIGNED_IN -> {
+                            traktDevice = null
+                            traktSignedInNow()
+                        }
+                        TraktDeviceCode.Answer.EXPIRED -> ended("The code ran out. Start signing in again.")
+                        TraktDeviceCode.Answer.DENIED -> ended("The sign-in was declined on Trakt.")
+                        TraktDeviceCode.Answer.UNSUPPORTED -> unsupported()
+                        TraktDeviceCode.Answer.SLOW_DOWN -> traktPollDevice(signIn, serial, waitMs + 5_000L, unsupported)
+                        // Still waiting, or offline for a moment.
+                        else -> traktPollDevice(signIn, serial, waitMs, unsupported)
+                    }
+                }
+            }
+        }, waitMs)
+    }
+
+    private fun traktSignedInNow() {
+        traktOob = null
+        traktCodeInput = ""
+        traktStatus = "Signed in" + (Trakt.username(this)?.let { " as $it" } ?: "") + ". Syncing…" to false
+        Toast.makeText(this, AppI18n.t("Trakt connected"), Toast.LENGTH_SHORT).show()
+        refreshTraktPage()
+        traktSync(interactive = true)
     }
 
     private fun traktSubmitCode(raw: String) {
@@ -28056,6 +28262,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         activeTab = Tab.SETTINGS
         settingsPage = PAGE_TRACKERS
         traktOob = null
+        traktDevice = null
         when (val r = TraktPkce.parseCallback(uri, Trakt.pendingSignIn(this)?.state)) {
             is TraktCallback.Code -> traktExchange(r.code)
             is TraktCallback.Failed -> traktStatus = r.message to true
@@ -28077,14 +28284,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isDestroyed || serial != traktFlowSerial) return@post
                 traktBusy = false
-                r.onSuccess {
-                    traktOob = null
-                    traktCodeInput = ""
-                    traktStatus = "Signed in" + (Trakt.username(app)?.let { " as $it" } ?: "") + ". Syncing…" to false
-                    Toast.makeText(this, AppI18n.t("Trakt connected"), Toast.LENGTH_SHORT).show()
-                    refreshTraktPage()
-                    traktSync(interactive = true)
-                }.onFailure { e ->
+                r.onSuccess { traktSignedInNow() }.onFailure { e ->
                     traktStatus = (e.message ?: friendlyError(e)) to true
                     refreshTraktPage()
                 }
@@ -28107,6 +28307,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 Trakt.setCustomClientId(this, idIn.text.toString())
                 traktFlowSerial++
                 traktOob = null
+                traktDevice = null
                 traktBusy = false
                 traktStatus = if (wasSignedIn && !traktSignedIn()) "API app changed: sign in again." to false else null
                 refreshTraktPage()
@@ -28215,7 +28416,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             col.setOnLongClickListener {
                 AlertDialog.Builder(this)
-                    .setTitle(item.title)
+                    .setTitle(shownTitle(item))
                     .setItems(arrayOf("Open details", "Stop watching")) { _, which ->
                         if (which == 0) openDetailsView(item, epSel) else stopWatchingUpNext(u)
                     }
@@ -29601,6 +29802,62 @@ class CosmiStreamActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.isSuccess
         if (!opened) showLinkAsQr(url)
+    }
+
+    /** Opens a streaming service's page: in its app when that is installed (on a TV too), else as any link. */
+    private fun openPlatform(url: String) {
+        val inApp = runCatching {
+            val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            val app = view.resolveActivity(packageManager)
+            app != null && !app.packageName.contains("frameworkpackagestubs") && runCatching { startActivity(view) }.isSuccess
+        }.getOrDefault(false)
+        if (!inApp) openUrl(url)
+    }
+
+    private fun renderPlatforms(slot: LinearLayout, found: WatchPlatforms.Found) {
+        slot.removeAllViews()
+        slot.addView(text("Where to watch", 15f, textColor(), tfBold).apply { setPadding(0, dp(14), 0, dp(8)) })
+        slot.addView(platformRow(found.platforms))
+        if (found.note) slot.addView(text(if (found.regional) "In your country · Source: JustWatch" else "May not be available in every country",
+            12f, mutedColor(), tfRegular).apply { setPadding(0, dp(6), 0, 0) })
+        slot.visibility = View.VISIBLE
+    }
+
+    private fun platformLogo(url: String): View = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        clipToOutline = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, dpf(6f))
+        }
+        val size = dp(24)
+        fun show(bmp: Bitmap?) { if (bmp != null) setImageBitmap(bmp) else visibility = View.GONE }
+        images.get(url, size)?.let { show(it) } ?: images.load(url, size, size) { if (!isDestroyed) show(it) }
+    }
+
+    private fun platformRow(platforms: List<WatchPlatforms.Platform>, sideDp: Int = 0): View {
+        val tv = isAndroidTv()
+        val row = hbox().apply { clipChildren = false; clipToPadding = false }
+        for (p in platforms) {
+            val chip = hbox().apply {
+                background = interactiveBg(surfaceColor(), 999, outlineColor())
+                setPadding(dp(if (p.icon.isEmpty()) 14 else 8), 0, dp(14), 0)
+                if (p.icon.isNotEmpty()) addView(platformLogo(p.icon), lp(dp(24), dp(24)) { marginEnd = dp(8) })
+                addView(rawText(p.name, 14f, textColor(), tfMedium))
+            }
+            if (p.url.isNotEmpty()) {
+                chip.addView(icon(R.drawable.ic_open_in_new, 14, mutedColor()), lp(dp(14), dp(14)) { marginStart = dp(8) })
+                clickable(chip) { openPlatform(p.url) }
+                if (tv) applyTvFocusScale(chip, 1.05f)
+            }
+            row.addView(chip, lp(WRAP, dp(36)) { marginEnd = dp(8) })
+        }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            clipChildren = !tv
+            setPadding(dp(sideDp), 0, dp(sideDp), 0)
+            addView(row)
+        }
     }
 
     private fun showLinkAsQr(url: String) {

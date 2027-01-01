@@ -1,3 +1,19 @@
+0.7.8: nereden izlenir, her profile ayrı tema, TV'de daha kolay Trakt girişi
+
+Android, Android TV, PC
+- Yapım sayfaları, platform logolarıyla nereden izlenebileceğini gösteriyor; sahne yapımları National Theatre at Home, Marquee TV veya Globe Player'a bağlanıyor, Tiyatro sayfasında tiyatro platformları listeleniyor
+- Her profilin kendi teması ve vurgu rengi var
+- Sizin dilinizde çekilen diziler kendi adıyla gösteriliyor (“Çırak”); eksik bölüm özetleri, varsa sizin dilinizde tamamlanıyor
+
+Android, Android TV
+- TV'de veya başka bir cihazda Trakt girişi: QR kodu tarayıp telefonunuzdan onaylayın, yazacak bir şey yok
+- Yapımı bulunmayan kaynaklar artık “arama başarısız” demiyor
+- Arama alanları ve liste menüleri çevrildi; Android TV'de yan menü adları artık kesilmiyor
+- Telefonun zorunlu karanlık modu artık düğmeleri soldurmuyor ve adların arkasında parlama yapmıyor
+
+Samsung, LG
+- Nereden izlenir, her profile ayrı tema, sizin dilinizde adlar ve bölüm özetleri burada da var; kullanılan profili yeniden adlandırmak artık başka profile geçirmiyor
+
 0.7.7: yapım adları, bölümler ve tarihler sizin dilinizde
 
 Android, Android TV, PC, Samsung, LG

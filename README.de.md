@@ -217,6 +217,20 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.8**
+
+- Titelseiten zeigen mit den Logos der Streamingdienste, wo etwas zu sehen ist; Bühnenproduktionen verweisen auf
+  National Theatre at Home, Marquee TV oder Globe Player, und die Theaterseite listet die Theaterdienste auf
+- Jedes Profil hat ein eigenes Design und eine eigene Akzentfarbe
+- In deiner Sprache gedrehte Serien erscheinen unter ihrem eigenen Titel („Çırak“); fehlende Episodenbeschreibungen
+  werden ergänzt, möglichst in deiner Sprache
+- Trakt-Anmeldung am TV oder auf einem anderen Gerät: QR-Code scannen und am Handy bestätigen, nichts zu tippen
+- Quellen, die einen Titel nicht haben, melden nicht mehr „Suche fehlgeschlagen“
+- Suchfelder und Listenmenüs sind übersetzt; bei Android TV schneidet die Seitenleiste keine Namen mehr ab
+- Der erzwungene Dunkelmodus eines Handys dunkelt keine Schaltflächen mehr ab und lässt Titel nicht mehr leuchten
+- Samsung, LG: „Wo zu sehen“, ein Design pro Profil sowie Titel und Episodenbeschreibungen in deiner Sprache gibt es
+  auch hier; das Umbenennen des aktiven Profils wechselt nicht mehr zu einem anderen
+
 **0.7.7**
 
 - Titel erscheinen auf Postern, auf der Startseite, auf den Titelseiten und im Player in der Metadatensprache
@@ -992,6 +1006,10 @@ Untertitel-Add-ons, iptv-org und Pluto TV für Live-TV, CodeFloe für Update-Pr�
 „Zusammen schauen“ wählst, und BitTorrent-Peers, wenn du einen Torrent streamst. Torrent-Peers sehen deine IP-Adresse
 (ein VPN wird empfohlen), und die Portweiterleitung per UPnP / NAT-PMP am Router ist aus, solange du sie nicht
 einschaltest (Einstellungen → Streaming → Router-Ports öffnen).
+
+Titelseiten fragen außerdem TVmaze nach dem eigenen Titel einer Serie, ihrem Streamingdienst und
+Episodenbeschreibungen, tabii nach Beschreibungen seiner Serien und die Kataloge von National Theatre at Home, Marquee
+TV und Globe Player nach Bühnenproduktionen. Logos der Streamingdienste kommen von deren eigenen Seiten oder von TMDB.
 
 ## Sicherheit
 

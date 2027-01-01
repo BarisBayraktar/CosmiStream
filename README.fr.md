@@ -210,6 +210,20 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.8**
+
+- Les pages de titre indiquent où regarder, avec les logos des services ; les productions scéniques renvoient vers
+  National Theatre at Home, Marquee TV ou Globe Player, et la page Théâtre liste les services de théâtre
+- Chaque profil a son propre thème et sa couleur d'accentuation
+- Les séries tournées dans votre langue affichent leur propre titre (« Çırak »), et les résumés d'épisodes manquants
+  sont complétés, dans votre langue s'il y en a un
+- Connexion Trakt sur TV ou un autre appareil : scannez un QR code et approuvez sur votre téléphone, rien à saisir
+- Les sources qui n'ont pas un titre n'affichent plus « échec de la recherche »
+- Les champs de recherche et les menus de liste sont traduits ; sur Android TV, le menu latéral ne coupe plus les noms
+- Le mode sombre forcé d'un téléphone n'assombrit plus les boutons et ne met plus de halo derrière les titres
+- Samsung, LG: Où regarder, un thème par profil ainsi que les titres et résumés d'épisodes dans votre langue sont
+  aussi disponibles ici ; renommer le profil utilisé ne fait plus passer à un autre
+
 **0.7.7**
 
 - Les titres s'affichent dans la langue des métadonnées sur les affiches, à l'accueil, sur les fiches et dans le
@@ -919,6 +933,10 @@ Letterboxd, Simkl, MDBList ou webhooks personnalisés), YouTube (via yt-dlp / Ne
 iptv-org et Pluto TV pour la TV en direct, CodeFloe pour la recherche de mises à jour, le serveur Syncplay que vous choisissez pour Regarder ensemble,
 et les pairs BitTorrent quand vous lisez un torrent. Les pairs torrent voient votre adresse IP (un VPN est recommandé), et
 la redirection de ports du routeur UPnP / NAT-PMP est désactivée sauf si vous l'activez (Paramètres → Streaming → Ouvrir les ports du routeur).
+
+Les pages de titre interrogent aussi TVmaze (titre d'origine d'une série, son service de streaming et résumés
+d'épisodes), tabii (résumés de ses séries) et les catalogues de National Theatre at Home, Marquee TV et Globe Player
+(productions scéniques). Les logos sont chargés depuis les sites des services eux-mêmes ou depuis TMDB.
 
 ## Sécurité
 

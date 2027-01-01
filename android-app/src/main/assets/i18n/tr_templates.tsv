@@ -284,3 +284,7 @@ Added {0}	Eklendi: {0}
 Queue · {0} / {1}	Sıra · {0} / {1}
 Updating {0} / {1}…	Güncelleniyor {0} / {1}…
 YouTube changed something the extractor doesn't understand yet ({0}). An app update usually fixes this.	YouTube, uygulamanın henüz tanımadığı bir şeyi değiştirdi ({0}). Bir uygulama güncellemesi genellikle bunu düzeltir.
+Cinemeta found nothing for "{0}".	Cinemeta "{0}" için hiçbir şey bulamadı.
+No channels or programmes match "{0}".	"{0}" ile eşleşen kanal veya program yok.
+No settings match "{0}"	“{0}” ile eşleşen ayar yok
+Or open {0} and enter this code:	Veya {0} adresini açıp şu kodu girin:

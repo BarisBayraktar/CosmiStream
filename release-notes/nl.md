@@ -1,3 +1,19 @@
+0.7.8: waar te kijken, een thema per profiel, makkelijker inloggen bij Trakt op tv
+
+Android, Android TV, PC
+- Titelpagina's tonen waar je kunt kijken, met de logo's van de diensten; toneelproducties verwijzen naar National Theatre at Home, Marquee TV of Globe Player, en de pagina Theater toont de theaterdiensten
+- Elk profiel heeft een eigen thema en accentkleur
+- Series die in jouw taal zijn gemaakt tonen hun eigen titel ("Çırak"), en ontbrekende afleveringsbeschrijvingen worden aangevuld, in jouw taal als die er is
+
+Android, Android TV
+- Inloggen bij Trakt op een tv of ander apparaat: scan een QR-code en keur goed op je telefoon, niets te typen
+- Bronnen die een titel niet hebben, melden niet meer "zoeken mislukt"
+- Zoekvelden en lijstmenu's zijn vertaald; op Android TV kapt de zijbalk geen namen meer af
+- De geforceerde donkere modus van een telefoon maakt knoppen niet meer donkerder en geeft titels geen gloed meer
+
+Samsung, LG
+- Waar te kijken, een thema per profiel en titels en afleveringsbeschrijvingen in jouw taal zijn er hier ook; het hernoemen van het actieve profiel schakelt niet meer over naar een ander
+
 0.7.7: titels, afleveringen en datums in je eigen taal
 
 Android, Android TV, PC, Samsung, LG

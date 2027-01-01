@@ -23,7 +23,7 @@ internal object ProfileData {
      * Per-profile settings that aren't Library data: renamed and deleted with the profile, but a restore of an older
      * backup leaves them alone.
      */
-    private val SETTING_KEYS = listOf(HomeSections.BASE_KEY)
+    private val SETTING_KEYS = listOf(HomeSections.BASE_KEY, THEME_KEY)
 
     /** Safe, collision-free key part for a profile name ("Ali Veli" -> "Ali_Veli-3f2a0c1d"). */
     fun profileKey(name: String): String {
@@ -42,6 +42,19 @@ internal object ProfileData {
             ?.takeIf { it.isNotEmpty() } ?: listOf("Default")
         return prefs.getString("active_profile", null)?.takeIf { it in profiles } ?: profiles.first()
     }
+
+    /** The theme: the plain key holds the active profile's (dialogs and backups read it), one key per profile the others'. */
+    const val THEME_KEY = "theme_id"
+
+    fun colorKey(name: String) = "avatar_color_" + name.lowercase()
+
+    /** Set while [name] uses the theme's own accent: a theme was picked after the profile's colour. */
+    fun themeAccentKey(name: String) = "theme_accent_" + name.lowercase()
+
+    /** The accent colour chosen for [profile], or null to use the theme's. */
+    fun accent(prefs: SharedPreferences, profile: String = activeProfile(prefs)): Int? =
+        if (!prefs.contains(colorKey(profile)) || prefs.getBoolean(themeAccentKey(profile), false)) null
+        else prefs.getInt(colorKey(profile), 0) or 0xFF000000.toInt()
 
     /** Where [base] lives for the active profile, for readers outside the activity (notifications, backups). */
     fun activeKey(prefs: SharedPreferences, base: String): String =

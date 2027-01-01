@@ -1,3 +1,19 @@
+0.7.8: dónde ver, un tema por perfil, inicio de sesión de Trakt más fácil en la TV
+
+Android, Android TV, PC
+- Las páginas de título muestran dónde ver, con los logotipos de los servicios; las producciones teatrales enlazan a National Theatre at Home, Marquee TV o Globe Player, y la página Teatro enumera los servicios de teatro
+- Cada perfil tiene su propio tema y color de acento
+- Las series rodadas en tu idioma muestran su propio título («Çırak»), y se completan las sinopsis de episodios que faltan, en tu idioma si existe
+
+Android, Android TV
+- Inicio de sesión de Trakt en la TV u otro dispositivo: escanea un código QR y aprueba en el móvil, sin escribir nada
+- Las fuentes que no tienen un título ya no dicen «la búsqueda falló»
+- Los campos de búsqueda y los menús de lista están traducidos; en Android TV la barra lateral ya no corta los nombres
+- El modo oscuro forzado del móvil ya no atenúa los botones ni pone un brillo tras los títulos
+
+Samsung, LG
+- Dónde ver, un tema por perfil y títulos y sinopsis de episodios en tu idioma también están aquí; cambiar el nombre del perfil en uso ya no pasa a otro
+
 0.7.7: títulos, episodios y fechas en tu idioma
 
 Android, Android TV, PC, Samsung, LG

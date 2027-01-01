@@ -213,6 +213,20 @@ En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/Cosm
 sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
 çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
 
+**0.7.8**
+
+- Yapım sayfaları, platform logolarıyla nereden izlenebileceğini gösteriyor; sahne yapımları National Theatre at Home,
+  Marquee TV veya Globe Player'a bağlanıyor, Tiyatro sayfasında tiyatro platformları listeleniyor
+- Her profilin kendi teması ve vurgu rengi var
+- Sizin dilinizde çekilen diziler kendi adıyla gösteriliyor (“Çırak”); eksik bölüm özetleri, varsa sizin dilinizde
+  tamamlanıyor
+- TV'de veya başka bir cihazda Trakt girişi: QR kodu tarayıp telefonunuzdan onaylayın, yazacak bir şey yok
+- Yapımı bulunmayan kaynaklar artık “arama başarısız” demiyor
+- Arama alanları ve liste menüleri çevrildi; Android TV'de yan menü adları artık kesilmiyor
+- Telefonun zorunlu karanlık modu artık düğmeleri soldurmuyor ve adların arkasında parlama yapmıyor
+- Samsung, LG: Nereden izlenir, her profile ayrı tema, sizin dilinizde adlar ve bölüm özetleri burada da var;
+  kullanılan profili yeniden adlandırmak artık başka profile geçirmiyor
+
 **0.7.7**
 
 - Yapım adları afişlerde, Ana Sayfa'da, yapım sayfalarında ve oynatıcıda meta veri dilinde gösteriliyor (çevirisi
@@ -951,6 +965,10 @@ NewPipeExtractor aracılığıyla), SponsorBlock, altyazı eklentileri, Canlı T
 denetimleri için CodeFloe, Birlikte İzle için seçtiğiniz Syncplay sunucusu ve bir torrent oynattığınızda BitTorrent
 eşleri. Torrent eşleri IP adresinizi görür (VPN önerilir) ve UPnP / NAT-PMP yönlendirici port eşlemesi siz
 etkinleştirmedikçe kapalıdır (Ayarlar → Yayın → Yönlendirici portlarını aç).
+
+Yapım sayfaları ayrıca bir dizinin kendi adı, yayın platformu ve bölüm özetleri için TVmaze'e, kendi dizilerinin
+özetleri için tabii'ye, sahne yapımları için National Theatre at Home, Marquee TV ve Globe Player kataloglarına
+bağlanır. Platform logoları platformların kendi sitelerinden veya TMDB'den yüklenir.
 
 ## Güvenlik
 

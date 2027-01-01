@@ -295,3 +295,7 @@ Added {0}	追加しました: {0}
 Queue · {0} / {1}	キュー · {0} / {1}
 Updating {0} / {1}…	更新中 {0} / {1}…
 YouTube changed something the extractor doesn't understand yet ({0}). An app update usually fixes this.	YouTube 側の変更にアプリがまだ対応していません（{0}）。通常はアプリの更新で直ります。
+Cinemeta found nothing for "{0}".	Cinemetaで「{0}」に一致するものは見つかりませんでした。
+No channels or programmes match "{0}".	「{0}」に一致するチャンネルや番組はありません。
+No settings match "{0}"	「{0}」に一致する設定はありません
+Or open {0} and enter this code:	または {0} を開いて次のコードを入力:

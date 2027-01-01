@@ -1,3 +1,19 @@
+0.7.8: gdzie obejrzeć, motyw dla każdego profilu, łatwiejsze logowanie do Trakt na TV
+
+Android, Android TV, PC
+- Strony tytułów pokazują, gdzie je obejrzeć, z logo serwisów; spektakle prowadzą do National Theatre at Home, Marquee TV lub Globe Player, a strona Teatr wymienia serwisy teatralne
+- Każdy profil ma własny motyw i kolor akcentu
+- Seriale nakręcone w twoim języku mają własny tytuł („Çırak”), a brakujące opisy odcinków są uzupełniane, w miarę możliwości w twoim języku
+
+Android, Android TV
+- Logowanie do Trakt na TV lub innym urządzeniu: zeskanuj kod QR i zatwierdź w telefonie, nic nie trzeba wpisywać
+- Źródła, które nie mają danego tytułu, nie zgłaszają już nieudanego wyszukiwania
+- Pola wyszukiwania i menu list są przetłumaczone; na Android TV pasek boczny nie ucina już nazw
+- Wymuszony tryb ciemny telefonu nie przyciemnia już przycisków ani nie dodaje poświaty za tytułami
+
+Samsung, LG
+- „Gdzie obejrzeć”, motyw dla każdego profilu oraz tytuły i opisy odcinków w twoim języku są także tutaj; zmiana nazwy używanego profilu nie przełącza już na inny
+
 0.7.7: tytuły, odcinki i daty w Twoim języku
 
 Android, Android TV, PC, Samsung, LG

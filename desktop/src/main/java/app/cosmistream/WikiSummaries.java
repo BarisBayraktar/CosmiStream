@@ -100,7 +100,7 @@ final class WikiSummaries {
     return n >= 12 && hits * 100 >= n * 12; // English prose: about a fifth of the words are these
   }
 
-  private static String get(String url, String accept) {
+  static String get(String url, String accept) {
     try {
       HttpResponse<byte[]> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8))
           .header("User-Agent", UA).header("Accept", accept).GET().build(), HttpResponse.BodyHandlers.ofByteArray());

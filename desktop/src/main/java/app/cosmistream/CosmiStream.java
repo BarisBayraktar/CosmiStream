@@ -1015,6 +1015,8 @@ public final class CosmiStream {
       savePrefs();
     }
     Theme.selectById(prefs.getProperty("ui.theme", Theme.DEFAULT_ID));
+    // Themes are per profile: those from before that start with the shared one.
+    for (String p : profiles()) prefs.putIfAbsent(themeKey(p), Theme.active().id());
     int customConns = 250;
     try { customConns = Integer.parseInt(prefs.getProperty("streaming.customConnections", "250")); }
     catch (NumberFormatException ignored) {}
@@ -1976,6 +1978,41 @@ public final class CosmiStream {
     return "profile." + name + ".color";
   }
 
+  private static String themeKey(String name) {
+    return "profile." + name + ".theme";
+  }
+
+  /** Each profile has its own theme ("ui.theme" is the last one used: for the profile chooser and backups). */
+  private void useProfileTheme() {
+    String id = prefs.getProperty(themeKey(profile));
+    if (id != null && !id.equals(Theme.active().id())) Theme.selectById(id);
+    String now = Theme.active().id();
+    Theme.setProfileAccent(profileAccent(profile));
+    if (now.equals(id) && now.equals(prefs.getProperty("ui.theme"))) return;
+    prefs.setProperty(themeKey(profile), now);
+    prefs.setProperty("ui.theme", now);
+    savePrefs();
+  }
+
+  /** A theme picked for the active profile; its accent replaces the profile's colour (the last choice wins). */
+  private void saveThemeChoice(String id) {
+    prefs.setProperty("ui.theme", id);
+    prefs.setProperty(themeKey(profile), id);
+    prefs.setProperty(themeAccentKey(profile), "true");
+  }
+
+  /** Set while the profile uses the theme's own accent: a theme was picked after the profile's colour. */
+  private static String themeAccentKey(String name) {
+    return "profile." + name + ".themeAccent";
+  }
+
+  /** The accent colour chosen for a profile, or null to use the theme's. */
+  private Color profileAccent(String name) {
+    String hex = prefs.getProperty(colorKey(name), "");
+    if (!hex.matches("^#[0-9A-Fa-f]{6}$") || "true".equals(prefs.getProperty(themeAccentKey(name)))) return null;
+    return Color.decode(hex);
+  }
+
   /** Fallback avatar colour: user-chosen swatch, otherwise derived from the name. */
   private Color profileColor(String name) {
     String hex = prefs.getProperty(colorKey(name), "");
@@ -2632,8 +2669,11 @@ public final class CosmiStream {
       }
       if (!isNew) avatarCache.remove(name.toLowerCase(Locale.ROOT));
       avatarCache.remove(newName.toLowerCase(Locale.ROOT));
+      // A newly chosen colour becomes the app's accent for this profile; saving only a name or photo changes nothing.
+      boolean themeAccent = !isNew && color[0].getRGB() == profileColor(name).getRGB() && profileAccent(name) == null;
       if (!isNew && !newName.equals(name)) migrateProfilePrefs(name, newName);
       prefs.setProperty(colorKey(newName), Theme.toHex(color[0]));
+      prefs.setProperty(themeAccentKey(newName), Boolean.toString(themeAccent));
       savePrefs();
       if (isNew || profile.equals(name)) profile = newName;
       afterChange.run();
@@ -2845,6 +2885,7 @@ public final class CosmiStream {
       activePlayer = null;
     }
     ensureProfileData(); // switching profile: load that profile's Library / watch history
+    useProfileTheme();
     manageProfilesMode = false;
     refreshWindowIcon();
 
@@ -3330,7 +3371,7 @@ public final class CosmiStream {
           g2.setFont(Theme.font(Font.PLAIN, 13.5f));
           FontMetrics fm = g2.getFontMetrics();
           g2.setColor(fg);
-          g2.drawString("Collapse", 58, (h + fm.getAscent() - fm.getDescent()) / 2f);
+          g2.drawString(I18n.t("Collapse"), 58, (h + fm.getAscent() - fm.getDescent()) / 2f);
           g2.setColor(Theme.alpha(Theme.TEXT_MUTED, 150));
           g2.setFont(Theme.font(Font.PLAIN, 11.5f));
           FontMetrics km = g2.getFontMetrics();
@@ -6116,13 +6157,13 @@ public final class CosmiStream {
           a2.setFont(Theme.font(Font.BOLD, 13f));
           FontMetrics sf = a2.getFontMetrics();
           int ph = 34;
-          int pw = stopHov[0] ? ph + sf.stringWidth("Stop watching") + 14 : ph;
+          int pw = stopHov[0] ? ph + sf.stringWidth(I18n.t("Stop watching")) + 14 : ph;
           a2.setColor(stopHov[0] ? Theme.alpha(Theme.DANGER, 230) : new Color(0, 0, 0, 165));
           a2.fillRoundRect(14, 14, pw, ph, ph, ph);
           Theme.drawIcon(a2, Theme.Icon.CLOSE, 14 + (ph - 18) / 2.0, 14 + (ph - 18) / 2.0, 18, Color.WHITE);
           if (stopHov[0]) {
             a2.setColor(Color.WHITE);
-            a2.drawString("Stop watching", 14 + ph - 2, 14 + (ph + sf.getAscent() - sf.getDescent()) / 2);
+            a2.drawString(I18n.t("Stop watching"), 14 + ph - 2, 14 + (ph + sf.getAscent() - sf.getDescent()) / 2);
           }
         }
         a2.dispose();
@@ -6610,6 +6651,14 @@ public final class CosmiStream {
     col.add(Box.createVerticalStrut(28));
     JComponent actions = detailsActions(item, season, selectedEpisode, isSeries, playFirstStream);
     col.add(actions);
+    // ---- where to watch: the streaming services that have it (async)
+    JPanel platformsBlock = asyncBlock();
+    col.add(platformsBlock);
+    Object[] upload = item.id().startsWith("site:") ? freeSiteItems.get(item.id().substring(5)) : null;
+    if (upload != null && upload[0] instanceof TheaterUi) { // an uploaded performance: the site it is on
+      WebVideos.Hit h = TheaterUi.toHit((FreeSites.Item) upload[1]);
+      renderPlatforms(platformsBlock, new WatchPlatforms.Found(List.of(new WatchPlatforms.Platform(h.site(), h.url())), false, false));
+    }
 
     // ---- an add-on entry that is a list of titles (Based On's "Books"…): its own meta, as a poster grid
     JPanel listBlock = asyncBlock();
@@ -6748,7 +6797,7 @@ public final class CosmiStream {
     addDetailRow(table, "Status", Cinemeta.STATUS.get(item.id()), null);
     addDetailRow(table, "Release Info", Cinemeta.RELEASE_INFO.getOrDefault(item.id(), item.year() > 0 ? String.valueOf(item.year()) : null), null);
     addDetailRow(table, "Certification", null, certValue);
-    addDetailRow(table, "Runtime", item.duration(), null);
+    addDetailRow(table, "Runtime", I18n.runtime(item.duration()), null);
     addDetailRow(table, "Origin Country", origin == null ? null : origin[0], null);
     addDetailRow(table, "Original Language", origin == null ? null : origin[1], null);
     table.setMaximumSize(new Dimension(Theme.s(860), table.getPreferredSize().height));
@@ -6777,6 +6826,13 @@ public final class CosmiStream {
         synopsisArea.revalidate();
       });
     }
+    if (item.id().matches("tt\\d+")) Trakt.META_IO.execute(() -> {
+      WatchPlatforms.Found found = WatchPlatforms.find(item.id(), show, tmdbKey, Locale.getDefault().getCountry(), shownMetadataLanguage(),
+          item.title(), item.year());
+      SwingUtilities.invokeLater(() -> {
+        if (gen == detailsGen && !found.platforms().isEmpty()) renderPlatforms(platformsBlock, found);
+      });
+    });
     Trakt.META_IO.execute(() -> {
       String c = trakt.certification(item.id(), show);
       SwingUtilities.invokeLater(() -> {
@@ -6927,6 +6983,71 @@ public final class CosmiStream {
     l.setAlignmentX(Component.LEFT_ALIGNMENT);
     l.setBorder(Theme.pad(4, 2, 0, 0));
     return l;
+  }
+
+  private static void renderPlatforms(JPanel block, WatchPlatforms.Found found) {
+    block.add(Box.createVerticalStrut(24));
+    JLabel title = new JLabel("Where to watch");
+    title.setFont(Theme.font(Font.BOLD, 16f));
+    title.setForeground(Theme.TEXT);
+    title.setAlignmentX(Component.LEFT_ALIGNMENT);
+    block.add(title);
+    block.add(Box.createVerticalStrut(10));
+    block.add(fullWidth(platformRow(found.platforms())));
+    if (found.note()) {
+      block.add(Box.createVerticalStrut(8));
+      JLabel note = new JLabel(found.regional() ? "In your country \u00B7 Source: JustWatch" : "May not be available in every country");
+      note.setFont(Theme.font(Font.PLAIN, 12.5f));
+      note.setForeground(Theme.TEXT_MUTED);
+      note.setAlignmentX(Component.LEFT_ALIGNMENT);
+      block.add(note);
+    }
+    block.revalidate();
+    block.repaint();
+  }
+
+  /** A streaming service's icon; its initial until that has loaded, or if it can't be. */
+  private record PlatformLogo(WatchPlatforms.Platform platform) implements javax.swing.Icon {
+    @Override public int getIconWidth() { return Theme.s(24); }
+    @Override public int getIconHeight() { return Theme.s(24); }
+    @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int s = getIconWidth();
+      BufferedImage img = Artwork.get(platform.icon(), 96);
+      g2.clip(new RoundRectangle2D.Float(x, y, s, s, Theme.s(8), Theme.s(8)));
+      if (img == null) {
+        g2.setColor(Theme.alpha(Theme.TEXT, 40));
+        g2.fillRect(x, y, s, s);
+        g2.setColor(Theme.TEXT);
+        g2.setFont(Theme.font(Font.BOLD, 12.5f));
+        FontMetrics fm = g2.getFontMetrics();
+        String initial = platform.name().substring(0, 1).toUpperCase(Locale.ROOT);
+        g2.drawString(initial, x + (s - fm.stringWidth(initial)) / 2f, y + (s + fm.getAscent() - fm.getDescent()) / 2f);
+      } else {
+        double k = Math.min((double) s / img.getWidth(), (double) s / img.getHeight());
+        int w = (int) Math.round(img.getWidth() * k);
+        int h = (int) Math.round(img.getHeight() * k);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.drawImage(img, x + (s - w) / 2, y + (s - h) / 2, w, h, null);
+      }
+      g2.dispose();
+    }
+  }
+
+  static JPanel platformRow(List<WatchPlatforms.Platform> platforms) {
+    JPanel row = flushRow(10);
+    for (WatchPlatforms.Platform p : platforms) {
+      Theme.PillButton b = new Theme.PillButton(Theme.plain(p.name()), Theme.PillButton.Style.GLASS).compact();
+      if (!p.icon().isEmpty()) {
+        b.setBorder(Theme.pad(6, 9, 6, 16));
+        b.setIcon(new PlatformLogo(p));
+      }
+      if (p.url().isEmpty()) b.setFocusable(false);
+      else b.addActionListener(e -> AutoUpdateClient.openUrl(p.url()));
+      row.add(b);
+    }
+    return row;
   }
 
   private static JComponent detailsHeading(String text) {
@@ -7412,6 +7533,9 @@ public final class CosmiStream {
     boolean[] badgeHov = {false};
     Rectangle[] badgeBounds = {new Rectangle(0, 0, 0, 0)};
     List<String> lines = new ArrayList<>();
+    String[] wrapped = {null}; // the plot in lines
+    String plotLang = shownMetadataLanguage();
+    String plotKey = tmdbKeyIfEnabled();
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -7449,7 +7573,13 @@ public final class CosmiStream {
         // synopsis, 3 lines
         a.setFont(Theme.font(Font.PLAIN, 14f));
         a.setColor(new Color(230, 232, 236));
-        if (lines.isEmpty()) QuickLook.wrap(ep.overview() == null ? "" : ep.overview(), a.getFontMetrics(), w - 2 * x, 3, lines);
+        String plot = EpisodePlots.of(item.id(), ep.season(), ep.episode(), ep.overview(), plotLang, plotKey,
+            () -> SwingUtilities.invokeLater(() -> { if (frame != null) frame.repaint(); }));
+        if (!plot.equals(wrapped[0])) {
+          wrapped[0] = plot;
+          lines.clear();
+          QuickLook.wrap(plot, a.getFontMetrics(), w - 2 * x, 3, lines);
+        }
         int ly = cy + 74;
         for (String l : lines) {
           a.drawString(l, x, ly);
@@ -7462,8 +7592,8 @@ public final class CosmiStream {
         int fx = x;
         if (ep.duration() != null && !ep.duration().isBlank()) {
           a.setColor(Color.WHITE);
-          a.drawString(ep.duration(), fx, fy);
-          fx += ff.stringWidth(ep.duration()) + 14;
+          a.drawString(I18n.runtime(ep.duration()), fx, fy);
+          fx += ff.stringWidth(I18n.runtime(ep.duration())) + 14;
         }
         if (rating != null) {
           a.setFont(Theme.font(Font.BOLD, 9.5f));
@@ -7617,6 +7747,11 @@ public final class CosmiStream {
     String key = tmdbKeyIfEnabled();
     Trakt.META_IO.execute(() -> {
       String local = TmdbClient.overview(key, lang, item.id(), series);
+      if (series) {
+        // Neither Wikidata nor TMDB has a title: TVmaze's, for a series made in that language.
+        if (LocalTitles.of(item).equals(item.title())) LocalTitles.keep(item.id(), code, HomeTitles.title(item.id(), code));
+        if (local == null) local = HomeTitles.plot(item.id(), lang);
+      }
       if (local == null) local = WikiSummaries.summary(item.id(), lang);
       // Settings → Sync & Ratings → Translate Biographies & Plots (off by default): the English plot, translated.
       if (local == null && translateOn() && WikiSummaries.looksEnglish(item.synopsis())) {
@@ -8236,7 +8371,7 @@ public final class CosmiStream {
         int y = 64;
         if (!reveal[0]) {
           g2.setColor(Theme.TEXT_MUTED);
-          g2.drawString("Contains spoilers · click to show", x, y);
+          g2.drawString(I18n.t("Contains spoilers · click to show"), x, y);
           y += 22;
         } else {
           if (lines.isEmpty()) QuickLook.wrap(cm.text().replaceAll("\\s+", " "), g2.getFontMetrics(), w - 2 * x, 5, lines);
@@ -16631,6 +16766,7 @@ public final class CosmiStream {
     String targetTheme = (themeId != null && !themeId.isBlank()) ? themeId : prefs.getProperty("ui.theme", Theme.DEFAULT_ID);
     Theme.selectById(targetTheme);
     prefs.setProperty("ui.theme", Theme.active().id());
+    prefs.setProperty(themeKey(profile), Theme.active().id());
     savePrefs();
     showShell();
     // Re-download any CloudStream .cs3 plugins restored from backup that aren't cached on disk yet.
@@ -16732,12 +16868,13 @@ public final class CosmiStream {
         if (onDelete) {
           Theme.deleteCustomTheme(THEMES_DIR, pal.id());
           prefs.setProperty("ui.theme", Theme.active().id());
+          prefs.setProperty(themeKey(profile), Theme.active().id());
           savePrefs();
           showShell();
           return;
         }
         Theme.applyPalette(pal);
-        prefs.setProperty("ui.theme", pal.id());
+        saveThemeChoice(pal.id());
         savePrefs();
         showShell();
       }
@@ -17310,7 +17447,7 @@ public final class CosmiStream {
       try {
         Theme.saveCustomTheme(THEMES_DIR, custom);
         Theme.applyPalette(custom);
-        prefs.setProperty("ui.theme", custom.id());
+        saveThemeChoice(custom.id());
         savePrefs();
         showShell();
         openSettingsSection("Themes");
@@ -17363,7 +17500,7 @@ public final class CosmiStream {
       Theme.Palette imported = Theme.parseThemeJson(area.getText());
       Theme.saveCustomTheme(THEMES_DIR, imported);
       Theme.applyPalette(imported);
-      prefs.setProperty("ui.theme", imported.id());
+      saveThemeChoice(imported.id());
       savePrefs();
       showShell();
     } catch (Exception ex) {

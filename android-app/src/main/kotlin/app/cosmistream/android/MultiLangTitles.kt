@@ -69,7 +69,7 @@ internal object MultiLangTitles {
     }
 
     /** The result rows (variable -> value), or null when Wikidata couldn't be reached or refused. */
-    private fun query(sparql: String): List<Map<String, String>>? {
+    internal fun query(sparql: String): List<Map<String, String>>? {
         val conn = runCatching {
             URL("https://query.wikidata.org/sparql?format=json&query=" + URLEncoder.encode(sparql, "UTF-8"))
                 .openConnection() as HttpURLConnection

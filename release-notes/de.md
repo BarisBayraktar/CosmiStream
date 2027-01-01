@@ -1,3 +1,19 @@
+0.7.8: wo zu sehen, ein Design pro Profil, einfachere Trakt-Anmeldung am TV
+
+Android, Android TV, PC
+- Titelseiten zeigen mit den Logos der Streamingdienste, wo etwas zu sehen ist; Bühnenproduktionen verweisen auf National Theatre at Home, Marquee TV oder Globe Player, und die Theaterseite listet die Theaterdienste auf
+- Jedes Profil hat ein eigenes Design und eine eigene Akzentfarbe
+- In deiner Sprache gedrehte Serien erscheinen unter ihrem eigenen Titel („Çırak“); fehlende Episodenbeschreibungen werden ergänzt, möglichst in deiner Sprache
+
+Android, Android TV
+- Trakt-Anmeldung am TV oder auf einem anderen Gerät: QR-Code scannen und am Handy bestätigen, nichts zu tippen
+- Quellen, die einen Titel nicht haben, melden nicht mehr „Suche fehlgeschlagen“
+- Suchfelder und Listenmenüs sind übersetzt; bei Android TV schneidet die Seitenleiste keine Namen mehr ab
+- Der erzwungene Dunkelmodus eines Handys dunkelt keine Schaltflächen mehr ab und lässt Titel nicht mehr leuchten
+
+Samsung, LG
+- „Wo zu sehen“, ein Design pro Profil sowie Titel und Episodenbeschreibungen in deiner Sprache gibt es auch hier; das Umbenennen des aktiven Profils wechselt nicht mehr zu einem anderen
+
 0.7.7: Titel, Folgen und Daten in deiner Sprache
 
 Android, Android TV, PC, Samsung, LG

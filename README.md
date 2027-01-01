@@ -210,6 +210,20 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.8**
+
+- Title pages show where to watch, with the streaming services' logos; stage productions link to National Theatre at
+  Home, Marquee TV or Globe Player, and the Theater page lists the theater services
+- Each profile has its own theme and accent colour
+- Series show their own title when they were made in your language (“Çırak”), and missing episode synopses are filled
+  in, in your language where there is one
+- Trakt sign-in on a TV or another device: scan a QR code and approve on your phone, nothing to type
+- Sources that don't have a title no longer say “search failed”
+- Search fields and list menus are translated; on Android TV the side rail no longer cuts off names
+- A phone's forced dark mode no longer dims buttons or puts a glow behind titles
+- Samsung, LG: Where to watch, a theme for each profile, and titles and episode synopses in your language are here
+  too; renaming the profile in use no longer switches to another one
+
 **0.7.7**
 
 - Titles are shown in the metadata language on posters, Home, title pages and in the player, where a translation
@@ -917,6 +931,10 @@ RSS, Simkl, MDBList or custom webhooks), YouTube (via yt-dlp / NewPipeExtractor)
 iptv-org and Pluto TV for Live TV, CodeFloe for update checks, the Syncplay server you choose for Watch Together,
 and BitTorrent peers when you stream a torrent. Torrent peers see your IP address (a VPN is recommended), and
 UPnP / NAT-PMP router port mapping is off unless you enable it (Settings → Streaming → Open router ports).
+
+Title pages also ask TVmaze for a series' own title, its streaming service and episode synopses, tabii for synopses of
+its series, and the catalogs of National Theatre at Home, Marquee TV and Globe Player for stage productions. Logos of
+streaming services are loaded from their own sites, or from TMDB.
 
 ## Security
 

@@ -13,6 +13,7 @@
     var meta = null;
     var seasonChips = null, episodesRow = null, currentSeason = null;
     var alive = true, moved = false, hiddenFocus = null;
+    var own = null, platforms = null, plotOf = null; // platforms.js, once it has answered
 
     /** Focus for what has just arrived: not while another screen is on top, nor once the user has moved. */
     function takeFocus(target) {
@@ -50,7 +51,19 @@
           ? el('img.details-logo', { src: meta.logo, alt: name, onerror: function () { logoFailed = true; drawTitle(); } })
           : el('h1.details-title', { text: shownName }));
       }
+      var descBox = el('p.details-desc', { text: meta.description || '' });
+      var platformsBox = el('div.details-platforms');
       CS.titles.show(meta.id || params.id, name, function (t) { shownName = t; drawTitle(); });
+      drawExtras = function () {
+        if (own && own.title && shownName === name && own.title !== name) { shownName = own.title; drawTitle(); }
+        if (own && own.plot) descBox.textContent = own.plot;
+        CS.clear(platformsBox);
+        if (platforms && platforms.length) {
+          platformsBox.appendChild(el('div.platforms-title', { text: CS.t('Where to watch') }));
+          platformsBox.appendChild(CS.platforms.row(platforms));
+          platformsBox.appendChild(el('div.platforms-note', { text: CS.t('May not be available in every country') }));
+        }
+      };
       var facts = [];
       if (meta.releaseInfo || meta.year) facts.push(String(meta.releaseInfo || meta.year));
       if (meta.runtime) facts.push(meta.runtime);
@@ -94,14 +107,35 @@
         titleBox,
         el('div.details-facts', { text: facts.join('   ·   ') }),
         genres.length ? el('div.details-genres', { text: genres.join(' · ') }) : null,
-        el('p.details-desc', { text: meta.description || '' }),
+        descBox,
         meta.cast && meta.cast.length ? el('div.details-cast', { text: CS.t('Cast') + ': ' + meta.cast.slice(0, 5).join(', ') }) : null,
-        actions
+        actions,
+        platformsBox
       ]);
+      drawExtras();
       content.appendChild(el('div.details-head', null, [poster, info]));
 
       if (type === 'series') renderSeasons(episodes, CS.has(params.season) ? params.season : progress && CS.has(progress.season) ? progress.season : null);
       takeFocus(actions.querySelector('.focusable'));
+    }
+
+    var drawExtras = function () {};
+    var drawPlots = function () {};
+
+    /** Asks the other services once; what they answer is filled in where it belongs. */
+    function askOthers() {
+      var id = meta.id || params.id;
+      CS.platforms.find(type, id).then(function (names) { if (alive) { platforms = names; drawExtras(); } });
+      if (type !== 'series') return;
+      CS.platforms.series(id).then(function (s) {
+        if (!alive) return;
+        own = s;
+        CS.titles.keep(id, s.title);
+        drawExtras();
+      });
+      CS.platforms.episodes(id, videosOf(meta).some(function (v) { return v.season > 0 && !v.overview; })).then(function (f) {
+        if (alive) { plotOf = f; drawPlots(); }
+      });
     }
 
     function videosOf(m) {
@@ -144,10 +178,12 @@
         }), currentSeason);
       }
       function drawEpisodes() {
-        var now = Date.now();
+        var now = Date.now(), plots = [];
         var cards = episodes.filter(function (v) { return v.season === currentSeason; }).map(function (v) {
           var saved = CS.store.progressForVideo(v.id);
           var upcoming = v.released && Date.parse(v.released) > now;
+          var plot = el('div.ep-plot');
+          plots.push([plot, v]);
           var thumb = el('img.ep-thumb', { alt: '' });
           CS.lazy(thumb, v.thumbnail);
           var kids = [
@@ -155,11 +191,18 @@
               saved && saved.d ? el('div.poster-progress', null, el('div', { style: { width: Math.round(Math.min(1, saved.t / saved.d) * 100) + '%' } })) : null]),
             el('div.ep-title', { text: CS.titles.generic(v.name) ? CS.titles.episode(v.episode, v.name) : v.episode + '. ' + v.name }),
             el('div.ep-sub', { text: upcoming ? CS.t('Airs {date}', { date: CS.titles.date(v.released) })
-              : v.released ? CS.titles.date(v.released) : '' })
+              : v.released ? CS.titles.date(v.released) : '' }),
+            plot
           ];
           var card = el('div.episode' + (upcoming ? '.upcoming' : ''), null, kids);
           return CS.ui.focusable(card, function () { openSources(v); });
         });
+        drawPlots = function () {
+          plots.forEach(function (p) {
+            p[0].textContent = plotOf ? plotOf(p[1].season, p[1].episode, p[1].overview) : p[1].overview;
+          });
+        };
+        drawPlots();
         episodesRow.fill(cards);
         var want = CS.has(params.episode) && currentSeason === Number(params.season)
           ? episodesRow.track.children[Number(params.episode) - 1] : null;
@@ -174,6 +217,7 @@
       meta = m;
       if (!meta.id) meta.id = params.id;
       render();
+      askOthers();
     }).catch(function (e) {
       if (!alive) return;
       CS.clear(content);

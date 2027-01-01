@@ -213,6 +213,20 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.8**
+
+- Titelpagina's tonen waar je kunt kijken, met de logo's van de diensten; toneelproducties verwijzen naar National
+  Theatre at Home, Marquee TV of Globe Player, en de pagina Theater toont de theaterdiensten
+- Elk profiel heeft een eigen thema en accentkleur
+- Series die in jouw taal zijn gemaakt tonen hun eigen titel ("Çırak"), en ontbrekende afleveringsbeschrijvingen
+  worden aangevuld, in jouw taal als die er is
+- Inloggen bij Trakt op een tv of ander apparaat: scan een QR-code en keur goed op je telefoon, niets te typen
+- Bronnen die een titel niet hebben, melden niet meer "zoeken mislukt"
+- Zoekvelden en lijstmenu's zijn vertaald; op Android TV kapt de zijbalk geen namen meer af
+- De geforceerde donkere modus van een telefoon maakt knoppen niet meer donkerder en geeft titels geen gloed meer
+- Samsung, LG: Waar te kijken, een thema per profiel en titels en afleveringsbeschrijvingen in jouw taal zijn er hier
+  ook; het hernoemen van het actieve profiel schakelt niet meer over naar een ander
+
 **0.7.7**
 
 - Titels staan op posters, op Home, op titelpagina's en in de speler in de metadatataal (als er een vertaling is)
@@ -949,6 +963,10 @@ ondertitel-add-ons, iptv-org en Pluto TV voor Live TV, CodeFloe voor updatecontr
 Samen kijken, en BitTorrent-peers wanneer je een torrent streamt. Torrentpeers zien je IP-adres (een VPN wordt
 aanbevolen), en poorttoewijzing op de router via UPnP / NAT-PMP staat uit tenzij je het inschakelt (Instellingen →
 Streaming → Routerpoorten openen).
+
+Titelpagina's vragen ook TVmaze om de eigen titel van een serie, de streamingdienst en afleveringsbeschrijvingen,
+tabii om beschrijvingen van zijn series, en de catalogi van National Theatre at Home, Marquee TV en Globe Player om
+toneelproducties. Logo's van streamingdiensten komen van hun eigen sites of van TMDB.
 
 ## Beveiliging
 

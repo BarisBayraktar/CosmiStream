@@ -295,3 +295,7 @@ Added {0}	Добавлено: {0}
 Queue · {0} / {1}	Очередь · {0} / {1}
 Updating {0} / {1}…	Обновление {0} / {1}…
 YouTube changed something the extractor doesn't understand yet ({0}). An app update usually fixes this.	YouTube изменил что-то, чего приложение ещё не понимает ({0}). Обычно это исправляет обновление приложения.
+Cinemeta found nothing for "{0}".	Cinemeta ничего не нашла по запросу «{0}».
+No channels or programmes match "{0}".	Нет каналов или передач по запросу «{0}».
+No settings match "{0}"	Нет настроек, подходящих под «{0}»
+Or open {0} and enter this code:	Или откройте {0} и введите этот код:

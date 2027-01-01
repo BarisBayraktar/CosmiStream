@@ -40,8 +40,14 @@ internal object LocalTitles {
     fun shown(id: String, lang: String, title: String): String? = cached(id, lang)
         ?: if (applies(id, lang)) english[MultiLangTitles.englishKey(id, title)] else null
 
-    /** A title found elsewhere (TMDB), when Wikidata has none. */
-    fun put(id: String, lang: String, title: String) { titles["$id|$lang"] = title }
+    /** A title found elsewhere (TMDB, TVmaze), when Wikidata has none; kept on disk too when [dir] is given. */
+    fun put(id: String, lang: String, title: String, dir: File? = null) {
+        titles["$id|$lang"] = title
+        if (dir != null) worker.execute {
+            if (loaded.add(lang)) load(dir, lang) // before saving: the file is written whole
+            save(dir, lang)
+        }
+    }
 
     /** Looks [id] up unless that was done already; [onFound] runs on the main thread, only when [shown] has a title. */
     fun request(dir: File, id: String, lang: String, title: String, onFound: (String) -> Unit) {

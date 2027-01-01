@@ -245,7 +245,58 @@ final class Artwork {
     if (img == null && raw != null && isWebp(raw)) {
       img = decodeWebp(raw);
     }
+    if (img == null && raw != null) {
+      img = decodeIco(raw);
+      if (img != null) return new Fetched(img, null); // kept on disk as PNG: ImageIO doesn't read .ico
+    }
     return fetched(img, raw);
+  }
+
+  /** The largest picture of a Windows .ico (sites' icons): PNG, or 32 or 8 bits a pixel; null for anything else. */
+  static BufferedImage decodeIco(byte[] b) {
+    try {
+      java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+      if (b.length < 22 || in.getInt(0) != 0x00010000) return null;
+      BufferedImage best = null;
+      for (int i = 0, n = Math.min(in.getShort(4), 32); i < n; i++) {
+        int size = in.getInt(6 + i * 16 + 8);
+        int at = in.getInt(6 + i * 16 + 12);
+        if (at < 0 || size < 40 || (long) at + size > b.length) continue;
+        BufferedImage img;
+        if (in.getInt(at) == 0x474E5089) {
+          img = ImageIO.read(new ByteArrayInputStream(b, at, size));
+        } else {
+          int w = in.getInt(at + 4);
+          int h = in.getInt(at + 8) / 2; // the picture, then its mask
+          int bits = in.getShort(at + 14);
+          if (w < 1 || h < 1 || w > 256 || h > 256 || in.getInt(at + 16) != 0 || (bits != 32 && bits != 8)) continue;
+          int palette = at + in.getInt(at);
+          int colors = bits == 8 ? (in.getInt(at + 32) == 0 ? 256 : in.getInt(at + 32)) : 0;
+          int pixels = palette + colors * 4;
+          int stride = bits == 32 ? w * 4 : (w + 3) / 4 * 4;
+          int mask = pixels + stride * h;
+          int maskStride = (w + 31) / 32 * 4;
+          img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+          for (int y = 0; y < h; y++) {
+            int row = h - 1 - y; // bottom row first
+            for (int x = 0; x < w; x++) {
+              int argb;
+              if (bits == 32) {
+                argb = in.getInt(pixels + row * stride + x * 4);
+              } else {
+                boolean clear = (b[mask + row * maskStride + x / 8] >> (7 - x % 8) & 1) == 1;
+                argb = clear ? 0 : 0xFF000000 | in.getInt(palette + (b[pixels + row * stride + x] & 0xFF) * 4);
+              }
+              img.setRGB(x, y, argb);
+            }
+          }
+        }
+        if (img != null && (best == null || img.getWidth() > best.getWidth())) best = img;
+      }
+      return best;
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
   }
 
   private static final java.net.http.HttpClient BROWSER_HTTP = java.net.http.HttpClient.newBuilder()

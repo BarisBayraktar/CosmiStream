@@ -210,6 +210,20 @@ Le versioni più recenti; [tutte le versioni](https://codefloe.com/BarisBayrakta
 note complete. Le app desktop, Android e Android TV mostrano le **Novità** prima di installare un aggiornamento,
 con le note di ogni versione successiva alla tua (al massimo le ultime 10).
 
+**0.7.8**
+
+- Le pagine dei titoli mostrano dove guardarli, con i loghi dei servizi; le produzioni teatrali rimandano a National
+  Theatre at Home, Marquee TV o Globe Player, e la pagina Teatro elenca i servizi teatrali
+- Ogni profilo ha il proprio tema e colore d'accento
+- Le serie girate nella tua lingua mostrano il proprio titolo ("Çırak") e le trame mancanti degli episodi vengono
+  aggiunte, nella tua lingua se disponibili
+- Accesso a Trakt su TV o un altro dispositivo: scansiona un codice QR e approva dal telefono, niente da digitare
+- Le fonti che non hanno un titolo non dicono più "ricerca non riuscita"
+- I campi di ricerca e i menu a elenco sono tradotti; su Android TV la barra laterale non taglia più i nomi
+- La modalità scura forzata del telefono non scurisce più i pulsanti né mette un alone dietro i titoli
+- Samsung, LG: Dove guardare, un tema per profilo e titoli e trame degli episodi nella tua lingua ci sono anche qui;
+  rinominare il profilo in uso non passa più a un altro
+
 **0.7.7**
 
 - I titoli appaiono nella lingua dei metadati su locandine, Home, schede e nel lettore (se esiste una traduzione)
@@ -913,6 +927,10 @@ Simkl, MDBList o webhook personalizzati), YouTube (tramite yt-dlp / NewPipeExtra
 iptv-org e Pluto TV per la TV in diretta, CodeFloe per il controllo degli aggiornamenti, il server Syncplay che scegli per Guarda insieme
 e i peer BitTorrent quando riproduci un torrent. I peer dei torrent vedono il tuo indirizzo IP (si consiglia una VPN), e la
 mappatura delle porte del router UPnP / NAT-PMP è disattivata a meno che tu non la attivi (Impostazioni → Streaming → Apri le porte del router).
+
+Le pagine dei titoli interrogano anche TVmaze (titolo originale di una serie, servizio di streaming e trame degli
+episodi), tabii (trame delle sue serie) e i cataloghi di National Theatre at Home, Marquee TV e Globe Player
+(produzioni teatrali). I loghi vengono caricati dai siti dei servizi stessi o da TMDB.
 
 ## Sicurezza
 

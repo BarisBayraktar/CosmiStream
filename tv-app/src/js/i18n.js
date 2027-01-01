@@ -23,6 +23,9 @@
 
   var TABLES = {
     tr: {
+      "Where to watch": "Nereden izlenir",
+      "May not be available in every country": "Her ülkede bulunmayabilir",
+      "Theater streaming services": "Tiyatro yayın platformları",
       "In cinema": "Sinemada",
       "In theater": "Tiyatroda",
       // Navigation and rows
@@ -288,6 +291,9 @@
       "On": "Açık"
     },
     ar: {
+      "Where to watch": "أين تشاهد",
+      "May not be available in every country": "قد لا يكون متاحًا في كل البلدان",
+      "Theater streaming services": "منصات بث المسرح",
       "In cinema": "في السينما",
       "In theater": "في المسرح",
       "Home": "الرئيسية",
@@ -529,6 +535,9 @@
       "On": "تشغيل"
     },
     de: {
+      "Where to watch": "Wo zu sehen",
+      "May not be available in every country": "Möglicherweise nicht in jedem Land verfügbar",
+      "Theater streaming services": "Theater-Streamingdienste",
       "In cinema": "Im Kino",
       "In theater": "Im Theater",
       "Home": "Startseite",
@@ -770,6 +779,9 @@
       "On": "An"
     },
     es: {
+      "Where to watch": "Dónde ver",
+      "May not be available in every country": "Puede no estar disponible en todos los países",
+      "Theater streaming services": "Servicios de streaming de teatro",
       "In cinema": "En cines",
       "In theater": "En el teatro",
       "Home": "Inicio",
@@ -1011,6 +1023,9 @@
       "On": "Activado"
     },
     fr: {
+      "Where to watch": "Où regarder",
+      "May not be available in every country": "Peut ne pas être disponible dans tous les pays",
+      "Theater streaming services": "Services de streaming de théâtre",
       "In cinema": "Au cinéma",
       "In theater": "Au théâtre",
       "Home": "Accueil",
@@ -1252,6 +1267,9 @@
       "On": "Activé"
     },
     it: {
+      "Where to watch": "Dove guardarlo",
+      "May not be available in every country": "Potrebbe non essere disponibile in tutti i Paesi",
+      "Theater streaming services": "Servizi di streaming teatrale",
       "In cinema": "Al cinema",
       "In theater": "A teatro",
       "Home": "Home",
@@ -1493,6 +1511,9 @@
       "On": "Attivato"
     },
     ja: {
+      "Where to watch": "視聴できるサービス",
+      "May not be available in every country": "国によっては利用できない場合があります",
+      "Theater streaming services": "舞台配信サービス",
       "In cinema": "劇場公開中",
       "In theater": "舞台上演中",
       "Home": "ホーム",
@@ -1734,6 +1755,9 @@
       "On": "オン"
     },
     ko: {
+      "Where to watch": "시청 가능한 곳",
+      "May not be available in every country": "일부 국가에서는 제공되지 않을 수 있습니다",
+      "Theater streaming services": "공연 스트리밍 서비스",
       "In cinema": "영화관 상영 중",
       "In theater": "공연 중",
       "Home": "홈",
@@ -1975,6 +1999,9 @@
       "On": "켜기"
     },
     nl: {
+      "Where to watch": "Waar te kijken",
+      "May not be available in every country": "Mogelijk niet in elk land beschikbaar",
+      "Theater streaming services": "Streamingdiensten voor theater",
       "In cinema": "In de bioscoop",
       "In theater": "In het theater",
       "Home": "Start",
@@ -2216,6 +2243,9 @@
       "On": "Aan"
     },
     pl: {
+      "Where to watch": "Gdzie obejrzeć",
+      "May not be available in every country": "Może nie być dostępne w każdym kraju",
+      "Theater streaming services": "Serwisy streamingowe z teatrem",
       "In cinema": "W kinach",
       "In theater": "W teatrze",
       "Home": "Główna",
@@ -2457,6 +2487,9 @@
       "On": "Wł."
     },
     pt: {
+      "Where to watch": "Onde assistir",
+      "May not be available in every country": "Pode não estar disponível em todos os países",
+      "Theater streaming services": "Serviços de streaming de teatro",
       "In cinema": "Nos cinemas",
       "In theater": "No teatro",
       "Home": "Início",
@@ -2698,6 +2731,9 @@
       "On": "Ligado"
     },
     ru: {
+      "Where to watch": "Где посмотреть",
+      "May not be available in every country": "Может быть доступно не во всех странах",
+      "Theater streaming services": "Театральные стриминговые сервисы",
       "In cinema": "В кино",
       "In theater": "В театре",
       "Home": "Главная",
@@ -2939,6 +2975,9 @@
       "On": "Вкл."
     },
     zh: {
+      "Where to watch": "观看平台",
+      "May not be available in every country": "并非在所有国家/地区都可观看",
+      "Theater streaming services": "戏剧流媒体平台",
       "In cinema": "影院上映",
       "In theater": "剧院上演",
       "Home": "首页",

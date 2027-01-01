@@ -218,6 +218,20 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.8**
+
+- Strony tytułów pokazują, gdzie je obejrzeć, z logo serwisów; spektakle prowadzą do National Theatre at Home, Marquee
+  TV lub Globe Player, a strona Teatr wymienia serwisy teatralne
+- Każdy profil ma własny motyw i kolor akcentu
+- Seriale nakręcone w twoim języku mają własny tytuł („Çırak”), a brakujące opisy odcinków są uzupełniane, w miarę
+  możliwości w twoim języku
+- Logowanie do Trakt na TV lub innym urządzeniu: zeskanuj kod QR i zatwierdź w telefonie, nic nie trzeba wpisywać
+- Źródła, które nie mają danego tytułu, nie zgłaszają już nieudanego wyszukiwania
+- Pola wyszukiwania i menu list są przetłumaczone; na Android TV pasek boczny nie ucina już nazw
+- Wymuszony tryb ciemny telefonu nie przyciemnia już przycisków ani nie dodaje poświaty za tytułami
+- Samsung, LG: „Gdzie obejrzeć”, motyw dla każdego profilu oraz tytuły i opisy odcinków w twoim języku są także tutaj;
+  zmiana nazwy używanego profilu nie przełącza już na inny
+
 **0.7.7**
 
 - Tytuły na plakatach, stronie głównej, stronach tytułów i w odtwarzaczu są w języku metadanych (jeśli istnieje
@@ -984,6 +998,10 @@ NewPipeExtractor), SponsorBlock, dodatki z napisami, iptv-org i Pluto TV dla TV 
 aktualizacji, wybrany serwer Syncplay dla Wspólnego oglądania oraz peery BitTorrent podczas strumieniowania torrenta.
 Peery torrentów widzą Twój adres IP (zalecany jest VPN), a przekierowanie portów routera UPnP / NAT-PMP jest
 wyłączone, dopóki go nie włączysz (Ustawienia → Strumieniowanie → Otwórz porty routera).
+
+Strony tytułów pytają też TVmaze o własny tytuł serialu, jego serwis streamingowy i opisy odcinków, tabii o opisy jego
+seriali oraz katalogi National Theatre at Home, Marquee TV i Globe Player o spektakle. Logo serwisów są pobierane z
+ich własnych stron lub z TMDB.
 
 ## Bezpieczeństwo
 

@@ -272,7 +272,8 @@ class YouTubeActivity : AppCompatActivity() {
 
     private fun bg() = Color.parseColor(theme.backgroundHex)
     private fun surface() = Color.parseColor(theme.surfaceHex)
-    private fun accent() = Color.parseColor(theme.accentHex)
+    private val accentColor by lazy { ProfileData.accent(prefs) ?: Color.parseColor(theme.accentHex) }
+    private fun accent() = accentColor
     private fun fg() = Color.parseColor(theme.textHex)
     private fun muted() = Color.parseColor(theme.mutedTextHex)
     private fun outline() = blend(bg(), fg(), 0.28f)

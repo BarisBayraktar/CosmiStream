@@ -93,6 +93,27 @@
     write('progressKeys', 2);
   }
 
+  /** Profile name -> theme. Profiles from before themes were per profile start with the shared one. */
+  function themes() {
+    var m = read('themes', null), list = profileList();
+    if (!m || typeof m !== 'object') m = {};
+    var missing = list.filter(function (n) { return !Object.prototype.hasOwnProperty.call(m, n); });
+    if (missing.length) {
+      var shared = read('settings', {}).theme || DEFAULT_SETTINGS.theme;
+      missing.forEach(function (n) { m[n] = shared; });
+      write('themes', m);
+    }
+    return m;
+  }
+
+  function moveTheme(oldName, newName) {
+    var m = read('themes', {}) || {};
+    if (!Object.prototype.hasOwnProperty.call(m, oldName)) return;
+    if (newName) m[newName] = m[oldName];
+    if (newName !== oldName) delete m[oldName];
+    write('themes', m);
+  }
+
   CS.store = {
     read: read,
     write: write,
@@ -104,10 +125,16 @@
       Object.keys(DEFAULT_SETTINGS).forEach(function (k) {
         out[k] = Object.prototype.hasOwnProperty.call(s, k) ? s[k] : DEFAULT_SETTINGS[k];
       });
+      out.theme = themes()[activeProfileName()] || out.theme; // each profile has its own
       return out;
     },
 
     setSetting: function (key, value) {
+      if (key === 'theme') {
+        var own = themes();
+        own[activeProfileName()] = value;
+        write('themes', own);
+      }
       var s = CS.store.settings();
       s[key] = value;
       write('settings', s);
@@ -164,6 +191,7 @@
     setActiveProfile: function (name) {
       var list = profileList();
       if (list.indexOf(name) >= 0) write('activeProfile', name);
+      CS.backdrops.applyTheme(CS.store.settings().theme);
     },
 
     addProfile: function (raw) {
@@ -192,14 +220,16 @@
         if (i !== idx && list[i].toLowerCase() === lower) return { ok: false, error: 'A profile with that name already exists.' };
       }
       var oldKey = progressKeyFor(oldName);
+      var wasActive = activeProfileName() === oldName; // asked before the old name is gone from the list
       list[idx] = name;
+      moveTheme(oldName, name);
       write('profiles', list);
       var newKey = progressKeyFor(name);
       if (oldKey !== newKey) {
         var moved = read(oldKey, null);
         if (moved) { write(newKey, moved); remove(oldKey); }
       }
-      if (activeProfileName() === oldName) write('activeProfile', name);
+      if (wasActive) write('activeProfile', name);
       // The avatar and the saved Library follow the new name.
       var av = CS.store.profileAvatar(oldName);
       CS.store.setProfileAvatar(oldName, '');
@@ -216,6 +246,7 @@
       remove('library.' + name);
       var idx = list.indexOf(name);
       if (idx < 0) return false;
+      moveTheme(name, '');
       var wasFirst = idx === 0;
       var removedKey = progressKeyFor(name);
       if (!wasFirst) remove(removedKey);
@@ -228,7 +259,7 @@
         else remove('progress');
       }
       write('profiles', list);
-      if (read('activeProfile', '') === name) write('activeProfile', list[0]);
+      if (read('activeProfile', '') === name) CS.store.setActiveProfile(list[0]);
       return true;
     },
 

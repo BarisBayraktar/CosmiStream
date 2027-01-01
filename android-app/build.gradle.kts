@@ -32,7 +32,7 @@ plugins {
     kotlin("android")
 }
 
-val baseVersionCode = 47
+val baseVersionCode = 48
 // Distinct versionCode offsets per ABI so F-Droid and Android install the matching split
 // (higher code for 64-bit arm64-v8a ensures 64-bit devices prefer it over 32-bit armeabi-v7a).
 val abiVersionOffsets = mapOf(
@@ -51,7 +51,7 @@ android {
         minSdk = 26 // Android 8.0: libmpv and the isolated CloudStream plugins need it
         targetSdk = 35
         versionCode = baseVersionCode * 10
-        versionName = "0.7.7"
+        versionName = "0.7.8"
         // The app's own languages (assets/i18n): the libraries bring their few texts in some eighty.
         @Suppress("DEPRECATION")
         resourceConfigurations += listOf("en", "ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "pt-rBR", "pt-rPT",

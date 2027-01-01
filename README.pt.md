@@ -210,6 +210,20 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.8**
+
+- As páginas dos títulos mostram onde assistir, com os logotipos dos serviços; produções teatrais levam ao National
+  Theatre at Home, Marquee TV ou Globe Player, e a página Teatro lista os serviços de teatro
+- Cada perfil tem seu próprio tema e cor de destaque
+- Séries feitas no seu idioma mostram o próprio título ("Çırak"), e sinopses de episódios que faltavam são
+  preenchidas, no seu idioma quando há
+- Login do Trakt na TV ou em outro dispositivo: escaneie um QR code e aprove no celular, sem digitar nada
+- Fontes que não têm um título não dizem mais "falha na pesquisa"
+- Campos de busca e menus de lista estão traduzidos; no Android TV a barra lateral não corta mais os nomes
+- O modo escuro forçado do celular não escurece mais os botões nem põe um brilho atrás dos títulos
+- Samsung, LG: Onde assistir, um tema por perfil e títulos e sinopses de episódios no seu idioma também estão aqui;
+  renomear o perfil em uso não muda mais para outro
+
 **0.7.7**
 
 - Os títulos aparecem no idioma dos metadados nos pôsteres, no Início, nas páginas dos títulos e no player (quando
@@ -913,6 +927,10 @@ Simkl, MDBList ou webhooks personalizados), YouTube (via yt-dlp / NewPipeExtract
 iptv-org e Pluto TV para a TV ao vivo, CodeFloe para verificar atualizações, o servidor Syncplay que você escolher para o Assistir juntos
 e peers do BitTorrent quando você transmite um torrent. Os peers de torrents veem seu endereço IP (recomenda-se uma VPN), e o
 mapeamento de portas do roteador via UPnP / NAT-PMP fica desligado a menos que você o ative (Configurações → Streaming → Abrir portas do roteador).
+
+As páginas dos títulos também consultam o TVmaze (título próprio de uma série, serviço de streaming e sinopses de
+episódios), o tabii (sinopses das suas séries) e os catálogos do National Theatre at Home, Marquee TV e Globe Player
+(produções teatrais). Os logotipos são carregados dos sites dos próprios serviços ou do TMDB.
 
 ## Segurança
 

@@ -78,6 +78,38 @@ internal data class TraktTokens(val access: String, val refresh: String, val cre
     }
 }
 
+/** A device sign-in: [userCode] is approved at [verifyUrl] on a phone while the app asks with [deviceCode]. */
+internal class TraktDeviceCode(val deviceCode: String, val userCode: String, val verifyUrl: String, val intervalMs: Long, val expiresAtMs: Long) {
+    /** The page with the code filled in, for the QR code. */
+    val scanUrl: String get() = verifyUrl.trimEnd('/') + "/" + userCode
+
+    enum class Answer { SIGNED_IN, WAITING, SLOW_DOWN, EXPIRED, DENIED, UNSUPPORTED, RETRY }
+
+    companion object {
+        /** `{device_code, user_code, verification_url, expires_in, interval}` from POST /oauth/device/code. */
+        fun fromResponse(o: JSONObject, nowMs: Long): TraktDeviceCode? {
+            val device = o.optString("device_code")
+            val user = o.optString("user_code")
+            val url = o.optString("verification_url")
+            if (device.isBlank() || !Regex("[A-Za-z0-9-]{4,16}").matches(user)) return null
+            if (!Regex("""https://([a-z0-9-]+\.)*trakt\.tv/[^\s]*""").matches(url)) return null
+            return TraktDeviceCode(device, user, url, o.optLong("interval", 5L).coerceIn(1L, 60L) * 1000L,
+                nowMs + o.optLong("expires_in", 600L).coerceIn(30L, 3600L) * 1000L)
+        }
+
+        /** What the status of POST /oauth/device/token means. */
+        fun answer(httpCode: Int): Answer = when (httpCode) {
+            in 200..299 -> Answer.SIGNED_IN
+            400 -> Answer.WAITING
+            404, 409, 410 -> Answer.EXPIRED
+            418 -> Answer.DENIED
+            429 -> Answer.SLOW_DOWN
+            in 400..499 -> Answer.UNSUPPORTED // such as 401 / 403: this API app needs the typed code
+            else -> Answer.RETRY
+        }
+    }
+}
+
 /** A sign-in started in the browser, kept until Trakt sends the code back. [createdAt] in epoch ms. */
 internal data class TraktPendingAuth(val verifier: String, val state: String, val redirectUri: String, val createdAt: Long) {
     fun isFresh(nowMs: Long): Boolean = nowMs - createdAt in 0..TraktPkce.PENDING_MAX_AGE_MS

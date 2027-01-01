@@ -47,7 +47,7 @@
 
   /** Takes the rows of an answer for ids. */
   function take(ids, rows) {
-    ids.forEach(function (id) { local[id] = ''; });
+    ids.forEach(function (id) { if (!local[id]) local[id] = ''; }); // one from keep() stays
     rows.forEach(function (r) {
       var v = function (k) { return r[k] && r[k].value ? String(r[k].value) : ''; };
       if (v('l') && !local[v('i')]) local[v('i')] = withoutNote(v('l'));
@@ -96,6 +96,14 @@
       if (lang === 'en' || !/^tt\d+$/.test(id || '') || local[id] !== undefined || Date.now() < retryAt) return;
       (waiting[id] = waiting[id] || []).push({ name: name, show: show });
       schedule(120);
+    },
+
+    /** A title found elsewhere (TVmaze), for one Wikidata has none for. */
+    keep: function (id, title) {
+      use();
+      if (lang === 'en' || local[id] || !title) return;
+      local[id] = title;
+      save();
     },
 
     /** True for a placeholder instead of an episode's own name: none, "Episode 3" or IMDb's "Episode #1.3". */

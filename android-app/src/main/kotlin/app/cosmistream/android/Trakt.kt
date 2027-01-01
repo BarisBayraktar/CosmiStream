@@ -294,12 +294,42 @@ internal object Trakt {
         val (status, text, _) = raw(creds, null, "POST", "/oauth/token",
             TraktPkce.tokenRequest(code, creds.clientId, pending.redirectUri, pending.verifier))
         if (status !in 200..299) throw IOException(TraktPkce.tokenError(status, text))
-        val tokens = runCatching { TraktTokens.fromTokenResponse(JSONObject(text), System.currentTimeMillis() / 1000) }.getOrNull()
+        storeSignIn(ctx, text, pending.redirectUri)
+    }
+
+    private fun storeSignIn(ctx: Context, answer: String, redirectUri: String) {
+        val tokens = runCatching { TraktTokens.fromTokenResponse(JSONObject(answer), System.currentTimeMillis() / 1000) }.getOrNull()
             ?: throw IOException("Trakt sent an unexpected answer. Try again.")
         clearAccount(ctx)
-        prefs(ctx).edit().putString(KEY_TOKENS, tokens.toJson()).putString(KEY_REDIRECT, pending.redirectUri).commitOrFail()
+        prefs(ctx).edit().putString(KEY_TOKENS, tokens.toJson()).putString(KEY_REDIRECT, redirectUri).commitOrFail()
         val user = runCatching { TraktParse.username(JSONObject(call(ctx, "GET", "/users/settings"))) }.getOrNull()
         prefs(ctx).edit().putString(KEY_USER, user).apply()
+    }
+
+    /** A device sign-in in progress, for the profile it was started in. */
+    class DeviceSignIn internal constructor(val code: TraktDeviceCode, private val ask: () -> TraktDeviceCode.Answer) {
+        /** Asks whether it was approved (blocking); stores the account once it was. */
+        fun poll(): TraktDeviceCode.Answer = ask()
+    }
+
+    /** POST /oauth/device/code (blocking). Null when Trakt doesn't offer it to this API app; IOException when offline. */
+    fun beginDeviceSignIn(ctx: Context): DeviceSignIn? {
+        val pin = pin(ctx)
+        return withPin(pin) {
+            val creds = credentials(ctx) ?: return@withPin null
+            if (prefs(ctx).isLocked(KEY_TOKENS)) throw IOException(AppI18n.t("Failed") + " · " + AppI18n.t("Try again"))
+            val (status, text, _) = raw(creds, null, "POST", "/oauth/device/code", JSONObject().put("client_id", creds.clientId))
+            if (status !in 200..299) return@withPin null
+            val code = runCatching { TraktDeviceCode.fromResponse(JSONObject(text), System.currentTimeMillis()) }.getOrNull()
+                ?: return@withPin null
+            DeviceSignIn(code) {
+                withPin(pin) {
+                    val (got, answer, _) = raw(creds, null, "POST", "/oauth/device/token",
+                        JSONObject().put("code", code.deviceCode).put("client_id", creds.clientId))
+                    TraktDeviceCode.answer(got).also { if (it == TraktDeviceCode.Answer.SIGNED_IN) storeSignIn(ctx, answer, TraktPkce.REDIRECT) }
+                }
+            }
+        }
     }
 
     /** Revokes the token on Trakt (best effort) and forgets the account on this device. */

@@ -125,6 +125,10 @@
       shownHero = false;
       var anyLocal = false;
       rows.forEach(function (r) {
+        if (r.platforms) {
+          rowsEl.appendChild(el('div.stage-services', null, [el('div.platforms-title', { text: CS.t(r.title) }), CS.platforms.row(r.platforms)]));
+          return;
+        }
         if (r.web) {
           // Rows from CosmiStream on the PC, added in place once its sections arrive.
           var holder = el('div.web-rows');
@@ -245,6 +249,7 @@
 
   CS.screens.theater = function () {
     return catalogPage([
+      { platforms: CS.platforms.STAGE, title: 'Theater streaming services' },
       { web: 'theater', take: 20, title: 'Theater',
         note: CS.t('Plays, opera and ballet from theater channels play through CosmiStream on your PC. Connect it in Settings \u2192 Streaming.') }
     ]);
