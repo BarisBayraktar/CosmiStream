@@ -70,6 +70,7 @@ final class MediaCatalog {
       List<PersonCredit> credits
   ) {}
 
+  /** {@code airDate}: "2006-07-31", shown the app language's way. */
   record EpisodeItem(int season, int episode, String title, String duration, String airDate, String overview, boolean watched) {
     String code() {
       return String.format("S%02dE%02d", season, episode);

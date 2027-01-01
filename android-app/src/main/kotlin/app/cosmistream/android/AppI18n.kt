@@ -249,6 +249,15 @@ internal object AppI18n {
         }.getOrDefault(iso)
     }
 
+    private val GENERIC_EPISODE_RE = Regex("""^Episode #?\d+(?:\.\d+)?$""", RegexOption.IGNORE_CASE)
+
+    /** True for a placeholder instead of a real episode name: blank, "Episode 3" or IMDb's "Episode #1.3". */
+    fun isGenericEpisode(title: String): Boolean = title.isBlank() || GENERIC_EPISODE_RE.matches(title.trim())
+
+    /** "3. Pilot"; an episode without a name of its own is just "Episode 3" in the app language ("Bölüm 3"). */
+    fun episodeLabel(number: Int, title: String): String =
+        if (isGenericEpisode(title)) t("Episode $number") else "$number. $title"
+
     private val RUNTIME_UNITS = mapOf(
         "tr" to ("sa" to "dk"), "de" to ("Std." to "Min."), "es" to ("h" to "min"), "fr" to ("h" to "min"),
         "it" to ("h" to "min"), "pt" to ("h" to "min"), "ru" to ("ч" to "мин"), "nl" to ("u" to "min"),

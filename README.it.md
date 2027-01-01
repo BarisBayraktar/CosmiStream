@@ -210,6 +210,12 @@ Le versioni più recenti; [tutte le versioni](https://codefloe.com/BarisBayrakta
 note complete. Le app desktop, Android e Android TV mostrano le **Novità** prima di installare un aggiornamento,
 con le note di ogni versione successiva alla tua (al massimo le ultime 10).
 
+**0.7.7**
+
+- I titoli appaiono nella lingua dei metadati su locandine, Home, schede e nel lettore (se esiste una traduzione)
+- Gli episodi senza un nome proprio sono indicati nella lingua dell'app
+- Le date seguono il formato della lingua dell'app
+
 **0.7.6**
 
 - Android, Android TV: Installare o rimuovere un plugin non fa più saltare l'elenco e le pagine mantengono la
@@ -897,7 +903,7 @@ trasferimento tra dispositivi, e i token vengono rimossi dai messaggi di log.
 
 Servizi di rete utilizzati: Cinemeta / metahub (titoli e immagini), i componenti aggiuntivi che installi, i cataloghi del Marketplace
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv e qualsiasi repository Kodi caricato) quando apri il Marketplace,
-TMDB / MDBList quando aggiungi le loro chiavi, Wikidata e Wikipedia (franchise, riepiloghi), Wikimedia Commons (loghi dei
+TMDB / MDBList quando aggiungi le loro chiavi, Wikidata e Wikipedia (franchise, riepiloghi, titoli), Wikimedia Commons (loghi dei
 franchise), l'Internet Archive, Odysee, PeerTube, BitChute e altri siti video per le fonti dei siti video e le produzioni
 dei fan, TVmaze per le locandine delle stagioni senza una chiave TMDB (Impostazioni → Metadati →
 *Locandine delle stagioni*), IntroDB / AniSkip / ani.zip / TheIntroDB per i timestamp dei salti, Bitsearch / BT4G

@@ -435,7 +435,7 @@ final class QuickLook {
         g2.setFont(Theme.font(Font.BOLD, 20f));
         FontMetrics fm = g2.getFontMetrics();
         g2.setColor(Theme.TEXT);
-        g2.drawString(ellipsize(item.title(), fm, w - 32), 16, artH - 10);
+        g2.drawString(ellipsize(LocalTitles.of(item), fm, w - 32), 16, artH - 10);
       }
 
       int y = artH + 14 + 14;
@@ -463,7 +463,7 @@ final class QuickLook {
     }
 
     private BufferedImage logo() {
-      String url = MediaCatalog.LOGOS.get(item.id());
+      String url = LocalTitles.logo(item.id(), item.title());
       return url == null ? null : Artwork.get(url);
     }
   }

@@ -64,8 +64,10 @@
       CS.app.push('details', { type: meta.type, id: meta.imdb_id || meta.id, name: meta.name, poster: meta.poster });
     }
 
+    var heroOf = null;
     var showHero = CS.debounce(function (meta) {
-      heroTitle.textContent = meta.name || '';
+      heroOf = meta;
+      CS.titles.show(meta.imdb_id || meta.id, meta.name, function (t) { if (heroOf === meta) heroTitle.textContent = t; });
       var bits = [];
       if (meta.releaseInfo || meta.year) bits.push(meta.releaseInfo || meta.year);
       if (meta.imdbRating) bits.push('★ ' + CS.decimal(meta.imdbRating));
@@ -232,7 +234,7 @@
             var sub = p.type === 'series' && CS.has(p.season) ? CS.episodeCode(p.season, p.episode) + ' · ' + CS.formatTime(p.t)
               : CS.t('{time} left', { time: CS.formatTime(Math.max(0, p.d - p.t)) });
             return { id: p.metaId, imdb_id: p.metaId, type: p.type, name: p.name, poster: p.poster, background: p.background,
-              description: p.episodeName || '', __onSelect: p.type === 'web' ? function () { CS.webResume(p); } : null,
+              description: p.type === 'series' ? CS.titles.episode(p.episode, p.episodeName) : p.episodeName || '', __onSelect: p.type === 'web' ? function () { CS.webResume(p); } : null,
               __opts: { progress: p.d ? p.t / p.d : 0, subtitle: sub, wide: p.type === 'web' } };
           });
         }

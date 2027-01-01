@@ -46,6 +46,65 @@ final class MultiLangTitles {
     return new ArrayList<>(out);
   }
 
+  /**
+   * The one title to show for each of {@code imdbIds} in {@code lang} (ISO 639-1): Wikidata's label, never an alias.
+   * Ids without one are left out; null when Wikidata couldn't be reached. Cinemeta names some foreign films by their
+   * original title ("En nombre de otro"): {@code english} gets the English title of those, by {@link #englishKey}.
+   */
+  static Map<String, String> labels(List<String> imdbIds, String lang, Map<String, String> english) {
+    List<String> ids = imdbIds.stream().filter(i -> i.matches("tt\\d+")).toList();
+    if (ids.isEmpty() || !lang.matches("[a-z]{2}")) return Map.of();
+    String sparql = "SELECT ?i ?l ?o ?e WHERE { VALUES ?i { \"" + String.join("\" \"", ids) + "\" } "
+        + "?item wdt:P345 ?i . OPTIONAL { ?item rdfs:label ?l . FILTER(LANG(?l) = \"" + lang + "\") } "
+        + "OPTIONAL { ?item wdt:P1476 ?o ; rdfs:label ?e . FILTER(LANG(?e) = \"en\" && "
+        + "LANG(?o) NOT IN (\"en\", \"mul\", \"zxx\") && LCASE(STR(?o)) != LCASE(STR(?e))) } }";
+    try {
+      HttpRequest req = HttpRequest.newBuilder(URI.create("https://query.wikidata.org/sparql?format=json&query="
+              + URLEncoder.encode(sparql, StandardCharsets.UTF_8)))
+          .timeout(Duration.ofSeconds(10))
+          .header("User-Agent", "CosmiStream/" + AutoUpdateClient.CURRENT_VERSION + " (https://codefloe.com/BarisBayraktar/CosmiStream)")
+          .header("Accept", "application/sparql-results+json")
+          .GET().build();
+      HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      if (resp.statusCode() != 200) return null;
+      Map<String, Object> root = Json.obj(Json.parse(resp.body(), 2 * 1024 * 1024));
+      Map<String, Object> results = root == null ? null : Json.obj(root.get("results"));
+      List<Object> bindings = results == null ? null : Json.arr(results.get("bindings"));
+      Map<String, String> out = new java.util.HashMap<>();
+      if (bindings != null) for (Object b : bindings) {
+        Map<String, Object> row = Json.obj(b);
+        String id = value(row, "i"), title = value(row, "l"), original = value(row, "o"), en = value(row, "e");
+        if (id == null) continue;
+        if (title != null) out.putIfAbsent(id, withoutNote(title));
+        if (original != null && en != null) english.put(englishKey(id, original), withoutNote(en));
+      }
+      return out;
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      return null;
+    } catch (Exception ex) {
+      return null;
+    }
+  }
+
+  /** A variable of a SPARQL result row, or null when it is unbound or blank. */
+  private static String value(Map<String, Object> row, String name) {
+    Map<String, Object> cell = row == null ? null : Json.obj(row.get(name));
+    String v = cell == null ? null : Json.str(cell, "value");
+    return v == null || v.isBlank() ? null : v;
+  }
+
+  static String englishKey(String imdbId, String originalTitle) {
+    return imdbId + "|" + originalTitle.trim().toLowerCase(Locale.ROOT);
+  }
+
+  /** "Attack on Titan (TV serisi)" -> "Attack on Titan": the note tells articles apart, it isn't in the title. */
+  static String withoutNote(String label) {
+    String l = label.trim();
+    String bare = l.replaceFirst("\\s*\\([^()]*\\)$", "");
+    return bare.isEmpty() ? l : bare;
+  }
+
   /** Queries Wikidata SPARQL by IMDb ID ({@code wdt:P345}) for labels in {@code lang}. Cached in memory. */
   static List<String> fetchLocalizedByImdb(String imdbId, String lang) {
     String key = imdbId + "|" + lang;

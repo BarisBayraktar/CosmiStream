@@ -211,6 +211,12 @@ CosmiStream مركز وسائط حرّ (GPLv3+) يضع الخصوصية أولً
 الإصدارات](https://codefloe.com/BarisBayraktar/CosmiStream/releases). تعرض تطبيقات سطح المكتب وAndroid وAndroid TV
 قسم **ما الجديد** قبل تثبيت أي تحديث، مع ملاحظات كل إصدار صدر بعد إصدارك (آخر 10 إصدارات على الأكثر).
 
+**0.7.7**
+
+- تظهر العناوين بلغة البيانات الوصفية على الملصقات والرئيسية وصفحات الأعمال وفي المشغل (عند توفر ترجمة)
+- الحلقات التي ليس لها اسم خاص تُسمّى بلغة التطبيق
+- تتبع التواريخ تنسيق لغة التطبيق
+
 **0.7.6**
 
 - Android, Android TV: لم يعد تثبيت إضافة أو إزالتها يجعل القائمة تقفز، وتحافظ الصفحات على موضعها عند تحديثها
@@ -887,7 +893,7 @@ Watcharr وWebhook المخصص وLetterboxd وSimkl وMDBList)، والمشاه
 
 خدمات الشبكة المستخدمة: Cinemeta / metahub (العناوين والصور)، والإضافات التي تثبّتها، وكتالوجات المتجر
 (stremio-addons.net وapi.strem.io وmirrors.kodi.tv وأي مستودعات Kodi مرفوعة) عند فتح المتجر،
-وTMDB / MDBList عند إضافة مفاتيحهما، وWikidata وWikipedia (الامتيازات والملخصات)، وWikimedia Commons (شعارات
+وTMDB / MDBList عند إضافة مفاتيحهما، وWikidata وWikipedia (الامتيازات والملخصات والعناوين)، وWikimedia Commons (شعارات
 الامتيازات)، وInternet Archive وOdysee وPeerTube وBitChute ومواقع فيديو أخرى لمصادر مواقع الفيديو وإنتاجات
 المعجبين، وTVmaze لملصقات المواسم دون مفتاح TMDB (الإعدادات → البيانات الوصفية →
 *ملصقات المواسم*)، وIntroDB / AniSkip / ani.zip / TheIntroDB للطوابع الزمنية للتخطي، وBitsearch / BT4G

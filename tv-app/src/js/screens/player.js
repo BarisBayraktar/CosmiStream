@@ -57,9 +57,10 @@
     var topBack = CS.ui.focusable(el('div.pbtn.player-back', { text: '\u2190 ' + CS.t('Back') }), leave);
     var errorBox = el('div.player-error');
 
-    var title = el('div.player-title', { text: params.name || '' });
+    var title = el('div.player-title');
+    CS.titles.show(params.metaId, params.name, function (t) { title.textContent = t; });
     var subtitleLine = params.type === 'series' && CS.has(params.season)
-      ? CS.episodeCode(params.season, params.episode) + (params.episodeName ? ' · ' + params.episodeName : '') : '';
+      ? CS.episodeCode(params.season, params.episode) + (CS.titles.generic(params.episodeName) ? '' : ' · ' + params.episodeName) : '';
     var timeCur = el('span.time', { text: '0:00' });
     var timeDur = el('span.time', { text: '0:00' });
     var barFill = el('div.bar-fill');

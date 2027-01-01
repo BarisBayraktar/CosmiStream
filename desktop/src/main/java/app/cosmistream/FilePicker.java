@@ -19,7 +19,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -33,7 +32,6 @@ import java.util.Locale;
 final class FilePicker {
   enum Mode { OPEN_FILE, OPEN_MULTI, SAVE_FILE, CHOOSE_DIR }
 
-  private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault());
   private static Path lastDirectory = Paths.get(System.getProperty("user.home", "."));
 
   private FilePicker() {}
@@ -222,8 +220,8 @@ final class FilePicker {
       cell.add(nameLbl, BorderLayout.CENTER);
 
       String meta = row.directory() ? "Folder"
-          : formatSize(row.size()) + (row.modified() > 0 ? "  \u00B7  " + DATE_FMT.format(
-              LocalDateTime.ofInstant(Instant.ofEpochMilli(row.modified()), ZoneId.systemDefault())) : "");
+          : formatSize(row.size()) + (row.modified() > 0 ? "  \u00B7  " + I18n.date(
+              LocalDateTime.ofInstant(Instant.ofEpochMilli(row.modified()), ZoneId.systemDefault()).toLocalDate()) : "");
       JLabel metaLbl = new JLabel(Theme.plain(meta));
       metaLbl.setFont(Theme.font(Font.PLAIN, 12f));
       metaLbl.setForeground(Theme.TEXT_MUTED);

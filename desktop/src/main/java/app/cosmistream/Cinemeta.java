@@ -107,7 +107,7 @@ final class Cinemeta {
         if (season == null || episode == null) continue;
         String title = firstNonBlank(Json.str(v, "name"), Json.str(v, "title"), "Episode " + episode);
         String released = Json.str(v, "released");
-        String air = released != null && released.length() >= 10 ? shortDate(released.substring(0, 10)) : "";
+        String air = released != null && released.length() >= 10 ? released.substring(0, 10) : "";
         String overview = firstNonBlank(Json.str(v, "overview"), Json.str(v, "description"), "");
         eps.add(new MediaCatalog.EpisodeItem(season.intValue(), episode.intValue(), title, card.duration(), air, overview, false));
         java.time.Instant at = null;
@@ -361,15 +361,6 @@ final class Cinemeta {
       return min >= 60 ? (min / 60) + "h " + (min % 60) + "m" : min + "m";
     }
     return raw.trim();
-  }
-
-  private static String shortDate(String iso) {
-    try {
-      java.time.LocalDate d = java.time.LocalDate.parse(iso);
-      return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) + " " + d.getDayOfMonth() + ", " + d.getYear();
-    } catch (java.time.format.DateTimeParseException ex) {
-      return iso;
-    }
   }
 
   private static String firstNonBlank(String... values) {

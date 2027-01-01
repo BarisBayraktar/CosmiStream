@@ -208,6 +208,12 @@ Android TV と PC の両方で使える 10 フィート TV UI、Watch Together �
 
 最新のバージョンです。完全なノートは[すべてのリリース](https://codefloe.com/BarisBayraktar/CosmiStream/releases)にあります。デスクトップ、Android、Android TV のアプリは、更新をインストールする前に **新機能** を表示し、お使いのバージョン以降の各バージョン（最大で直近 10 件）のノートを示します。
 
+**0.7.7**
+
+- ポスター、ホーム、作品ページ、プレーヤーの作品名をメタデータの言語で表示（翻訳がある場合）
+- 固有の名前がないエピソードはアプリの言語で表示
+- 日付はアプリの言語の形式で表示
+
 **0.7.6**
 
 - Android, Android TV: プラグインをインストールまたは削除してもリストが飛ばなくなり、ページは更新時も位置を保ちます
@@ -873,7 +879,7 @@ Android では、アドオンの URL、IPTV のログイン情報、Watch Togeth
 
 使用するネットワークサービス: Cinemeta / metahub（作品名とアートワーク）、インストールしたアドオン、マーケットプレイスを開いたときのマーケットプレイスのカタログ
 （stremio-addons.net、api.strem.io、mirrors.kodi.tv、およびアップロードした Kodi リポジトリ）、
-キーを追加した場合の TMDB / MDBList、Wikidata と Wikipedia（フランチャイズ、概要）、Wikimedia Commons（フランチャイズの
+キーを追加した場合の TMDB / MDBList、Wikidata と Wikipedia（フランチャイズ、概要、作品名）、Wikimedia Commons（フランチャイズの
 ロゴ）、動画サイトのソースとファン作品のための Internet Archive、Odysee、PeerTube、BitChute などの動画サイト、
 TMDB のキーがない場合のシーズンポスター用の TVmaze（設定 → メタデータ →
 *シーズンポスター*）、スキップのタイムスタンプ用の IntroDB / AniSkip / ani.zip / TheIntroDB、torrent インデックス検索がオンの場合の

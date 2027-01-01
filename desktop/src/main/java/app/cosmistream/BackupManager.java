@@ -47,7 +47,6 @@ final class BackupManager {
   };
 
   private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm", Locale.ROOT);
-  private static final DateTimeFormatter DISPLAY_TS = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm", Locale.getDefault());
 
   record Summary(
       String platform,
@@ -259,7 +258,7 @@ final class BackupManager {
             try {
               long mod = Files.getLastModifiedTime(p).toMillis();
               long sz = Files.size(p);
-              String when = LocalDateTime.ofInstant(Instant.ofEpochMilli(mod), ZoneId.systemDefault()).format(DISPLAY_TS);
+              String when = I18n.dateTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(mod), ZoneId.systemDefault()));
               String kb = sz >= 1024 ? I18n.num(sz / 1024.0, 1) + " KB" : (sz + " B");
               out.add(new AutoBackupEntry(p, when + "  (" + kb + ")", sz, mod));
             } catch (IOException ignored) {}

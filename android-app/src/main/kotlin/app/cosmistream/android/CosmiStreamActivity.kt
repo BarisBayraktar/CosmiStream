@@ -1611,7 +1611,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (r.nextUp) AppI18n.t("Next episode") else "${r.minutesLeft}m left").joinToString(" · ")
             app.cosmistream.android.tv.TvHomeItem(
                 id = r.id,
-                title = r.title,
+                title = shownTitle(r.id, r.title),
                 description = desc.ifBlank { null },
                 poster = r.poster,
                 backdrop = r.background,
@@ -1676,7 +1676,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val meta = descOverride ?: cardMetaLine(this)
             return app.cosmistream.android.tv.TvHomeItem(
                 id = id,
-                title = title,
+                title = shownTitle(id, title),
                 description = meta.ifBlank { synopsis.takeIf { it.isNotBlank() } },
                 poster = poster,
                 backdrop = background,
@@ -1751,7 +1751,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val now = java.time.Instant.now()
                     val cutoff = now.minusSeconds(24L * 3600L) // include today's releases + upcoming
                     val zone = java.time.ZoneId.systemDefault()
-                    val dateFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.getDefault())
+                    val dateFmt = java.time.format.DateTimeFormatter.ofPattern(
+                        android.text.format.DateFormat.getBestDateTimePattern(AppI18n.locale(), "MMMd"), AppI18n.locale())
                     val currentYear = java.time.LocalDate.now(zone).year
 
                     data class UpcomingEntry(val whenMs: Long, val tvItem: app.cosmistream.android.tv.TvHomeItem)
@@ -1794,7 +1795,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 whenMs = inst.toEpochMilli(),
                                 tvItem = app.cosmistream.android.tv.TvHomeItem(
                                     id = "${item.id}:${ep.season}:${ep.episode}",
-                                    title = title,
+                                    title = shownTitle(item.id, title),
                                     description = desc,
                                     poster = poster,
                                     backdrop = backdrop,
@@ -1837,7 +1838,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 whenMs = inst.toEpochMilli(),
                                 tvItem = app.cosmistream.android.tv.TvHomeItem(
                                     id = item.id,
-                                    title = title,
+                                    title = shownTitle(item.id, title),
                                     description = "Upcoming · $dateStr",
                                     poster = poster,
                                     backdrop = backdrop,
@@ -4773,18 +4774,43 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
+    /** The language titles are shown in (ISO 639-1): Settings → Metadata language, else the device's. */
+    private fun titleLang(): String = MultiLangTitles.normalizeLang(
+        prefs.getString("meta_language", null) ?: AppI18n.defaultMetadataLanguage(AppI18n.deviceLocale(this)))
+
+    /** A title as shown: in the metadata language when it is known. For searches and records use [ShowItem.title]. */
+    private fun shownTitle(id: String, title: String): String = LocalTitles.shown(id, titleLang(), title) ?: title
+    private fun shownTitle(item: ShowItem): String = shownTitle(item.id, item.title)
+
+    /**
+     * Shows [item]'s title in [view], and again once its localized title arrives (unless [view] was given another
+     * title by then). [show] is for views that need more than their text set.
+     */
+    private fun bindTitle(view: TextView, item: ShowItem, show: (String) -> Unit = { view.text = it }) {
+        val lang = titleLang()
+        val key = item.id + "|" + lang
+        view.setTag(R.id.title_key, key)
+        val local = LocalTitles.shown(item.id, lang, item.title)
+        show(local ?: item.title)
+        if (local == null) LocalTitles.request(cacheDir, item.id, lang, item.title) { if (view.getTag(R.id.title_key) == key) show(it) }
+    }
+
+    /** A placeholder title in capitals: a localized one by its own language's rules ("Küçük Ev", "İ" in Turkish). */
+    private fun wordmarkCaps(shown: String, item: ShowItem): String =
+        if (shown == item.title) shown.uppercase() else shown.uppercase(Locale.forLanguageTag(titleLang()))
+
     private fun posterCached(url: String?, reqW: Int): Boolean = !url.isNullOrBlank() && images.get(url, reqW) != null
 
     private fun bindPosterHolder(h: PosterCardHolder, item: ShowItem, rankNo: Int) {
         h.item = item
-        h.col.contentDescription = item.title
+        h.col.contentDescription = shownTitle(item)
         h.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
         // A poster already in memory shows at once: no title to fit over the generated art, one fade instead of two.
         if (posterCached(item.poster, h.w)) {
             h.wordmark.visibility = View.GONE
         } else {
             h.art.setFade(Color.argb(200, 0, 0, 0), 0.55f)
-            fitWordmark(h.wordmark, item.title.uppercase(), 17f * (h.w / dpf(128f)), h.w - dp(16))
+            bindTitle(h.wordmark, item) { fitWordmark(h.wordmark, wordmarkCaps(it, item), 17f * (h.w / dpf(128f)), h.w - dp(16)) }
             h.wordmark.visibility = View.VISIBLE
         }
         h.libBadge.visibility = if (item.id in libraryIds) View.VISIBLE else View.GONE
@@ -4800,7 +4826,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val watched = progressFor(item)
         h.progress.visibility = if (watched in 1..99) View.VISIBLE else View.GONE
         if (watched in 1..99) h.progress.progress = watched
-        h.title.text = item.title
+        bindTitle(h.title, item)
         h.meta.text = cardMetaSpannable(item)
         h.rank?.let { r ->
             r.text = rankNo.toString()
@@ -5177,7 +5203,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx, keepPrevious = true)
             v.eyebrow.text = AppI18n.t(eyebrowText)
-            v.title.text = item.title
+            bindTitle(v.title, item)
             v.meta.text = metaLine(item)
             bindHeroSynopsis(v, item)
             updateHeroLibraryButton(v, item)
@@ -5512,6 +5538,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.art.setArt(blend(bgColor(), accentColor(), 0.22f), bgColor(), "cosmistream".hashCode())
             bindArt(v.art, null, 0, 0)
             v.eyebrow.text = "CINEMETA"
+            v.title.setTag(R.id.title_key, null)
             v.title.text = AppI18n.t(if (catalogState == CatalogState.LOADING) "Loading…" else "Nothing to show")
             v.meta.text = ""
             v.synopsis.text = AppI18n.t(if (catalogState == CatalogState.LOADING) "Fetching popular movies and series." else "")
@@ -5524,7 +5551,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             v.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             bindArt(v.art, item.background ?: item.poster, screenW(), v.heightPx, keepPrevious = true)
             v.eyebrow.text = AppI18n.t("FEATURED  ·  ${idx + 1} / ${items.size}")
-            v.title.text = item.title
+            bindTitle(v.title, item)
             v.meta.text = metaLine(item)
             bindHeroSynopsis(v, item)
             updateHeroLibraryButton(v, item)
@@ -5680,6 +5707,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(dp(2), dp(9), dp(2), dp(4))
         }
         val titleView = rawText(item.title, if (tv) 14.5f else 15f, textColor(), tfBold).apply {
+            bindTitle(this, item)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.08f)
@@ -5824,11 +5852,11 @@ class CosmiStreamActivity : AppCompatActivity() {
             .copy(epCode = rec.epCode, epTitle = rec.epTitle, progress = rec.percent)
         holder.item = item
         holder.rec = rec
-        holder.col.contentDescription = item.title
+        holder.col.contentDescription = shownTitle(item)
         holder.art.setArt(Color.parseColor(item.artTopHex), Color.parseColor(item.artBottomHex), item.seed)
             .setFade(Color.argb(180, 0, 0, 0), 0.55f)
         bindArt(holder.art, rec.background ?: item.background ?: rec.poster ?: item.poster, holder.w, holder.h)
-        holder.stop.contentDescription = "Stop watching ${item.title}"
+        holder.stop.contentDescription = "Stop watching ${shownTitle(item)}"
         holder.badge.removeAllViews()
         val remEps = remainingEpisodesCount(item, rec.season, rec.episode)
         if (remEps > 0) holder.badge.addView(stackedCountBadge(remEps))
@@ -5847,7 +5875,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val top = parts.joinToString("  •  ")
         val bottom = AppI18n.genre(item.genre.trim()).ifBlank { fallbackMeta.trim() }
         val alone = top.isEmpty() && bottom.isEmpty()
-        holder.title.text = item.title
+        bindTitle(holder.title, item)
         holder.title.layoutParams = if (alone) lp(holder.w - dp(4), WRAP) else lp(0, WRAP) { weight = 1.08f }
         holder.side.visibility = if (alone) View.GONE else View.VISIBLE
         holder.topMeta.visibility = if (top.isEmpty()) View.GONE else View.VISIBLE
@@ -5997,7 +6025,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val scale = widthPx / dpf(128f)
         // Title wordmark over the generated art; hidden once the real poster (which carries its own title) shows.
         val wordmark = rawText(item.title.uppercase(), 17f * scale, Color.WHITE, tfBlack)
-        if (cached) wordmark.visibility = View.GONE else fitWordmark(wordmark, item.title.uppercase(), 17f * scale, widthPx - dp(16))
+        if (cached) wordmark.visibility = View.GONE
+        else bindTitle(wordmark, item) { fitWordmark(wordmark, wordmarkCaps(it, item), 17f * scale, widthPx - dp(16)) }
         card.addView(wordmark.apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.02f
@@ -6028,6 +6057,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         col.addView(card, lp(widthPx, artH))
         col.addView(rawText(item.title, if (tv) 14f else 13.5f, textColor(), tfBold).apply {
+            bindTitle(this, item)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2), dp(8), dp(2), 0)
@@ -6277,7 +6307,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         return when (discoverSort) {
             "Top rated" -> items.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             "Newest" -> items.sortedByDescending { it.year }
-            "Title" -> items.sortedBy { it.title.lowercase() }
+            "Title" -> items.sortedBy { shownTitle(it).lowercase() }
             else -> items
         }
     }
@@ -6560,7 +6590,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         refresh()
                     }, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16) })
                     val local = filteredDiscover((sampleCatalog + knownItems.values).distinctBy { it.id }
-                        .filter { it.title.contains(q, ignoreCase = true) })
+                        .filter { it.title.contains(q, ignoreCase = true) || shownTitle(it).contains(q, ignoreCase = true) })
                     if (local.isNotEmpty()) {
                         results.addView(sectionTitle("Saved on this device"))
                         results.addView(posterGrid(local))
@@ -6835,7 +6865,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val lastWatched = watchRecords.associate { it.id to it.updated }
         items = when (librarySort) {
-            "Title" -> items.sortedBy { it.title.lowercase() }
+            "Title" -> items.sortedBy { shownTitle(it).lowercase() }
             "Rating" -> items.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
             "Year" -> items.sortedByDescending { it.year }
             else -> items.sortedWith(
@@ -6907,7 +6937,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun airDateLabel(): java.time.format.DateTimeFormatter {
         val locale = AppI18n.locale()
         airDateLabels?.let { if (it.first == locale) return it.second }
-        return java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", locale).also { airDateLabels = locale to it }
+        return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+            .withLocale(locale).also { airDateLabels = locale to it }
     }
 
     private fun formatAirDate(iso: String?): String {
@@ -7515,7 +7546,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val kind = if (item.isChannel) AppI18n.upper(AppI18n.t(typeLabel(item.stremioType))) else AppI18n.t(item.type.uppercase())
             eyebrowView.text = (listOf(if (item.typeKnown) kind else "") + item.quality)
                 .filter { it.isNotBlank() }.joinToString("  ·  ")
-            titleView.text = item.title
+            bindTitle(titleView, item)
             metaView.text = metaLine(item, listOf(item.duration, item.language))
             synopsisView.text = (localizedSynopsis[item.id + "|" + curLang] ?: item.synopsis)
                 .ifBlank { if (item.metaLoaded) AppI18n.t("No description available.") else "" }
@@ -8614,6 +8645,19 @@ class CosmiStreamActivity : AppCompatActivity() {
                         }
                     }
                 }
+                // No title in that language on Wikidata (LocalTitles): TMDB may have one (with a key).
+                val titleLang = MultiLangTitles.normalizeLang(curLang)
+                if (tmdbKey.isNotBlank() && LocalTitles.applies(idSnap, titleLang) && LocalTitles.cached(idSnap, titleLang) == null) {
+                    runNet {
+                        val onWikidata = MultiLangTitles.labels(listOf(idSnap), titleLang)
+                        val local = if (onWikidata == null || idSnap in onWikidata) null
+                            else DetailsExtras.localizedTitle(tmdbKey, idSnap, seriesSnap, curLang, titleSnap, yearSnap)
+                        if (local != null) {
+                            LocalTitles.put(idSnap, titleLang, local)
+                            runOnUiThread { if (screenTag == tag) titleView.text = local }
+                        }
+                    }
+                }
                 // Cinemeta's plot is English: the metadata language's from TMDB (with a key), else the opening of
                 // the Wikipedia article in that language.
                 val synKey = idSnap + "|" + curLang
@@ -9529,7 +9573,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = rounded(Color.argb(60, 255, 255, 255), 999)
             setPadding(dp(7), dp(1), dp(7), dp(2))
         }, lp(WRAP, WRAP))
-        content.addView(text(ep.title.ifBlank { "Episode ${ep.episode}" }, 15f,
+        content.addView(text(if (AppI18n.isGenericEpisode(ep.title)) "Episode ${ep.episode}" else ep.title, 15f,
             if (watched) Color.argb(225, 255, 255, 255) else Color.WHITE, tfBold).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -9630,7 +9674,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         card.addView(thumb, lp(thumbW, thumbH))
         val info = vbox().apply { setPadding(dp(14), dp(2), dp(8), 0) }
-        info.addView(text("${ep.episode}. ${ep.title}", 15.5f, if (watched) blend(textColor(), mutedColor(), 0.35f) else textColor(), tfBold).apply {
+        info.addView(text(AppI18n.episodeLabel(ep.episode, ep.title), 15.5f, if (watched) blend(textColor(), mutedColor(), 0.35f) else textColor(), tfBold).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -16726,7 +16770,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val backups = BackupManager.listAutoBackups(this)
         val lastAt = prefs.getLong("backup_last_at", 0L)
         val lastLabel = if (lastAt > 0L) {
-            java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastAt))
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, AppI18n.locale()).format(java.util.Date(lastAt))
         } else {
             "Never"
         }
@@ -23700,6 +23744,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Live TV: the channel shown and the player's engine when it opened (a channel change reuses the player).
         var liveAt = liveIndex
         var playingTitle = title
+        // On screen the title is in the metadata language; casting, subtitles and downloads go by the original.
+        val shownPlaying = if (item != null && title == item.title) shownTitle(item) else title
         val openedBackend = player.activeBackend
         // What audio / subtitle choices are remembered under: the title or series.
         val memoryId = item?.id ?: jellyfin?.item?.let { "jf:" + (it.seriesId ?: it.id) }
@@ -23794,7 +23840,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             visibility = View.GONE
             addView(icon(R.drawable.ic_music, 96, accentColor()), lp(dp(96), dp(96)))
         }
-        val artTitle = text(title, 20f, Color.WHITE, tfBold).apply {
+        val artTitle = text(shownPlaying, 20f, Color.WHITE, tfBold).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(18), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         }
         audioArt.addView(artTitle, lp(MATCH, WRAP))
@@ -23827,7 +23873,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         applyTvFocusScale(back, 1.08f)
         topBar.addView(back, lp(dp(44), dp(44)))
         val titleCol = vbox().apply { setPadding(dp(14), 0, 0, 0) }
-        val titleText = text(title, 18.5f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val titleText = text(shownPlaying, 18.5f, white, tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         titleCol.addView(titleText)
         val subtitleText = subtitle?.let { text(it, 13f, dim, tfMedium).apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END } }
         subtitleText?.let { titleCol.addView(it) }
@@ -24999,7 +25045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         videoSession?.release()
         videoSession = session
         val updateSession = fun() {
-            session.setMetadata(playingTitle, subtitleText?.text?.toString(), player.durationMs, item?.poster)
+            session.setMetadata(if (playingTitle == title) shownPlaying else playingTitle, subtitleText?.text?.toString(), player.durationMs, item?.poster)
             session.setState(VideoMediaSession.State(
                 playing = !player.paused && !player.eofReached,
                 buffering = player.buffering || !player.fileLoaded,

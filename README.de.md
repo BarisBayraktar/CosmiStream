@@ -217,6 +217,13 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.7**
+
+- Titel erscheinen auf Postern, auf der Startseite, auf den Titelseiten und im Player in der Metadatensprache
+  (sofern übersetzt)
+- Folgen ohne eigenen Namen werden in der Sprache der App benannt
+- Datumsangaben im Format der App-Sprache
+
 **0.7.6**
 
 - Android, Android TV: Beim Installieren oder Entfernen eines Plugins springt die Liste nicht mehr; Seiten bleiben
@@ -975,7 +982,7 @@ Log-Meldungen entfernt.
 Genutzte Netzwerkdienste: Cinemeta / metahub (Titel und Bilder), die Add-ons, die du installierst, die
 Marktplatz-Kataloge (stremio-addons.net, api.strem.io, mirrors.kodi.tv und alle hochgeladenen Kodi-Repositorys), wenn
 du den Marktplatz öffnest, TMDB / MDBList, wenn du deren Schlüssel hinzufügst, Wikidata und Wikipedia (Franchises,
-Zusammenfassungen), Wikimedia Commons (Franchise-Logos), das Internet Archive, Odysee, PeerTube, BitChute und andere
+Zusammenfassungen, Titel), Wikimedia Commons (Franchise-Logos), das Internet Archive, Odysee, PeerTube, BitChute und andere
 Videoseiten für Videoseiten-Quellen und Fanproduktionen, TVmaze für Staffelposter ohne TMDB-Schlüssel (Einstellungen →
 Metadaten → *Staffelposter*), IntroDB / AniSkip / ani.zip / TheIntroDB für Zeitstempel zum Überspringen, Bitsearch /
 BT4G, wenn die Torrent-Index-Suche eingeschaltet ist, Trakt (Bewertungen, Kommentare und verwandte Titel; dein Konto

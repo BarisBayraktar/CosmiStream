@@ -98,16 +98,18 @@
 
     var settings = CS.store.settings();
     var heading = params.type === 'series' && CS.has(params.season)
-      ? CS.episodeCode(params.season, params.episode) + (params.episodeName ? ' · ' + params.episodeName : '')
+      ? CS.episodeCode(params.season, params.episode) + (CS.titles.generic(params.episodeName) ? '' : ' · ' + params.episodeName)
       : '';
     var status = el('div.sources-status');
     var chips = CS.ui.chips(function (k) { filter = k; draw(true); }, 'lang');
     var list = el('div.sources-list', { 'data-group': 'sources' });
     var scroller = el('div.sources-scroll.vscroll', { 'data-pad': '100' }, [list]);
+    var titleEl = el('h1.sources-title');
+    CS.titles.show(params.metaId, params.name, function (t) { titleEl.textContent = t; });
     var node = el('div.sources', null, [
       el('div.sources-bg', { style: params.background ? { backgroundImage: 'url("' + params.background + '")' } : null }),
       el('div.sources-head', null, [
-        el('h1.sources-title', { text: params.name || '' }),
+        titleEl,
         heading ? el('div.sources-episode', { text: heading }) : null,
         status
       ]),

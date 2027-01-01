@@ -705,7 +705,7 @@ final class YouTube {
     LocalDate d = LocalDate.parse(yyyymmdd, DateTimeFormatter.BASIC_ISO_DATE);
     long days = java.time.temporal.ChronoUnit.DAYS.between(d, LocalDate.now());
     if (days >= 0 && days < 31) return days == 0 ? "today" : days == 1 ? "yesterday" : days + " days ago";
-    return d.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH));
+    return I18n.date(d);
   }
 
   static String enc(String s) { return URLEncoder.encode(s, StandardCharsets.UTF_8); }

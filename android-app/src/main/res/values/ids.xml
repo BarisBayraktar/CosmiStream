@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- "id|language" of the title a view shows (CosmiStreamActivity.bindTitle). -->
+    <item name="title_key" type="id" />
     <!-- View tags of placeholder titles (CosmiStreamActivity.fitWordmark). -->
     <item name="wordmark_fit" type="id" />
     <item name="wordmark_min_px" type="id" />

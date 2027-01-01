@@ -742,7 +742,25 @@ internal object DetailsExtras {
      * a result whose title and year clearly differ from [expectTitle] / [expectYear] is not used.
      */
     fun localizedOverview(apiKey: String, imdbId: String, series: Boolean, lang: String,
-                          expectTitle: String = "", expectYear: Int = 0): String? {
+                          expectTitle: String = "", expectYear: Int = 0): String? =
+        localizedHit(apiKey, imdbId, series, lang, expectTitle, expectYear)
+            ?.let { optStr(it, "overview") }?.takeIf { it.isNotBlank() && !WikiSummaries.looksEnglish(it) }
+
+    /**
+     * A title's TMDB name in [lang], or null. Without a translation TMDB gives the original name ("進撃の巨人" to a
+     * Turkish reader), so that one only counts when the title was made in [lang].
+     */
+    fun localizedTitle(apiKey: String, imdbId: String, series: Boolean, lang: String,
+                       expectTitle: String, expectYear: Int): String? {
+        val hit = localizedHit(apiKey, imdbId, series, lang, expectTitle, expectYear) ?: return null
+        val name = optStr(hit, if (series) "name" else "title")
+        val original = optStr(hit, if (series) "original_name" else "original_title")
+        val own = optStr(hit, "original_language").equals(MultiLangTitles.normalizeLang(lang), true)
+        return name.takeIf { it.isNotBlank() && (own || it != original) }
+    }
+
+    private fun localizedHit(apiKey: String, imdbId: String, series: Boolean, lang: String,
+                             expectTitle: String, expectYear: Int): JSONObject? {
         if (apiKey.isBlank() || !imdbId.matches(Regex("""tt\d+"""))) return null
         val nLang = normLang(lang)
         if (nLang.startsWith("en", true)) return null
@@ -755,7 +773,7 @@ internal object DetailsExtras {
             val names = listOf(optStr(hit, if (series) "name" else "title"), optStr(hit, if (series) "original_name" else "original_title"))
             if (names.all { Cinemeta.isMislinked(expectTitle, expectYear, it, year) }) return null
         }
-        return optStr(hit, "overview").takeIf { it.isNotBlank() && !WikiSummaries.looksEnglish(it) }
+        return hit
     }
 
     private fun tmdbGet(apiKey: String, path: String, query: String): JSONObject? {

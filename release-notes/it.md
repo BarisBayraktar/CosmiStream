@@ -1,3 +1,10 @@
+0.7.7: titoli, episodi e date nella tua lingua
+
+Android, Android TV, PC, Samsung, LG
+- I titoli appaiono nella lingua dei metadati su locandine, Home, schede e nel lettore (se esiste una traduzione)
+- Gli episodi senza un nome proprio sono indicati nella lingua dell'app
+- Le date seguono il formato della lingua dell'app
+
 0.7.6: meno memoria sul PC, elenchi che restano al loro posto, badge cinema
 
 Android, Android TV

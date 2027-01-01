@@ -213,6 +213,12 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.7**
+
+- Titels staan op posters, op Home, op titelpagina's en in de speler in de metadatataal (als er een vertaling is)
+- Afleveringen zonder eigen naam krijgen een naam in de taal van de app
+- Datums volgen de notatie van de app-taal
+
 **0.7.6**
 
 - Android, Android TV: Een plug-in installeren of verwijderen laat de lijst niet meer verspringen, en pagina's
@@ -932,7 +938,7 @@ de apparaatoverdracht van Android gehouden, en worden tokens uit logberichten ve
 
 Gebruikte netwerkdiensten: Cinemeta / metahub (titels en artwork), de add-ons die je installeert, de catalogi van de
 Marktplaats (stremio-addons.net, api.strem.io, mirrors.kodi.tv en eventuele geüploade Kodi-repository's) wanneer je de
-Marktplaats opent, TMDB / MDBList wanneer je hun sleutels toevoegt, Wikidata en Wikipedia (franchises, samenvattingen),
+Marktplaats opent, TMDB / MDBList wanneer je hun sleutels toevoegt, Wikidata en Wikipedia (franchises, samenvattingen, titels),
 Wikimedia Commons (franchiselogo's), het Internet Archive, Odysee, PeerTube, BitChute en andere videosites voor bronnen
 van videosites en fanproducties, TVmaze voor seizoensposters zonder TMDB-sleutel (Instellingen → Metadata →
 *Seizoensposters*), IntroDB / AniSkip / ani.zip / TheIntroDB voor tijdstempels om over te slaan, Bitsearch / BT4G

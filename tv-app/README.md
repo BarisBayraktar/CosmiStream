@@ -17,6 +17,8 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
 - **Home.** Shows Continue watching plus Cinemeta rows: popular movies and series, documentaries and animation.
   Posters of films in cinemas now carry an "In cinema" badge (release dates from Trakt, no account needed).
   A hero area at the top shows the focused title.
+- **Your language.** Titles are shown in the app's language where Wikidata has a translation (`src/js/titles.js`; the
+  IMDb ids of the titles on screen are sent there), and so are dates and episodes without a name of their own.
 - **Documentaries and Cartoons.** Cinemeta genre rows (popular and top rated films and series). With CosmiStream
   on your PC connected, rows from the free documentary (ihavenotv) and cartoon (SuperCartoons) sites come first;
   a series opens as a grid of its episodes.

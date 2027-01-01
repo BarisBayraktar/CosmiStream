@@ -1,0 +1,3 @@
+- Titles are shown in the metadata language on posters, Home, title pages and in the player, where a translation exists
+- Episodes without a name of their own are labelled in the app's language
+- Dates follow the format of the app's language

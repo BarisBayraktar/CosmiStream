@@ -47,6 +47,21 @@ class AppI18nTest {
         assertEquals("Breaking Bad", AppI18n.translate("Breaking Bad", "tr"))
     }
 
+    @Test
+    fun episodesWithoutANameAreLabelledInTheAppLanguage() {
+        AppI18n.useAssetsForTest { File(assetDir, it.substringAfterLast('/')).inputStream() }
+        AppI18n.applyPref("tr", Locale.US)
+        try {
+            assertEquals("Bölüm 1", AppI18n.episodeLabel(1, "Episode 1"))
+            assertEquals("Bölüm 3", AppI18n.episodeLabel(3, "Episode #1.3"))
+            assertEquals("Bölüm 2", AppI18n.episodeLabel(2, ""))
+            assertEquals("4. Episode IV", AppI18n.episodeLabel(4, "Episode IV"))
+            assertEquals("1. Pilot", AppI18n.episodeLabel(1, "Pilot"))
+        } finally {
+            AppI18n.applyPref("en", Locale.US)
+        }
+    }
+
     private val assetDir = File("src/main/assets/i18n")
 
     @After

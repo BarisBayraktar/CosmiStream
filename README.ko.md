@@ -208,6 +208,12 @@ CosmiStream은 **GNU/Linux**, **Android**, **Android TV**용 자유 소프트웨
 
 최신 버전입니다. 전체 노트는 [모든 릴리스](https://codefloe.com/BarisBayraktar/CosmiStream/releases)에 있습니다. 데스크톱, Android, Android TV 앱은 업데이트를 설치하기 전에 **새로운 기능**을 표시하며, 사용 중인 버전 이후 모든 버전(최대 최근 10개)의 노트를 보여 줍니다.
 
+**0.7.7**
+
+- 포스터, 홈, 작품 페이지, 플레이어의 제목을 메타데이터 언어로 표시(번역이 있는 경우)
+- 고유한 이름이 없는 에피소드는 앱 언어로 표시
+- 날짜를 앱 언어의 형식으로 표시
+
 **0.7.6**
 
 - Android, Android TV: 플러그인을 설치하거나 제거해도 목록이 튀지 않으며, 페이지가 새로 고쳐져도 위치를 유지합니다
@@ -875,7 +881,7 @@ Android에서는 애드온 URL, IPTV 로그인 정보, 함께 보기 비밀번�
 
 사용하는 네트워크 서비스: Cinemeta / metahub(제목과 아트워크), 설치한 애드온, 마켓플레이스를 열 때의 마켓플레이스 카탈로그
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv 및 업로드한 Kodi 저장소), 키를 추가한 경우 TMDB / MDBList,
-Wikidata와 Wikipedia(프랜차이즈, 요약), Wikimedia Commons(프랜차이즈
+Wikidata와 Wikipedia(프랜차이즈, 요약, 제목), Wikimedia Commons(프랜차이즈
 로고), 동영상 사이트 소스와 팬 제작물을 위한 Internet Archive, Odysee, PeerTube, BitChute 및 기타 동영상 사이트,
 TMDB 키가 없을 때 시즌 포스터를 위한 TVmaze(설정 → 메타데이터 →
 *시즌 포스터*), 건너뛰기 타임스탬프를 위한 IntroDB / AniSkip / ani.zip / TheIntroDB, 토렌트 인덱스 검색을 켠 경우

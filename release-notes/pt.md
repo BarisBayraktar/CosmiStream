@@ -1,3 +1,10 @@
+0.7.7: títulos, episódios e datas no seu idioma
+
+Android, Android TV, PC, Samsung, LG
+- Os títulos aparecem no idioma dos metadados nos pôsteres, no Início, nas páginas dos títulos e no player (quando há tradução)
+- Episódios sem nome próprio são identificados no idioma do aplicativo
+- As datas seguem o formato do idioma do aplicativo
+
 0.7.6: menos memória no PC, listas que ficam no lugar, selos de cinema
 
 Android, Android TV

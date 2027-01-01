@@ -1091,6 +1091,8 @@ public final class CosmiStream {
     javax.swing.Timer artRepaint = new javax.swing.Timer(70, e -> frame.repaint());
     artRepaint.setRepeats(false);
     Artwork.onLoaded = () -> { if (!artRepaint.isRunning()) artRepaint.start(); };
+    LocalTitles.init(Platform.cacheBase().resolve("cosmistream"), this::titleLanguage,
+        () -> SwingUtilities.invokeLater(() -> Artwork.onLoaded.run()));
     quickLook = new QuickLook(frame, new QuickLook.Actions() {
       @Override public void openDetails(MediaCatalog.MediaCard item) { showDetailsPage(item, 1, null); }
       @Override public boolean isWatched(String id) { return watchedIds.contains(id); }
@@ -4916,7 +4918,7 @@ public final class CosmiStream {
       @Override protected void paintComponent(Graphics g) {
         MediaCatalog.MediaCard shown = display[0];
         if (!paintLogo((Graphics2D) g, shown, 0, 0, getWidth(), getHeight(), false, true)) {
-          paintTitleText((Graphics2D) g, shown.title(), 0, 0, getWidth(), getHeight(), 44f, Color.WHITE);
+          paintTitleText((Graphics2D) g, LocalTitles.of(shown), 0, 0, getWidth(), getHeight(), 44f, Color.WHITE);
         }
       }
       @Override public Dimension getPreferredSize() { return new Dimension(560, 108); }
@@ -5144,7 +5146,7 @@ public final class CosmiStream {
         FontMetrics tf = g2.getFontMetrics();
         int ty = artH + 10 + tf.getAscent();
         g2.setColor(Theme.TEXT);
-        g2.drawString(ellipsize(card.title(), tf, cw - 8), 4, ty);
+        g2.drawString(ellipsize(LocalTitles.of(card), tf, cw - 8), 4, ty);
         g2.setFont(Theme.font(Font.PLAIN, 12.5f));
         FontMetrics mf = g2.getFontMetrics();
         int my = ty + mf.getHeight() + 2;
@@ -5160,7 +5162,7 @@ public final class CosmiStream {
     p.setFocusable(true);
     p.setPreferredSize(new Dimension(w, h + 52));
     p.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    p.setToolTipText(Theme.plain(card.title() + (card.year() > 0 ? " (" + card.year() + ")" : "")));
+    p.setToolTipText(Theme.plain(LocalTitles.of(card) + (card.year() > 0 ? " (" + card.year() + ")" : "")));
     p.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { if (onHover != null) onHover.accept(card); }
       @Override public void mouseClicked(MouseEvent e) { showDetailsPage(card, 1, null); }
@@ -5297,7 +5299,7 @@ public final class CosmiStream {
    */
   private static boolean paintLogo(Graphics2D g, MediaCatalog.MediaCard item, double x, double y, double w, double h,
                                    boolean center, boolean forceLight) {
-    BufferedImage logo = Artwork.get(MediaCatalog.LOGOS.get(item.id()));
+    BufferedImage logo = Artwork.get(LocalTitles.logo(item.id(), item.title()));
     if (logo == null || logo.getColorModel().getTransparency() == java.awt.Transparency.OPAQUE) return false;
     double scale = Math.min(w / logo.getWidth(), h / logo.getHeight());
     int dw = (int) Math.round(logo.getWidth() * scale);
@@ -5570,7 +5572,8 @@ public final class CosmiStream {
         Theme.enableAA(g2);
         int lw = Math.min(getWidth(), 460);
         if (!paintLogo(g2, item, 0, 0, lw, getHeight(), false, false)) {
-          paintTitleText(g2, item.title(), 0, 0, getWidth(), getHeight(), item.title().length() > 18 ? 54f : 68f, Theme.TEXT);
+          String title = LocalTitles.of(item);
+          paintTitleText(g2, title, 0, 0, getWidth(), getHeight(), title.length() > 18 ? 54f : 68f, Theme.TEXT);
         }
         g2.dispose();
       }
@@ -5578,7 +5581,7 @@ public final class CosmiStream {
     logo.setAlignmentX(Component.LEFT_ALIGNMENT);
     logo.setPreferredSize(Theme.dim(460, 168));
     logo.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(168)));
-    logo.setToolTipText(Theme.plain(item.title()));
+    logo.setToolTipText(Theme.plain(LocalTitles.of(item)));
     left.add(logo);
     left.add(Box.createVerticalStrut(26));
 
@@ -5653,7 +5656,7 @@ public final class CosmiStream {
     watch.setBorder(Theme.pad(17, 34, 17, 40));
     watch.setIconTextGap(14);
     watch.withIcon(Theme.Icon.PLAY);
-    watch.setToolTipText("Watch " + item.title());
+    watch.setToolTipText("Watch " + LocalTitles.of(item));
     watch.addActionListener(e -> openPlayer(item));
     actions.add(watch);
     actions.add(Box.createHorizontalStrut(20));
@@ -5905,8 +5908,8 @@ public final class CosmiStream {
           return;
         }
         String sub = "S" + next.season() + " E" + next.episode()
-            + (next.title() != null && !next.title().isBlank() ? "  \u00B7  " + next.title() : "");
-        answer.accept(new PlayerOverlay.UpNext(item.title(), sub, () -> {
+            + "  \u00B7  " + I18n.episodeTitle(next.episode(), next.title());
+        answer.accept(new PlayerOverlay.UpNext(LocalTitles.of(item), sub, () -> {
           // Open the next episode's sources pre-filtered to the same add-on / resolution and start the first.
           pendingAutoPlay = item.id() + ":" + next.season() + ":" + next.episode();
           // With the remembered source there is nothing to filter: it is matched among all of them.
@@ -6144,13 +6147,14 @@ public final class CosmiStream {
         else if (item.year() > 0) topMeta = String.valueOf(item.year());
         else topMeta = "";
 
-        int fullTitleW = tf.stringWidth(item.title());
+        String title = LocalTitles.of(item);
+        int fullTitleW = tf.stringWidth(title);
         int fullMetaW = star + mf.stringWidth(meta);
         if (fullTitleW + 16 + fullMetaW <= w - 8) {
           // Short title: single crisp inline row with comfortable gap
           g2.setFont(tf.getFont());
           g2.setColor(Theme.TEXT);
-          g2.drawString(item.title(), 4, ty);
+          g2.drawString(title, 4, ty);
           int mx = 4 + fullTitleW + 16;
           g2.setFont(mf.getFont());
           g2.setColor(Theme.TEXT_MUTED);
@@ -6164,7 +6168,7 @@ public final class CosmiStream {
 
           g2.setFont(tf.getFont());
           g2.setColor(Theme.TEXT);
-          List<String> titleLines = wrapTwoLines(item.title(), tf, leftW);
+          List<String> titleLines = wrapTwoLines(title, tf, leftW);
           g2.drawString(titleLines.get(0), 4, ty);
           if (titleLines.size() > 1) {
             g2.drawString(titleLines.get(1), 4, ty + lineH);
@@ -6219,7 +6223,7 @@ public final class CosmiStream {
       int w = card.getWidth() - card.getInsets().right;
       return new Rectangle(0, 0, w, w * 9 / 16);
     });
-    String tip = (entry != null ? "Continue " : "Resume ") + item.title() + (code != null ? " · " + code : "");
+    String tip = (entry != null ? "Continue " : "Resume ") + LocalTitles.of(item) + (code != null ? " · " + code : "");
     card.setToolTipText(tip);
     Runnable open = () -> {
       if (entry != null) resumeWithLastSource(item.id(), entry.season(), entry.episode());
@@ -6326,7 +6330,7 @@ public final class CosmiStream {
     boolean realArt = paintArt(a2, item, ax, ay, aw, ah, false);
     a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.5), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 170)));
     a2.fill(art);
-    if (!realArt) paintArtTitle(a2, item.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
+    if (!realArt) paintArtTitle(a2, LocalTitles.of(item), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
     // Rating chip (only with a rating)
     if (item.rating() != null && !item.rating().isBlank()) {
       a2.setFont(Theme.font(Font.BOLD, 11f));
@@ -6422,7 +6426,7 @@ public final class CosmiStream {
         String cinema = cinemaBadge(item);
         double bw = aw, bh = ah;
         PosterLayers.paint(g2, ax, ay, aw, ah,
-            List.of(item, System.identityHashCode(artImage(item, aw, ah, false)), watched, watchedEps, totalEps,
+            List.of(item, LocalTitles.of(item), System.identityHashCode(artImage(item, aw, ah, false)), watched, watchedEps, totalEps,
                 cinema == null ? "" : I18n.t(cinema), I18n.decimal("0.5"), Theme.s(1000)),
             d -> paintPosterArt(d, item, 0, 0, bw, bh, watched, watchedEps, totalEps, cinema));
         if (hov[0] && !TvPop.on()) {
@@ -6433,7 +6437,7 @@ public final class CosmiStream {
         double ty = pad + (w - pad * 2.0) * 1.5 + 22;
         g2.setFont(Theme.font(Font.BOLD, 14f));
         FontMetrics tf = g2.getFontMetrics();
-        String t = ellipsize(item.title(), tf, w - 10);
+        String t = ellipsize(LocalTitles.of(item), tf, w - 10);
         g2.setColor(Theme.TEXT);
         g2.drawString(t, pad, (float) ty);
         g2.setFont(Theme.font(Font.PLAIN, 12f));
@@ -6450,7 +6454,7 @@ public final class CosmiStream {
     card.setPreferredSize(Theme.dim(168, 304));
     TvPop.attach(card, TvPop.POSTER, false, () -> new Rectangle(0, 0, card.getWidth(), (int) ((card.getWidth() - 10) * 1.5) + 8));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(Theme.plain(item.year() > 0 ? item.title() + " (" + item.year() + ")" : item.title()));
+    card.setToolTipText(Theme.plain(LocalTitles.of(item) + (item.year() > 0 ? " (" + item.year() + ")" : "")));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
       @Override public void mouseExited(MouseEvent e) { hov[0] = false; card.repaint(); }
@@ -6982,9 +6986,9 @@ public final class CosmiStream {
 
   /** The title logo when the metadata has one (scaled to fit), else the title in large type. */
   private JComponent detailsTitle(MediaCatalog.MediaCard item) {
-    String logoUrl = MediaCatalog.LOGOS.get(item.id());
     JComponent c = new JComponent() {
       @Override protected void paintComponent(Graphics g) {
+        String logoUrl = LocalTitles.logo(item.id(), item.title());
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
         BufferedImage logo = logoUrl == null ? null : trimmed(Artwork.get(logoUrl));
@@ -6999,7 +7003,7 @@ public final class CosmiStream {
           // Large type on one line; a long title ("Great Performances — Macbeth (2010)") gets smaller type and two
           // lines before anything is cut off.
           g2.setColor(Theme.TEXT);
-          String title = item.title();
+          String title = LocalTitles.of(item);
           List<String> lines = null;
           FontMetrics fm = null;
           for (float size : new float[]{title.length() > 22 ? 46f : 60f, 40f, 34f}) {
@@ -7378,7 +7382,7 @@ public final class CosmiStream {
         if (!e.isPopupTrigger() || total == 0) return;
         Theme.ContextMenu menu = new Theme.ContextMenu();
         String sLabel = season == 0 ? "Specials" : "Season " + season;
-        menu.addHeader(item.title() + "  \u00B7  " + I18n.display(sLabel) + "  \u00B7  " + done + "/" + total);
+        menu.addHeader(LocalTitles.of(item) + "  \u00B7  " + I18n.display(sLabel) + "  \u00B7  " + done + "/" + total);
         boolean allDone = done >= total;
         JMenuItem mi = new Theme.MenuItem(allDone ? "Mark " + sLabel + " unwatched" : "Mark " + sLabel + " watched");
         mi.addActionListener(ev -> {
@@ -7441,7 +7445,7 @@ public final class CosmiStream {
         // title
         a.setFont(Theme.font(Font.BOLD, 19f));
         a.setColor(watched ? new Color(225, 227, 232) : Color.WHITE);
-        a.drawString(ellipsize(ep.title(), a.getFontMetrics(), w - 2 * x), x, cy + 50);
+        a.drawString(ellipsize(I18n.episodeTitle(ep.episode(), ep.title()), a.getFontMetrics(), w - 2 * x), x, cy + 50);
         // synopsis, 3 lines
         a.setFont(Theme.font(Font.PLAIN, 14f));
         a.setColor(new Color(230, 232, 236));
@@ -7476,7 +7480,8 @@ public final class CosmiStream {
         if (ep.airDate() != null && !ep.airDate().isBlank()) {
           a.setFont(Theme.font(Font.PLAIN, 14f));
           a.setColor(Color.WHITE);
-          a.drawString(ep.airDate(), w - x - a.getFontMetrics().stringWidth(ep.airDate()), fy);
+          String aired = formatIsoDate(ep.airDate());
+          a.drawString(aired, w - x - a.getFontMetrics().stringWidth(aired), fy);
         }
         // Top-right watched / resume / quick-mark pill
         if (watched) {
@@ -7560,7 +7565,7 @@ public final class CosmiStream {
       private void maybePopup(MouseEvent e) {
         if (!e.isPopupTrigger()) return;
         Theme.ContextMenu menu = new Theme.ContextMenu();
-        menu.addHeader(shortCode(ep.code()) + (ep.title() != null && !ep.title().isBlank() ? "  \u00B7  " + ep.title() : ""));
+        menu.addHeader(shortCode(ep.code()) + "  \u00B7  " + I18n.episodeTitle(ep.episode(), ep.title()));
         JMenuItem toggleEp = new Theme.MenuItem(watched ? "Mark episode unwatched" : "Mark episode watched");
         toggleEp.addActionListener(ev -> {
           setWatched(epKey, !watched, true);
@@ -7606,9 +7611,7 @@ public final class CosmiStream {
    */
   private void localizedPlot(MediaCatalog.MediaCard item, boolean series, java.util.function.Consumer<String> onLocal) {
     if (item == null || item.id() == null || !item.id().startsWith("tt")) return;
-    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
-    String lang = MultiLangTitles.normalizeLang(metaLang).equals("en") && !I18n.isEnglish()
-        ? I18n.languageByCode(I18n.currentCode()).metadataTag() : metaLang;
+    String lang = shownMetadataLanguage();
     String code = MultiLangTitles.normalizeLang(lang);
     if (code.isEmpty() || code.equals("en")) return;
     String key = tmdbKeyIfEnabled();
@@ -7623,6 +7626,23 @@ public final class CosmiStream {
       String text = local;
       SwingUtilities.invokeLater(() -> onLocal.accept(text));
     });
+  }
+
+  private String shownMetadataLanguage() {
+    String metaLang = prefs.getProperty("meta.language", I18n.defaultMetadataLanguage());
+    return MultiLangTitles.normalizeLang(metaLang).equals("en") && !I18n.isEnglish()
+        ? I18n.languageByCode(I18n.currentCode()).metadataTag() : metaLang;
+  }
+
+  /** The last answer of {@link #titleLanguage}: asked for with every title painted. */
+  private volatile String[] titleLanguage = {"", ""};
+
+  /** The language titles are shown in (ISO 639-1), chosen as for the plots. */
+  private String titleLanguage() {
+    String tag = shownMetadataLanguage();
+    String[] last = titleLanguage;
+    if (!last[0].equals(tag)) titleLanguage = last = new String[]{tag, MultiLangTitles.normalizeLang(tag)};
+    return last[1];
   }
 
   /** Settings → Sync & Ratings → Translate Biographies & Plots (Google Translate; off by default). */
@@ -8817,7 +8837,7 @@ public final class CosmiStream {
         if (!realArt) {
           a2.setPaint(new GradientPaint((float) ax, (float) ay, top, (float) ax, (float) (ay + ah), bottom));
           a2.fill(art);
-          paintArtTitle(a2, cr.title(), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
+          paintArtTitle(a2, LocalTitles.of(cr.imdbId(), cr.title()), ax, ay, aw, ay + ah * 0.86, (float) Math.max(13, aw * 0.115));
         }
         a2.setPaint(new GradientPaint(0, (float) (ay + ah * 0.6), new Color(0, 0, 0, 0), 0, (float) (ay + ah), new Color(0, 0, 0, 175)));
         a2.fill(art);
@@ -8841,7 +8861,7 @@ public final class CosmiStream {
         double ty = ay + ah + 20;
         g2.setFont(Theme.font(Font.BOLD, 14f));
         g2.setColor(hov[0] ? Theme.GOLD : Theme.TEXT);
-        g2.drawString(ellipsize(cr.title(), g2.getFontMetrics(), w - 10), pad, (float) ty);
+        g2.drawString(ellipsize(LocalTitles.of(cr.imdbId(), cr.title()), g2.getFontMetrics(), w - 10), pad, (float) ty);
 
         g2.setFont(Theme.font(Font.PLAIN, 12f));
         g2.setColor(Theme.TEXT_MUTED);
@@ -8858,7 +8878,7 @@ public final class CosmiStream {
     card.setPreferredSize(Theme.dim(168, 322));
     TvPop.attach(card, TvPop.POSTER, false, () -> new Rectangle(0, 0, card.getWidth(), (int) ((card.getWidth() - 10) * 1.5) + 8));
     card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    card.setToolTipText(Theme.plain(cr.title() + (cr.year() > 0 ? " (" + cr.year() + ")" : "")
+    card.setToolTipText(Theme.plain(LocalTitles.of(cr.imdbId(), cr.title()) + (cr.year() > 0 ? " (" + cr.year() + ")" : "")
         + (cr.role() != null && !cr.role().isBlank() ? " — " + cr.role() : "")));
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { hov[0] = true; card.repaint(); }
@@ -8913,14 +8933,7 @@ public final class CosmiStream {
   private static String formatIsoDate(String iso) {
     if (iso == null || iso.length() < 10) return iso == null ? "" : iso;
     try {
-      java.time.LocalDate d = java.time.LocalDate.parse(iso.substring(0, 10));
-      if (I18n.isEnglish()) {
-        return d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
-            + " " + d.getDayOfMonth() + ", " + d.getYear();
-      }
-      // The app language's own short date: "13 Haz 1981" in Turkish, "13.06.1981" style where that's the norm.
-      return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-          .withLocale(Locale.forLanguageTag(I18n.languageByCode(I18n.currentCode()).metadataTag())).format(d);
+      return I18n.date(java.time.LocalDate.parse(iso.substring(0, 10)));
     } catch (Exception ex) {
       return iso;
     }
@@ -9172,7 +9185,8 @@ public final class CosmiStream {
         Theme.CircleIconButton backToEps = new Theme.CircleIconButton(Theme.Icon.CLOSE, "Close streams", 36);
         backToEps.addActionListener(e -> showDetailsPage(item, season, null));
         headRow.add(backToEps, BorderLayout.WEST);
-        JLabel epLbl = new JLabel(Theme.plain(shortCode(selectedEpisode.code()) + "  ·  " + selectedEpisode.title()));
+        JLabel epLbl = new JLabel(Theme.plain(shortCode(selectedEpisode.code()) + "  ·  "
+            + I18n.episodeTitle(selectedEpisode.episode(), selectedEpisode.title())));
         epLbl.setFont(Theme.font(Font.BOLD, 15.5f));
         epLbl.setForeground(Theme.TEXT);
         headRow.add(epLbl, BorderLayout.CENTER);
@@ -10819,7 +10833,7 @@ public final class CosmiStream {
   /** Recent = most recently added first (insertion order reversed); others by title / rating / year. */
   private static void sortItems(List<MediaCatalog.MediaCard> items, String sort, List<String> recentOrder) {
     switch (sort) {
-      case "Title" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::title, String.CASE_INSENSITIVE_ORDER));
+      case "Title" -> items.sort(Comparator.comparing((MediaCatalog.MediaCard c) -> LocalTitles.of(c), String.CASE_INSENSITIVE_ORDER));
       case "Rating" -> items.sort(Comparator.comparing(MediaCatalog.MediaCard::rating).reversed());
       case "Year" -> items.sort(Comparator.comparingInt(MediaCatalog.MediaCard::year).reversed());
       default -> {
@@ -10934,6 +10948,7 @@ public final class CosmiStream {
       boolean matchesQuery = q.isEmpty()
           || remoteHits.contains(item.id())
           || item.title().toLowerCase().contains(q)
+          || LocalTitles.of(item).toLowerCase().contains(q)
           || item.genre().toLowerCase().contains(q)
           || item.synopsis().toLowerCase().contains(q);
       if (discoverHideWatched && watchedIds.contains(item.id())) continue;
@@ -12372,7 +12387,9 @@ public final class CosmiStream {
     JLabel code = new JLabel(compactCode(r.season(), r.episode()));
     code.setFont(Theme.font(Font.BOLD, 13.5f));
     code.setForeground(Theme.GOLD);
-    JLabel show = new JLabel(Theme.plain(ce.show().title()));
+    JLabel show = new JLabel() {
+      @Override public String getText() { return Theme.plain(LocalTitles.of(ce.show())); } // may arrive later
+    };
     show.setFont(Theme.font(Font.BOLD, 17f));
     show.setForeground(Theme.TEXT);
     java.time.ZonedDateTime at = ce.at();
@@ -12392,7 +12409,7 @@ public final class CosmiStream {
     text.add(Box.createVerticalGlue());
     card.add(thumb, BorderLayout.WEST);
     card.add(text, BorderLayout.CENTER);
-    String name = ce.show().title() + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
+    String name = LocalTitles.of(ce.show()) + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
     card.setToolTipText(Theme.plain(name));
     card.getAccessibleContext().setAccessibleName(name);
     Runnable open = () -> {
@@ -12450,7 +12467,7 @@ public final class CosmiStream {
       int i = e.getX() / (posterW() + GAP);
       if (i < 0 || i >= groups.size()) return null;
       List<CalendarEpisode> g = groups.get(i);
-      StringBuilder tip = new StringBuilder(g.get(0).show().title());
+      StringBuilder tip = new StringBuilder(LocalTitles.of(g.get(0).show()));
       for (CalendarEpisode ce : g) tip.append("  ").append(compactCode(ce.release().season(), ce.release().episode()));
       return tip.toString();
     }
@@ -16331,8 +16348,7 @@ public final class CosmiStream {
     long lastAt = 0L;
     try { lastAt = Long.parseLong(prefs.getProperty("backup.last_at", "0")); } catch (NumberFormatException ignored) {}
     String lastText = lastAt > 0L
-        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(lastAt), java.time.ZoneId.systemDefault())
-            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm", Locale.getDefault()))
+        ? I18n.dateTime(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(lastAt), java.time.ZoneId.systemDefault()))
         : "Never";
 
     addRow(dataCard, settingsRow("Auto-Backup",
@@ -18960,7 +18976,8 @@ public final class CosmiStream {
     PlayerOverlay.Media mediaMeta = ctx == null ? null : ctx.media();
     String imdbId = mediaMeta == null ? null : mediaMeta.imdbId();
     String bgUrl = imdbId == null ? null : MediaCatalog.BACKGROUNDS.get(imdbId);
-    String logoUrl = imdbId == null ? null : MediaCatalog.LOGOS.get(imdbId);
+    String mediaTitle = mediaMeta == null ? null : mediaMeta.title();
+    String logoUrl = LocalTitles.logo(imdbId, mediaTitle);
 
     final int starCount = 22;
     final double[] starX = new double[starCount];
@@ -19096,7 +19113,7 @@ public final class CosmiStream {
         } else {
           g2.setFont(Theme.tracked(Font.BOLD, 21f, -0.01f));
           FontMetrics tfm = g2.getFontMetrics();
-          String shownTitle = ellipsize(title == null ? "" : title, tfm, w - 72);
+          String shownTitle = ellipsize(title == null ? "" : LocalTitles.in(title, imdbId, mediaTitle), tfm, w - 72);
           g2.setColor(new Color(255, 255, 255, (int) (190 + 65 * breath)));
           g2.drawString(shownTitle, (float) (cx - tfm.stringWidth(shownTitle) / 2.0), (float) (yCur + tfm.getAscent()));
           yCur += tfm.getHeight() + 8;

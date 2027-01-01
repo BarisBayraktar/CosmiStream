@@ -213,6 +213,13 @@ En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/Cosm
 sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
 çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
 
+**0.7.7**
+
+- Yapım adları afişlerde, Ana Sayfa'da, yapım sayfalarında ve oynatıcıda meta veri dilinde gösteriliyor (çevirisi
+  varsa)
+- Kendi adı olmayan bölümler uygulamanın dilinde yazılıyor: “Bölüm 1”
+- Tarihler uygulama dilinin biçiminde: “31 Tem 2006”
+
 **0.7.6**
 
 - Android, Android TV: Eklenti kurmak ya da kaldırmak artık listeyi zıplatmıyor; sayfalar yenilenirken yerinde
@@ -934,7 +941,7 @@ dışında tutulur ve belirteçler günlük iletilerinden çıkarılır.
 
 Kullanılan ağ hizmetleri: Cinemeta / metahub (başlıklar ve görseller), kurduğunuz eklentiler, Mağaza'yı açtığınızda
 Mağaza katalogları (stremio-addons.net, api.strem.io, mirrors.kodi.tv ve yüklenmiş tüm Kodi depoları), anahtarlarını
-eklediğinizde TMDB / MDBList, Wikidata ve Wikipedia (evrenler, özetler), Wikimedia Commons (evren logoları), video
+eklediğinizde TMDB / MDBList, Wikidata ve Wikipedia (evrenler, özetler, yapım adları), Wikimedia Commons (evren logoları), video
 sitesi kaynakları ve hayran yapımları için Internet Archive, Odysee, PeerTube, BitChute ve diğer video siteleri, TMDB
 anahtarı olmadığında sezon afişleri için TVmaze (Ayarlar → Meta Veriler → *Sezon Afişleri*), atlama zaman damgaları
 için IntroDB / AniSkip / ani.zip / TheIntroDB, torrent dizini araması açıkken Bitsearch / BT4G, Trakt (puanlar,

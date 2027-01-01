@@ -1,3 +1,10 @@
+0.7.7: yapım adları, bölümler ve tarihler sizin dilinizde
+
+Android, Android TV, PC, Samsung, LG
+- Yapım adları afişlerde, Ana Sayfa'da, yapım sayfalarında ve oynatıcıda meta veri dilinde gösteriliyor (çevirisi varsa)
+- Kendi adı olmayan bölümler uygulamanın dilinde yazılıyor: “Bölüm 1”
+- Tarihler uygulama dilinin biçiminde: “31 Tem 2006”
+
 0.7.6: PC'de daha az bellek, yerinde kalan listeler, sinema rozetleri
 
 Android, Android TV

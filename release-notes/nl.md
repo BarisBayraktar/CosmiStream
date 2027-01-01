@@ -1,3 +1,10 @@
+0.7.7: titels, afleveringen en datums in je eigen taal
+
+Android, Android TV, PC, Samsung, LG
+- Titels staan op posters, op Home, op titelpagina's en in de speler in de metadatataal (als er een vertaling is)
+- Afleveringen zonder eigen naam krijgen een naam in de taal van de app
+- Datums volgen de notatie van de app-taal
+
 0.7.6: minder geheugen op de pc, lijsten die op hun plek blijven, bioscoopbadges
 
 Android, Android TV

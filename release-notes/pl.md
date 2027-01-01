@@ -1,3 +1,10 @@
+0.7.7: tytuły, odcinki i daty w Twoim języku
+
+Android, Android TV, PC, Samsung, LG
+- Tytuły na plakatach, stronie głównej, stronach tytułów i w odtwarzaczu są w języku metadanych (jeśli istnieje tłumaczenie)
+- Odcinki bez własnej nazwy są opisane w języku aplikacji
+- Daty mają format zgodny z językiem aplikacji
+
 0.7.6: mniej pamięci na PC, listy pozostają na miejscu, oznaczenia kinowe
 
 Android, Android TV

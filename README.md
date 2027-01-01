@@ -210,6 +210,13 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.7**
+
+- Titles are shown in the metadata language on posters, Home, title pages and in the player, where a translation
+  exists
+- Episodes without a name of their own are labelled in the app's language
+- Dates follow the format of the app's language
+
 **0.7.6**
 
 - Android, Android TV: Installing or removing a plugin no longer makes the list jump, and pages keep their place
@@ -900,7 +907,7 @@ device transfer, and tokens are stripped from log messages.
 
 Network services used: Cinemeta / metahub (titles and artwork), the add-ons you install, the Marketplace catalogs
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv and any uploaded Kodi repositories) when you open Marketplace,
-TMDB / MDBList when you add their keys, Wikidata and Wikipedia (franchises, summaries), Wikimedia Commons (franchise
+TMDB / MDBList when you add their keys, Wikidata and Wikipedia (franchises, summaries, titles), Wikimedia Commons (franchise
 logos), the Internet Archive, Odysee, PeerTube, BitChute and other video sites for video-site sources and fan
 productions, TVmaze for season posters without a TMDB key (Settings → Metadata →
 *Season Posters*), IntroDB / AniSkip / ani.zip / TheIntroDB for skip timestamps, Bitsearch / BT4G

@@ -208,6 +208,12 @@ CosmiStream 是一款自由（GPLv3+）、隐私优先的媒体中心，面向 *
 
 以下是最新版本；完整说明见[所有版本](https://codefloe.com/BarisBayraktar/CosmiStream/releases)。桌面版、Android 和 Android TV 应用在安装更新之前会显示**新功能**，列出自您当前版本以来每个版本的说明（最多最近 10 个）。
 
+**0.7.7**
+
+- 海报、主页、详情页和播放器中的片名以元数据语言显示（有译名时）
+- 没有名称的剧集以应用语言标注
+- 日期采用应用语言的格式
+
 **0.7.6**
 
 - Android, Android TV: 安装或移除插件时列表不再跳动，页面刷新时也会保持原位
@@ -868,7 +874,7 @@ CosmiStream 没有账号、广告、分析或遥测。在 GNU/Linux 上，所有
 
 使用的网络服务：Cinemeta / metahub（标题和配图）、你安装的附加组件、打开市场时使用的市场目录
 （stremio-addons.net、api.strem.io、mirrors.kodi.tv 以及任何上传的 Kodi 仓库）、
-添加密钥后的 TMDB / MDBList、Wikidata 和 Wikipedia（系列宇宙、简介）、Wikimedia Commons（系列宇宙
+添加密钥后的 TMDB / MDBList、Wikidata 和 Wikipedia（系列宇宙、简介、片名）、Wikimedia Commons（系列宇宙
 标志）、用于视频网站来源和粉丝作品的 Internet Archive、Odysee、PeerTube、BitChute 及其他视频网站、
 在没有 TMDB 密钥时提供季海报的 TVmaze（设置 → 元数据 →
 *季海报*）、提供跳过时间戳的 IntroDB / AniSkip / ani.zip / TheIntroDB、开启种子索引搜索时的

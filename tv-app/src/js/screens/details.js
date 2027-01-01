@@ -42,9 +42,15 @@
       if (meta.background) backdrop.style.backgroundImage = 'url("' + meta.background + '")';
       var poster = el('img.details-poster', { alt: '' });
       if (meta.poster || params.poster) poster.src = meta.poster || params.poster;
-      var titleNode = meta.logo
-        ? el('img.details-logo', { src: meta.logo, alt: meta.name || '', onerror: function () { titleNode.replaceWith(el('h1.details-title', { text: meta.name })); } })
-        : el('h1.details-title', { text: meta.name || params.name || '' });
+      // Logos spell the English title: a localized one is written instead.
+      var name = meta.name || params.name || '', titleBox = el('div'), logoFailed = false, shownName = name;
+      function drawTitle() {
+        CS.clear(titleBox);
+        titleBox.appendChild(meta.logo && !logoFailed && shownName === name
+          ? el('img.details-logo', { src: meta.logo, alt: name, onerror: function () { logoFailed = true; drawTitle(); } })
+          : el('h1.details-title', { text: shownName }));
+      }
+      CS.titles.show(meta.id || params.id, name, function (t) { shownName = t; drawTitle(); });
       var facts = [];
       if (meta.releaseInfo || meta.year) facts.push(String(meta.releaseInfo || meta.year));
       if (meta.runtime) facts.push(meta.runtime);
@@ -85,7 +91,7 @@
       actions.appendChild(libBtn);
 
       var info = el('div.details-info', { 'data-scroll-anchor': '' }, [
-        titleNode,
+        titleBox,
         el('div.details-facts', { text: facts.join('   ·   ') }),
         genres.length ? el('div.details-genres', { text: genres.join(' · ') }) : null,
         el('p.details-desc', { text: meta.description || '' }),
@@ -147,9 +153,9 @@
           var kids = [
             el('div.ep-image', null, [thumb,
               saved && saved.d ? el('div.poster-progress', null, el('div', { style: { width: Math.round(Math.min(1, saved.t / saved.d) * 100) + '%' } })) : null]),
-            el('div.ep-title', { text: v.episode + '. ' + (v.name || CS.t('Episode {n}', { n: v.episode })) }),
-            el('div.ep-sub', { text: upcoming ? CS.t('Airs {date}', { date: new Date(v.released).toLocaleDateString(CS.i18n.current()) })
-              : v.released ? new Date(v.released).toLocaleDateString(CS.i18n.current()) : '' })
+            el('div.ep-title', { text: CS.titles.generic(v.name) ? CS.titles.episode(v.episode, v.name) : v.episode + '. ' + v.name }),
+            el('div.ep-sub', { text: upcoming ? CS.t('Airs {date}', { date: CS.titles.date(v.released) })
+              : v.released ? CS.titles.date(v.released) : '' })
           ];
           var card = el('div.episode' + (upcoming ? '.upcoming' : ''), null, kids);
           return CS.ui.focusable(card, function () { openSources(v); });

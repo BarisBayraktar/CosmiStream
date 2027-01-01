@@ -210,6 +210,13 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.7**
+
+- Los títulos se muestran en el idioma de los metadatos en los pósteres, en Inicio, en las fichas y en el
+  reproductor (si hay traducción)
+- Los episodios sin nombre propio se nombran en el idioma de la aplicación
+- Las fechas siguen el formato del idioma de la aplicación
+
 **0.7.6**
 
 - Android, Android TV: Instalar o quitar un plugin ya no hace saltar la lista, y las páginas conservan su posición
@@ -901,7 +908,7 @@ transferencia entre dispositivos de Android, y los tokens se eliminan de los men
 
 Servicios de red utilizados: Cinemeta / metahub (títulos e imágenes), los complementos que instales, los catálogos de la Tienda
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv y cualquier repositorio de Kodi subido) cuando abres la Tienda,
-TMDB / MDBList cuando añades sus claves, Wikidata y Wikipedia (franquicias, resúmenes), Wikimedia Commons (logotipos de
+TMDB / MDBList cuando añades sus claves, Wikidata y Wikipedia (franquicias, resúmenes, títulos), Wikimedia Commons (logotipos de
 franquicias), el Internet Archive, Odysee, PeerTube, BitChute y otros sitios de vídeo para las fuentes de sitios de vídeo y las producciones
 de fans, TVmaze para los pósteres de temporada sin clave de TMDB (Ajustes → Metadatos →
 *Pósteres de temporada*), IntroDB / AniSkip / ani.zip / TheIntroDB para las marcas de tiempo de salto, Bitsearch / BT4G

@@ -42,6 +42,28 @@ final class I18n {
   /** The app language's locale (case rules: Turkish "i" → "İ"). */
   static Locale locale() { return Locale.forLanguageTag(currentCode); }
 
+  private static Locale dateLocale() { return Locale.forLanguageTag(languageByCode(currentCode).metadataTag()); }
+
+  /** A date the app language's way: "31 Tem 2006" in Turkish, "Jul 31, 2006" in English. */
+  static String date(java.time.LocalDate d) {
+    if (isEnglish()) return d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH));
+    return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(dateLocale()).format(d);
+  }
+
+  /** As {@link #date}, with the time: "31 Tem 2006 20:15". */
+  static String dateTime(java.time.LocalDateTime t) {
+    return date(t.toLocalDate()) + " " + t.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT));
+  }
+
+  private static final java.util.regex.Pattern GENERIC_EPISODE =
+      java.util.regex.Pattern.compile("Episode #?\\d+(?:\\.\\d+)?", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /** An episode's name; without one of its own ("", "Episode 3", IMDb's "Episode #1.3") "Bölüm 3" in the app language. */
+  static String episodeTitle(int number, String title) {
+    boolean generic = title == null || title.isBlank() || GENERIC_EPISODE.matcher(title.trim()).matches();
+    return generic ? t("Episode %d").formatted(number) : title;
+  }
+
   private I18n() {}
 
   static void init(Properties prefs) {

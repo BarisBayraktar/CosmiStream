@@ -210,6 +210,13 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.7**
+
+- Les titres s'affichent dans la langue des métadonnées sur les affiches, à l'accueil, sur les fiches et dans le
+  lecteur (si une traduction existe)
+- Les épisodes sans nom propre sont nommés dans la langue de l'application
+- Les dates suivent le format de la langue de l'application
+
 **0.7.6**
 
 - Android, Android TV: Installer ou supprimer un plugin ne fait plus sauter la liste, et les pages gardent leur
@@ -902,7 +909,7 @@ transfert entre appareils d'Android, et les jetons sont retirés des messages de
 
 Services réseau utilisés : Cinemeta / metahub (titres et visuels), les extensions que vous installez, les catalogues de la Boutique
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv et tout dépôt Kodi importé) quand vous ouvrez la Boutique,
-TMDB / MDBList quand vous ajoutez leurs clés, Wikidata et Wikipédia (franchises, résumés), Wikimedia Commons (logos des
+TMDB / MDBList quand vous ajoutez leurs clés, Wikidata et Wikipédia (franchises, résumés, titres), Wikimedia Commons (logos des
 franchises), l'Internet Archive, Odysee, PeerTube, BitChute et d'autres sites vidéo pour les sources issues de sites vidéo et les productions
 de fans, TVmaze pour les affiches de saison sans clé TMDB (Paramètres → Métadonnées →
 *Affiches de saison*), IntroDB / AniSkip / ani.zip / TheIntroDB pour les horodatages de saut, Bitsearch / BT4G

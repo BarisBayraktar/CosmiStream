@@ -218,6 +218,13 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.7**
+
+- Tytuły na plakatach, stronie głównej, stronach tytułów i w odtwarzaczu są w języku metadanych (jeśli istnieje
+  tłumaczenie)
+- Odcinki bez własnej nazwy są opisane w języku aplikacji
+- Daty mają format zgodny z językiem aplikacji
+
 **0.7.6**
 
 - Android, Android TV: Instalowanie i usuwanie wtyczki nie powoduje już przeskakiwania listy, a strony zachowują
@@ -967,7 +974,7 @@ z kopii zapasowej Androida w chmurze i przenoszenia na inne urządzenie, a token
 
 Używane usługi sieciowe: Cinemeta / metahub (tytuły i grafiki), instalowane przez Ciebie dodatki, katalogi Sklepu
 (stremio-addons.net, api.strem.io, mirrors.kodi.tv i wszelkie przesłane repozytoria Kodi) po otwarciu Sklepu,
-TMDB / MDBList po dodaniu ich kluczy, Wikidata i Wikipedia (franczyzy, opisy), Wikimedia Commons (logo franczyz),
+TMDB / MDBList po dodaniu ich kluczy, Wikidata i Wikipedia (franczyzy, opisy, tytuły), Wikimedia Commons (logo franczyz),
 Internet Archive, Odysee, PeerTube, BitChute i inne serwisy wideo dla źródeł z serwisów wideo i produkcji fanów,
 TVmaze dla plakatów sezonów bez klucza TMDB (Ustawienia → Metadane → *Plakaty sezonów*), IntroDB / AniSkip / ani.zip /
 TheIntroDB dla znaczników pomijania, Bitsearch / BT4G przy włączonym wyszukiwaniu w indeksach torrentów, Trakt (oceny,

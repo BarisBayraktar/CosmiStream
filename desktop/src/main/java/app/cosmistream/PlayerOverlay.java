@@ -2906,12 +2906,18 @@ final class PlayerOverlay extends JPanel {
   // UI construction
   // =====================================================================================
 
+  /** The title on screen, in the metadata language; file names, casting and Watch Together go by {@link #title}. */
+  private String shownTitle() {
+    Media m = ctx == null ? null : ctx.media();
+    return m == null ? title : LocalTitles.in(title, m.imdbId(), m.title());
+  }
+
   private void buildTopBar() {
     Theme.CircleIconButton back = new Theme.CircleIconButton(Theme.Icon.ARROW_LEFT, "Back (Esc)", 40);
     back.addActionListener(e -> goBack());
     nf(back);
 
-    titleLabel.setText(Theme.plain(title));
+    titleLabel.setText(Theme.plain(shownTitle()));
     titleLabel.setFont(Theme.font(Font.BOLD, 16f));
     titleLabel.setForeground(Theme.TEXT);
     statusLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
@@ -3508,8 +3514,8 @@ final class PlayerOverlay extends JPanel {
     Media m = ctx == null ? null : ctx.media();
     String imdb = m == null ? null : m.imdbId();
     String bgUrl = imdb == null ? null : MediaCatalog.BACKGROUNDS.get(imdb);
-    String logoUrl = imdb == null ? null : MediaCatalog.LOGOS.get(imdb);
-    openingStage = new CosmicOpeningStage(title, subtitle, bgUrl, logoUrl, () -> {
+    String logoUrl = LocalTitles.logo(imdb, m == null ? null : m.title());
+    openingStage = new CosmicOpeningStage(shownTitle(), subtitle, bgUrl, logoUrl, () -> {
       if (floating) chromeLayer.relayout();
     });
     chromeLayer.add(openingStage);
@@ -4114,7 +4120,7 @@ final class PlayerOverlay extends JPanel {
 
     if (openingStage != null) {
       if (initialOpen) {
-        openingStage.update(title, subtitle, stageText, detailText, pct);
+        openingStage.update(shownTitle(), subtitle, stageText, detailText, pct);
         if (!openingStage.isVisible()) {
           openingStage.showOpening();
           chromeLayer.relayout();
@@ -4126,8 +4132,8 @@ final class PlayerOverlay extends JPanel {
 
     if (midBuffer) {
       String line = detailText.isEmpty() ? stageText : (stageText + "  \u00B7  " + detailText);
-      boolean changed = !I18n.display(line).equals(loadingStatus.getText()) || !I18n.display(title).equals(loadingTitle.getText());
-      loadingTitle.setText(Theme.plain(title));
+      boolean changed = !I18n.display(line).equals(loadingStatus.getText()) || !I18n.display(shownTitle()).equals(loadingTitle.getText());
+      loadingTitle.setText(Theme.plain(shownTitle()));
       loadingStatus.setText(line);
       if (changed && loadingCard.isVisible()) chromeLayer.relayout();
     }

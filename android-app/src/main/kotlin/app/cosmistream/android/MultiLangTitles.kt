@@ -28,43 +28,73 @@ internal object MultiLangTitles {
         return out.toList()
     }
 
+    /**
+     * The one title to show for each of [imdbIds] in [lang] (ISO 639-1): Wikidata's label, never an alias. Ids without
+     * one are left out; null when Wikidata couldn't be reached. Cinemeta names some foreign films by their original
+     * title ("En nombre de otro"): [english] gets the English title of those, by [englishKey].
+     */
+    fun labels(imdbIds: List<String>, lang: String, english: MutableMap<String, String>? = null): Map<String, String>? {
+        val ids = imdbIds.filter { IMDB.matches(it) }
+        if (ids.isEmpty() || normalizeLang(lang) != lang) return emptyMap()
+        val rows = query("SELECT ?i ?l ?o ?e WHERE { VALUES ?i { " + ids.joinToString(" ") { "\"$it\"" } + " } " +
+            "?item wdt:P345 ?i . OPTIONAL { ?item rdfs:label ?l . FILTER(LANG(?l) = \"$lang\") } " +
+            "OPTIONAL { ?item wdt:P1476 ?o ; rdfs:label ?e . FILTER(LANG(?e) = \"en\" && " +
+            "LANG(?o) NOT IN (\"en\", \"mul\", \"zxx\") && LCASE(STR(?o)) != LCASE(STR(?e))) } }") ?: return null
+        val out = HashMap<String, String>()
+        for (r in rows) {
+            val label = withoutNote(r["l"].orEmpty())
+            val id = r["i"] ?: continue
+            if (label.isNotEmpty()) out.putIfAbsent(id, label)
+            val original = r["o"] ?: continue
+            r["e"]?.let { english?.put(englishKey(id, original), withoutNote(it)) }
+        }
+        return out
+    }
+
+    fun englishKey(imdbId: String, originalTitle: String): String = imdbId + "|" + originalTitle.trim().lowercase(Locale.ROOT)
+
+    /** "Attack on Titan (TV serisi)" -> "Attack on Titan": the note tells articles apart, it isn't in the title. */
+    internal fun withoutNote(label: String): String =
+        label.trim().let { l -> l.replace(Regex("""\s*\([^()]*\)$"""), "").ifEmpty { l } }
+
     private fun localized(imdbId: String, lang: String): List<String> {
         val key = "$imdbId|$lang"
         cache[key]?.let { return it }
-        val found = LinkedHashSet<String>()
-        try {
-            val sparql = "SELECT DISTINCT ?l WHERE { ?item wdt:P345 \"" + imdbId + "\" . " +
-                "{ ?item rdfs:label ?l . } UNION { ?item skos:altLabel ?l . } " +
-                "FILTER(LANG(?l) = \"" + lang + "\") } LIMIT 6"
-            val conn = (URL("https://query.wikidata.org/sparql?format=json&query=" + URLEncoder.encode(sparql, "UTF-8"))
-                .openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", "CosmiStream/" + BuildConfig.VERSION_NAME + " (https://codefloe.com/BarisBayraktar/CosmiStream)")
-                setRequestProperty("Accept", "application/sparql-results+json")
-            }
-            try {
-                if (conn.responseCode == 200) {
-                    val body = conn.inputStream.use { input ->
-                        val buf = ByteArrayOutputStream()
-                        input.copyTo(buf)
-                        String(buf.toByteArray(), Charsets.UTF_8)
-                    }
-                    val bindings = JSONObject(body).optJSONObject("results")?.optJSONArray("bindings")
-                    if (bindings != null) for (i in 0 until bindings.length()) {
-                        val v = bindings.optJSONObject(i)?.optJSONObject("l")?.optString("value").orEmpty().trim()
-                        if (v.isNotEmpty()) found += v
-                    }
-                }
-            } finally {
-                conn.disconnect()
-            }
-        } catch (_: Exception) {
-            return emptyList() // not cached: tried again next time
-        }
-        val list = found.toList()
+        val list = query("SELECT DISTINCT ?l WHERE { ?item wdt:P345 \"" + imdbId + "\" . " +
+            "{ ?item rdfs:label ?l . } UNION { ?item skos:altLabel ?l . } " +
+            "FILTER(LANG(?l) = \"" + lang + "\") } LIMIT 6")
+            ?.mapNotNull { it["l"] }?.distinct() ?: return emptyList() // not cached: tried again next time
         cache[key] = list
         return list
+    }
+
+    /** The result rows (variable -> value), or null when Wikidata couldn't be reached or refused. */
+    private fun query(sparql: String): List<Map<String, String>>? {
+        val conn = runCatching {
+            URL("https://query.wikidata.org/sparql?format=json&query=" + URLEncoder.encode(sparql, "UTF-8"))
+                .openConnection() as HttpURLConnection
+        }.getOrNull() ?: return null
+        return try {
+            conn.connectTimeout = 6_000
+            conn.readTimeout = 8_000
+            conn.setRequestProperty("User-Agent", "CosmiStream/" + BuildConfig.VERSION_NAME + " (https://codefloe.com/BarisBayraktar/CosmiStream)")
+            conn.setRequestProperty("Accept", "application/sparql-results+json")
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.use { input ->
+                val buf = ByteArrayOutputStream()
+                input.copyTo(buf)
+                String(buf.toByteArray(), Charsets.UTF_8)
+            }
+            val bindings = JSONObject(body).optJSONObject("results")?.optJSONArray("bindings") ?: return emptyList()
+            (0 until bindings.length()).mapNotNull { bindings.optJSONObject(it) }.map { row ->
+                row.keys().asSequence().associateWith { row.optJSONObject(it)?.optString("value").orEmpty().trim() }
+                    .filterValues { it.isNotEmpty() }
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun normalizeLang(lang: String?): String {

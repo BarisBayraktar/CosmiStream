@@ -27,7 +27,12 @@
     opts = opts || {};
     var img = el('img.poster-img', { alt: '' });
     CS.lazy(img, meta.poster);
-    var children = [img, el('div.poster-fallback', { text: meta.name || '' })];
+    var fallback = el('div.poster-fallback'), caption = el('div.card-title', { text: opts.title || '' });
+    CS.titles.show(meta.imdb_id || meta.id, meta.name, function (t) {
+      fallback.textContent = t;
+      if (!opts.title) caption.textContent = t;
+    });
+    var children = [img, fallback];
     if (opts.progress) children.push(el('div.poster-progress', null, el('div', { style: { width: Math.round(opts.progress * 100) + '%' } })));
     if (opts.badge) children.push(el('div.poster-badge', { text: opts.badge }));
     var poster = el('div.poster', null, children);
@@ -37,7 +42,7 @@
     });
     var card = el('div.card' + (opts.wide ? '.wide' : ''), null, [
       poster,
-      el('div.card-title', { text: opts.title || meta.name || '' }),
+      caption,
       opts.subtitle ? el('div.card-sub', { text: opts.subtitle }) : null
     ]);
     return focusable(card, function () { onSelect(meta); }, onFocus ? function () { onFocus(meta); } : null);

@@ -104,6 +104,7 @@ final class TmdbClient {
       if (tmdbId <= 0) return null;
       Map<String, Object> root = getJson(apiKey, (show ? "/tv/" : "/movie/") + tmdbId, langParam(lang));
       if (root == null) return null; // a failed request, not "no translation": ask again next time
+      offerTitle(root, imdbId, lang, show);
       String o = Json.str(root, "overview");
       o = o == null ? "" : o.trim();
       if (WikiSummaries.looksEnglish(o)) o = ""; // the English text pasted in as the "translation"
@@ -111,6 +112,19 @@ final class TmdbClient {
       return o.isEmpty() ? null : o;
     } catch (IOException ex) {
       return null;
+    }
+  }
+
+  /**
+   * The name TMDB gave with the plot, for titles Wikidata has none for. Without a translation TMDB sends the original
+   * name ("\u9032\u6483\u306e\u5de8\u4eba" to a Turkish reader), so that one only counts when the title was made in {@code lang}.
+   */
+  private static void offerTitle(Map<String, Object> root, String imdbId, String lang, boolean show) {
+    String name = Json.str(root, show ? "name" : "title");
+    String original = Json.str(root, show ? "original_name" : "original_title");
+    String code = MultiLangTitles.normalizeLang(lang);
+    if (name != null && (!name.equals(original) || code.equals(Json.str(root, "original_language")))) {
+      LocalTitles.offer(imdbId, code, name);
     }
   }
 
