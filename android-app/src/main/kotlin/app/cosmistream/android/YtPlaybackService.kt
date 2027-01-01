@@ -75,7 +75,7 @@ class YtPlaybackService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             if (nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Background playback", NotificationManager.IMPORTANCE_LOW).apply {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, AppI18n.t("Background playback"), NotificationManager.IMPORTANCE_LOW).apply {
                     setShowBadge(false)
                 })
             }
@@ -191,16 +191,16 @@ class YtPlaybackService : Service() {
         val compact = ArrayList<Int>()
         var index = 0
         if (c?.hasPrevious == true) {
-            b.addAction(Notification.Action.Builder(null, "Previous", pending(ACTION_PREVIOUS, 4)).build())
+            b.addAction(Notification.Action.Builder(null, AppI18n.t("Previous"), pending(ACTION_PREVIOUS, 4)).build())
             compact += index++
         }
-        b.addAction(Notification.Action.Builder(null, if (playing) "Pause" else "Play", pending(ACTION_TOGGLE, 1)).build())
+        b.addAction(Notification.Action.Builder(null, AppI18n.t(if (playing) "Pause" else "Play"), pending(ACTION_TOGGLE, 1)).build())
         compact += index++
         if (c?.hasNext == true) {
-            b.addAction(Notification.Action.Builder(null, "Next", pending(ACTION_NEXT, 2)).build())
+            b.addAction(Notification.Action.Builder(null, AppI18n.t("Next"), pending(ACTION_NEXT, 2)).build())
             compact += index++
         }
-        b.addAction(Notification.Action.Builder(null, "Stop", pending(ACTION_STOP, 3)).build())
+        b.addAction(Notification.Action.Builder(null, AppI18n.t("Stop"), pending(ACTION_STOP, 3)).build())
         c?.artwork?.let { b.setLargeIcon(it) }
         b.style = Notification.MediaStyle().setMediaSession(session?.sessionToken)
             .setShowActionsInCompactView(*compact.toIntArray())

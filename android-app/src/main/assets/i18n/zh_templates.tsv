@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	Cinemeta 未找到与“{0}”相关的内容�
 No channels or programmes match "{0}".	没有与“{0}”匹配的频道或节目。
 No settings match "{0}"	没有与“{0}”匹配的设置
 Or open {0} and enter this code:	或打开 {0} 并输入此代码：
+"{0}" is deleted from this device.	“{0}”将从此设备中删除。
+Follows sent {0}	关注列表已发送：{0}
+Last check {0}	上次检查 {0}
+Last synced {0}	上次同步 {0}
+Latest: {0}	最新：{0}
+Moving "{0}" to Movies…	正在将“{0}”移至 Movies…
+Rate {0}	为 {0} 评分
+Recording {0}	正在录制 {0}
+Share {0}	分享 {0}
+Starting {0}…	正在启动 {0}…
+Tap to refresh registration with {0}	点按以刷新在 {0} 的注册
+Tap to register CosmiStream with {0}	点按以向 {0} 注册 CosmiStream
+Tomorrow: {0}	明天：{0}
+{0} MB downloaded	已下载 {0} MB
+{0} episodes	{0} 集
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	授予存储访问权限前，Android 会隐藏 {0} 中的文件。请点按上方的“授予访问权限”。
+Sign-in was cancelled: {0}	登录已取消：{0}
+Some add-ons failed: {0}	部分附加组件失败：{0}
+From Jellyfin · {0}	来自 Jellyfin · {0}
+Play {0}	播放 {0}
+Can't play: {0}	无法播放：{0}
+Downloading… {0} of {1}	正在下载… {0} / {1}
+Downloading… {0}	正在下载… {0}
+Couldn't open "{0}": {1}	无法打开“{0}”：{1}
+Found {0}. Enter your username and password to connect.	已找到 {0}。请输入用户名和密码以连接。
+Connected to {0} as {1}	已以 {1} 身份连接到 {0}
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	CosmiStream 通知服务通过 {0} 推送提醒，通常在发布后几分钟内送达。
+Uploaded Kodi add-on "{0}"	已上传 Kodi 附加组件“{0}”
+Install failed: {0}	安装失败：{0}
+Couldn't resolve stream: {0}	无法解析流：{0}
+Shader download failed: {0}	着色器下载失败：{0}
+{0} Custom	{0} 自定义
+{0} geo-blocked / not 24/7 hidden	已隐藏 {0} 个地区限制/非全天频道
+Couldn't play this station: {0}	无法播放此电台：{0}
+Famelack has no {0} for this country.	Famelack 在该国家/地区没有{0}。
+Couldn't load Famelack: {0}	无法加载 Famelack：{0}
+Pluto TV has no channels for your region ({0}).	Pluto TV 在你所在地区（{0}）没有频道。
+Now: {0}	正在播放：{0}
+Restored {0}/{1} CloudStream plugin(s)	已恢复 {0}/{1} 个 CloudStream 插件
+Restored {0}/{1} Kodi add-on(s)	已恢复 {0}/{1} 个 Kodi 附加组件
+{0} saved	已保存 {0} 个
+{0} peers	{0} 个节点
+{0} seeds	{0} 个种子
+{0} leechers	{0} 个下载者
+{0} copies	{0} 个副本
+Profile {0}	用户档案 {0}
+level {0}	级别 {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● 已准备好自动加入 {1} 上的房间“{0}”。开始播放任意电影、剧集或电视直播频道即可自动连接。
+Server: {0}	服务器：{0}
+{0} left	剩余 {0}
+Deleted {0} download	已删除 {0} 个下载
+Deleted {0} downloads	已删除 {0} 个下载
+{0} change waiting to upload	{0} 项更改等待上传
+{0} changes waiting to upload	{0} 项更改等待上传
+Connected to {0}	已连接到 {0}
+Connected: {0}	已连接：{0}
+Connected as @{0} · public diary RSS	已以 @{0} 身份连接 · 公开日记 RSS
+Open {0} and enter code {1}, then tap "I approved it".	打开 {0} 并输入代码 {1}，然后点按“我已批准”。
+{0} sign-in	{0} 登录
+Rated {0}/10 on Trakt	已在 Trakt 上评分 {0}/10
+Couldn't load that subtitle: {0}	无法加载该字幕：{0}
+Subtitles: {0} ({1})	字幕：{0}（{1}）
+Couldn't reach: {0}	无法连接：{0}
+{0} found in {1} languages · some add-ons failed	找到 {0} 个（{1} 种语言） · 部分附加组件失败
+Seeding {0} torrent	正在为 {0} 个种子做种
+Seeding {0} torrents	正在为 {0} 个种子做种
+{0} recording scheduled	已预约 {0} 个录制
+{0} recordings scheduled	已预约 {0} 个录制
+The server redirected to {0}; use that address instead	服务器重定向到了 {0}；请改用该地址
+Secure connection failed ({0})	安全连接失败（{0}）
+Connected · the notifier watches {0} title for you	已连接 · 通知服务正在为你关注 {0} 部影片
+Connected · the notifier watches {0} titles for you	已连接 · 通知服务正在为你关注 {0} 部影片
+Checked {0} title	已检查 {0} 部影片
+Checked {0} titles	已检查 {0} 部影片
+Letterboxd user "{0}" not found (or private)	未找到 Letterboxd 用户“{0}”（或为私密）
+Sync issues: {0}	同步问题：{0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	Odysee 服务器目前拒绝提供此视频（HTTP {0}）。请稍后再试。
+{0} couldn't be loaded	无法加载 {0}
+{0} (dubbed)	{0}（配音版）
+{0} (subtitles)	{0}（字幕版）
+{0} tracks	{0} 个音轨
+{0} track	{0} 个音轨
+{0} items	{0} 项
+{0} item	{0} 项
+{0} trailer	{0} 预告片
+{0} featurette	{0} 花絮
+{0} behind the scenes	{0} 幕后
+Couldn't update "{0}": {1}	无法更新“{0}”：{1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	已下载“{0}”，但此设备上没有可打开 {1} 文件（{2}）的应用。请安装支持 {3} 的电子书或文档阅读器（如 EPUB 用 EPUB 阅读器，PDF 用 PDF 查看器），然后重试。
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	{0} 使用未加密的 http:// 连接本地网络之外的服务器（{1}）。你的访问令牌和关注的影片将以未加密方式传输，途中可能被读取或篡改。\n\n请将通知服务置于 HTTPS 之后（例如 TLS 反向代理），并使用其 https:// 地址。
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	{0} 不在你的本地网络中，但地址使用未加密的 http://。你的 {1} 用户名、密码和访问令牌将以未加密方式发送，途中任何人都可能读取。\n\n如果服务器有 https:// 地址，请使用该地址。
+Uploaded Kodi repo "{0}" · opening…	已上传 Kodi 仓库“{0}” · 正在打开…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	来源：{0}（v{1}）\n用户档案：{2} · 媒体库：{3} · 附加组件：{4}\n\n这将替换你当前的本地媒体库、用户档案、主题、附加组件和设置。
+(playlist truncated to the first {0})	（播放列表已截断为前 {0} 项）
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	此版本没有内置 Trakt API 应用。请在 trakt.tv/oauth/applications 创建一个（重定向 URI 为 {0}），然后在下方输入其客户端 ID。
+Anime you watch (80 % or more of an episode) moves your {0} progress on	你观看的动漫（某集达到 80% 或以上）会推进你在 {0} 上的进度
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	可选。在 trakt.tv/oauth/applications 创建一个重定向 URI 为 {0} 的 API 应用，然后将客户端 ID 粘贴到此处（无需密钥）。留空则使用 CosmiStream 的应用。
+{0} tracker change waiting to retry	{0} 项追踪器更改等待重试
+{0} tracker changes waiting to retry	{0} 项追踪器更改等待重试
+Active ({0})	使用中（{0}）
+Webhook active · {0}…	Webhook 已启用 · {0}…
+Embedded ({0})	内嵌（{0}）

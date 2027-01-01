@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	لم يعثر Cinemeta على شيء لـ "{0}
 No channels or programmes match "{0}".	لا توجد قنوات أو برامج تطابق "{0}".
 No settings match "{0}"	لا توجد إعدادات تطابق “{0}”
 Or open {0} and enter this code:	أو افتح {0} وأدخل هذا الرمز:
+"{0}" is deleted from this device.	سيتم حذف “{0}” من هذا الجهاز.
+Follows sent {0}	أُرسلت المتابعات: {0}
+Last check {0}	آخر فحص {0}
+Last synced {0}	آخر مزامنة {0}
+Latest: {0}	الأحدث: {0}
+Moving "{0}" to Movies…	جارٍ نقل “{0}” إلى Movies…
+Rate {0}	قيّم {0}
+Recording {0}	جارٍ تسجيل {0}
+Share {0}	مشاركة {0}
+Starting {0}…	جارٍ بدء {0}…
+Tap to refresh registration with {0}	اضغط لتحديث التسجيل لدى {0}
+Tap to register CosmiStream with {0}	اضغط لتسجيل CosmiStream لدى {0}
+Tomorrow: {0}	غدًا: {0}
+{0} MB downloaded	تم تنزيل {0} MB
+{0} episodes	الحلقات: {0}
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	يخفي Android الملفات في {0} إلى أن يُمنح الوصول إلى التخزين. اضغط "منح الوصول" أعلاه.
+Sign-in was cancelled: {0}	أُلغي تسجيل الدخول: {0}
+Some add-ons failed: {0}	فشلت بعض الإضافات: {0}
+From Jellyfin · {0}	من Jellyfin · {0}
+Play {0}	تشغيل {0}
+Can't play: {0}	تعذر التشغيل: {0}
+Downloading… {0} of {1}	جارٍ التنزيل… {0} من {1}
+Downloading… {0}	جارٍ التنزيل… {0}
+Couldn't open "{0}": {1}	تعذر فتح “{0}”: {1}
+Found {0}. Enter your username and password to connect.	تم العثور على {0}. أدخل اسم المستخدم وكلمة المرور للاتصال.
+Connected to {0} as {1}	متصل بـ {0} باسم {1}
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	يرسل مُنبّه CosmiStream التنبيهات عبر {0}، عادةً خلال دقائق من الإصدار.
+Uploaded Kodi add-on "{0}"	تم رفع إضافة Kodi ‏“{0}”
+Install failed: {0}	فشل التثبيت: {0}
+Couldn't resolve stream: {0}	تعذر تحليل البث: {0}
+Shader download failed: {0}	فشل تنزيل المظلل: {0}
+{0} Custom	{0} مخصص
+{0} geo-blocked / not 24/7 hidden	قنوات مخفية (محجوبة جغرافيًا / ليست على مدار الساعة): {0}
+Couldn't play this station: {0}	تعذر تشغيل هذه المحطة: {0}
+Famelack has no {0} for this country.	لا يوجد في Famelack ‏{0} لهذه الدولة.
+Couldn't load Famelack: {0}	تعذر تحميل Famelack: {0}
+Pluto TV has no channels for your region ({0}).	لا توجد قنوات Pluto TV لمنطقتك ({0}).
+Now: {0}	الآن: {0}
+Restored {0}/{1} CloudStream plugin(s)	ملحقات CloudStream المستعادة: {0}/{1}
+Restored {0}/{1} Kodi add-on(s)	إضافات Kodi المستعادة: {0}/{1}
+{0} saved	المحفوظة: {0}
+{0} peers	الأقران: {0}
+{0} seeds	البذور: {0}
+{0} leechers	المحمّلون: {0}
+{0} copies	النسخ: {0}
+Profile {0}	الملف الشخصي {0}
+level {0}	المستوى {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● الانضمام التلقائي جاهز للغرفة “{0}” على {1}. ابدأ تشغيل أي فيلم أو حلقة أو قناة تلفزيون مباشر للاتصال تلقائيًا.
+Server: {0}	الخادم: {0}
+{0} left	متبقٍ {0}
+Deleted {0} download	التنزيلات المحذوفة: {0}
+Deleted {0} downloads	التنزيلات المحذوفة: {0}
+{0} change waiting to upload	تغييرات بانتظار الرفع: {0}
+{0} changes waiting to upload	تغييرات بانتظار الرفع: {0}
+Connected to {0}	متصل بـ {0}
+Connected: {0}	متصل: {0}
+Connected as @{0} · public diary RSS	متصل باسم @{0} · RSS لليوميات العامة
+Open {0} and enter code {1}, then tap "I approved it".	افتح {0} وأدخل الرمز {1}، ثم اضغط "وافقت عليه".
+{0} sign-in	تسجيل الدخول إلى {0}
+Rated {0}/10 on Trakt	تم التقييم {0}/10 على Trakt
+Couldn't load that subtitle: {0}	تعذر تحميل تلك الترجمة: {0}
+Subtitles: {0} ({1})	الترجمة: {0} ‏({1})
+Couldn't reach: {0}	تعذر الوصول إلى: {0}
+{0} found in {1} languages · some add-ons failed	النتائج: {0} · اللغات: {1} · فشلت بعض الإضافات
+Seeding {0} torrent	ملفات التورنت قيد البذر: {0}
+Seeding {0} torrents	ملفات التورنت قيد البذر: {0}
+{0} recording scheduled	التسجيلات المجدولة: {0}
+{0} recordings scheduled	التسجيلات المجدولة: {0}
+The server redirected to {0}; use that address instead	أعاد الخادم التوجيه إلى {0}؛ استخدم ذلك العنوان بدلًا منه
+Secure connection failed ({0})	فشل الاتصال الآمن ({0})
+Connected · the notifier watches {0} title for you	متصل · عدد العناوين التي يراقبها المُنبّه لك: {0}
+Connected · the notifier watches {0} titles for you	متصل · عدد العناوين التي يراقبها المُنبّه لك: {0}
+Checked {0} title	العناوين المفحوصة: {0}
+Checked {0} titles	العناوين المفحوصة: {0}
+Letterboxd user "{0}" not found (or private)	لم يُعثر على مستخدم Letterboxd “{0}” (أو حسابه خاص)
+Sync issues: {0}	مشكلات المزامنة: {0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	ترفض خوادم Odysee هذا الفيديو الآن (HTTP {0}). حاول مجددًا بعد دقيقة.
+{0} couldn't be loaded	تعذر تحميل {0}
+{0} (dubbed)	{0} (مدبلج)
+{0} (subtitles)	{0} (مترجم)
+{0} tracks	المسارات: {0}
+{0} track	المسارات: {0}
+{0} items	العناصر: {0}
+{0} item	العناصر: {0}
+{0} trailer	إعلان {0}
+{0} featurette	مقطع خاص: {0}
+{0} behind the scenes	كواليس {0}
+Couldn't update "{0}": {1}	تعذر تحديث “{0}”: {1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	تم تنزيل “{0}”، لكن لا شيء على هذا الجهاز يفتح ملفات {1} ‏({2}). ثبّت قارئ كتب إلكترونية أو مستندات يدعم {3} (لملفات EPUB مثلًا قارئ EPUB، ولملفات PDF عارض PDF)، ثم حاول مجددًا.
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	يستخدم {0} بروتوكول http:// غير المشفر مع خادم خارج شبكتك المحلية ({1}). سينتقل رمز الوصول والعناوين التي تتابعها دون تشفير ويمكن قراءتها أو تغييرها في الطريق.\n\nضع المُنبّه خلف HTTPS (مثل وكيل TLS عكسي) واستخدم عنوانه https://.
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	‏{0} ليس على شبكتك المحلية، لكن العنوان يستخدم http:// غير المشفر. سيُرسل اسم مستخدم {1} وكلمة المرور ورمز الوصول دون تشفير ويمكن لأي شخص في الطريق قراءتها.\n\nاستخدم عنوان https:// الخاص بالخادم إن كان له واحد.
+Uploaded Kodi repo "{0}" · opening…	تم رفع مستودع Kodi ‏“{0}” · جارٍ الفتح…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	المصدر: {0} (v{1})\nالملفات الشخصية: {2} · المكتبة: {3} · الإضافات: {4}\n\nسيحل هذا محل مكتبتك المحلية الحالية وملفاتك الشخصية وسماتك وإضافاتك وإعداداتك.
+(playlist truncated to the first {0})	(اقتُطعت قائمة التشغيل إلى أول {0})
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	لا تتضمن هذه النسخة تطبيق Trakt API. أنشئ واحدًا على trakt.tv/oauth/applications (رابط إعادة التوجيه {0})، ثم أدخل معرّف العميل أدناه.
+Anime you watch (80 % or more of an episode) moves your {0} progress on	الأنمي الذي تشاهده (80% من الحلقة أو أكثر) يقدّم تقدمك في {0}
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	اختياري. أنشئ تطبيق API على trakt.tv/oauth/applications برابط إعادة التوجيه {0}، ثم الصق معرّف العميل هنا (لا حاجة إلى السر). اتركه فارغًا لاستخدام تطبيق CosmiStream.
+{0} tracker change waiting to retry	تغييرات المتتبع بانتظار إعادة المحاولة: {0}
+{0} tracker changes waiting to retry	تغييرات المتتبع بانتظار إعادة المحاولة: {0}
+Active ({0})	نشط ({0})
+Webhook active · {0}…	Webhook مفعّل · {0}…
+Embedded ({0})	مضمّنة ({0})

@@ -554,6 +554,7 @@ final class TvServer {
     TvServer t = new TvServer(s, pin, devices, addons);
     s.createContext("/api/", t::handle);
     s.createContext("/hls/", t::serveHls);
+    s.createContext("/calendar/", t::serveCalendar);
     t.workers = Executors.newFixedThreadPool(8, r -> {
       Thread th = new Thread(r, "cosmistream-tv-server");
       th.setDaemon(true);
@@ -680,6 +681,7 @@ final class TvServer {
     // Theater and the free documentary / cartoon sites: the TV app can't scrape them itself (browser CORS,
     // YouTube), so the PC does it and hands back lists and playable streams.
     if (path.startsWith("/api/web/")) return new Answer(200, web(path.substring("/api/web/".length()), q, tvHost));
+    if (path.equals("/api/calendar")) return new Answer(200, Map.of("url", pcBase + shareCalendar(q.getOrDefault("ids", ""))));
     if (path.equals("/api/torrent")) {
       String hash = q.get("infoHash");
       if (hash == null || !hash.matches("(?i)[0-9a-f]{40}")) return new Answer(400, Map.of("error", "infoHash required"));
@@ -690,6 +692,57 @@ final class TvServer {
           playTorrent(mine, TorrentStreamer.magnetFor(hash, List.of()), fidx, tvHost, progress, wish));
     }
     return new Answer(404, Map.of("error", "not found"));
+  }
+
+  // ---------- Calendar ----------
+
+  /** A calendar file a TV shows as a QR code, for {@link #CALENDAR_MS}. */
+  private record SharedCalendar(byte[] ics, long until) {}
+
+  private static final long CALENDAR_MS = 15 * 60_000L;
+  /** By path; the newest few, as more than one TV may ask. */
+  private final Map<String, SharedCalendar> sharedCalendars = java.util.Collections.synchronizedMap(new LinkedHashMap<>() {
+    @Override protected boolean removeEldestEntry(Map.Entry<String, SharedCalendar> eldest) { return size() > 8; }
+  });
+
+  /** Puts the episodes to come of these series in a file for the phone, and returns its path: a random one. */
+  private String shareCalendar(String idList) {
+    List<String> ids = java.util.Arrays.stream(idList.split(",")).filter(s -> s.matches("tt\\d{1,10}")).distinct().limit(200).toList();
+    java.time.Instant now = java.time.Instant.now();
+    List<CalendarExport.Event> events = ids.parallelStream().flatMap(id -> {
+      try {
+        Cinemeta.Meta meta = MediaCatalog.META.get(id);
+        if (meta == null || meta.releases().isEmpty()) meta = Cinemeta.meta("series", id);
+        String show = LocalTitles.of(meta.card());
+        return meta.releases().stream()
+            .filter(r -> r.released() != null && r.season() > 0 && CalendarExport.upcoming(r.released(), now, java.time.ZoneId.systemDefault()))
+            .map(r -> CalendarExport.event(id, show, r.season(), r.episode(), r.title(), r.released()));
+      } catch (IOException | RuntimeException e) {
+        return java.util.stream.Stream.empty(); // the others are still worth having
+      }
+    }).sorted(java.util.Comparator.comparing(CalendarExport.Event::at)).toList();
+    if (events.isEmpty()) throw new IllegalStateException("No upcoming episodes");
+    String path = "/calendar/" + java.util.UUID.randomUUID().toString().replace("-", "") + "/CosmiStream.ics";
+    sharedCalendars.put(path, new SharedCalendar(CalendarExport.ics(events, now).getBytes(StandardCharsets.UTF_8), System.currentTimeMillis() + CALENDAR_MS));
+    return path;
+  }
+
+  /** The phone isn't paired: the random path is the access check. */
+  private void serveCalendar(HttpExchange ex) throws IOException {
+    try {
+      SharedCalendar c = sharedCalendars.get(ex.getRequestURI().getPath());
+      boolean get = "GET".equals(ex.getRequestMethod());
+      if (c == null || !get && !"HEAD".equals(ex.getRequestMethod()) || System.currentTimeMillis() > c.until()) {
+        ex.sendResponseHeaders(404, -1);
+        return;
+      }
+      ex.getResponseHeaders().set("Content-Type", "text/calendar; charset=utf-8");
+      ex.getResponseHeaders().set("Cache-Control", "no-store");
+      ex.sendResponseHeaders(200, get ? c.ics().length : -1);
+      if (get) ex.getResponseBody().write(c.ics());
+    } finally {
+      ex.close();
+    }
   }
 
   // ---------- Sources ----------

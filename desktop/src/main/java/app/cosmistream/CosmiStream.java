@@ -1030,8 +1030,7 @@ public final class CosmiStream {
       @Override public void windowClosing(java.awt.event.WindowEvent e) {
         boolean quit = !"false".equalsIgnoreCase(prefs.getProperty("app.quitOnClose", "true"));
         if (quit) {
-          frame.dispose();
-          System.exit(0);
+          quitApp();
         } else {
           frame.setState(Frame.ICONIFIED);
         }
@@ -2086,6 +2085,23 @@ public final class CosmiStream {
     return null;
   }
 
+  /** Quits as the player's Back would leave it: position, watched mark, scrobble and volume are saved first. */
+  private void quitApp() {
+    try {
+      if (activePlayer != null) activePlayer.stop(); // stays set: its page isn't built again on the way out
+    } catch (RuntimeException ex) {
+      System.err.println("Closing the player failed: " + ex);
+    }
+    frame.dispose();
+    SwingUtilities.invokeLater(() -> { // after what the player just queued
+      localMedia.flush();
+      System.exit(0);
+    });
+  }
+
+  /** The player on screen, if any. */
+  PlayerOverlay activePlayer() { return activePlayer; }
+
   /** Renames every profile-scoped preference key ("profile.<name>.*"). */
   private void migrateProfilePrefs(String oldName, String newName) {
     String prefix = "profile." + oldName + ".";
@@ -2112,13 +2128,20 @@ public final class CosmiStream {
         {CONFIG_DIR.resolve("trakt-" + ok + ".properties"), nk == null ? null : CONFIG_DIR.resolve("trakt-" + nk + ".properties")},
         {CONFIG_DIR.resolve("trakt_state-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("trakt_state-" + nk + ".json")},
         {CONFIG_DIR.resolve("trackers-" + ok + ".properties"), nk == null ? null : CONFIG_DIR.resolve("trackers-" + nk + ".properties")},
-        {CONFIG_DIR.resolve("trackers_state-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("trackers_state-" + nk + ".json")}}) {
+        {CONFIG_DIR.resolve("trackers_state-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("trackers_state-" + nk + ".json")},
+        {CONFIG_DIR.resolve("radio-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("radio-" + nk + ".json")},
+        {CONFIG_DIR.resolve("freesites-" + ok + ".json"), nk == null ? null : CONFIG_DIR.resolve("freesites-" + nk + ".json")}}) {
       try {
         if (!Files.exists(f[0])) continue;
         if (f[1] == null) Files.delete(f[0]);
         else Files.move(f[0], f[1], java.nio.file.StandardCopyOption.REPLACE_EXISTING);
       } catch (IOException ignored) {}
     }
+    if (!ok.equals(nk)) {
+      trakt.profileMoved(ok, nk);
+      trackers.profileMoved(ok, nk);
+    }
+    localMedia.renameProfile(oldName, newName);
     if (oldName.equals(dataProfile)) dataProfile = newName; // the loaded sets now belong to the new name
   }
 
@@ -2690,7 +2713,8 @@ public final class CosmiStream {
       deleteBtn.setToolTipText(lastProfile ? "At least one profile must remain" : "Delete this profile");
       deleteBtn.addActionListener(e -> {
         if (!Dialogs.confirmLoss(root, "Delete profile",
-            "Delete the profile \"" + name + "\"? Its photo and colour will be removed.", "Cancel", "Delete")) return;
+            I18n.t("Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.")
+                + "\n\n" + I18n.t("This can't be undone."), "Cancel", "Delete")) return;
         List<String> list = profiles();
         if (list.size() <= 1) return;
         list.removeIf(p -> p.equals(name));
@@ -2850,10 +2874,7 @@ public final class CosmiStream {
     file.add(GlobalMenu.Item.action(I18n.t("Switch Profile…"), shellShowing, this::chooseProfile));
     if (!Platform.isMac()) { // macOS has Quit in the app menu
       file.add(GlobalMenu.Item.separator());
-      file.add(GlobalMenu.Item.action(I18n.t("Quit"), true, () -> {
-        frame.dispose();
-        System.exit(0);
-      }));
+      file.add(GlobalMenu.Item.action(I18n.t("Quit"), true, this::quitApp));
     }
     List<GlobalMenu.Item> go = new ArrayList<>();
     // The side bar's pages, in its order.
@@ -3777,7 +3798,7 @@ public final class CosmiStream {
       row.setAlignmentX(Component.LEFT_ALIGNMENT);
       row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
       row.add(squircleAvatar(pName, 34, isActive ? Theme.INDIGO : null), BorderLayout.WEST);
-      JLabel lbl = new JLabel(Theme.plain(pName));
+      JLabel lbl = new JLabel(Theme.plain(pName)); lbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a name
       lbl.setFont(Theme.font(isActive ? Font.BOLD : Font.PLAIN, 14.5f));
       lbl.setForeground(isActive ? Theme.TEXT : Theme.TEXT_MUTED);
       row.add(lbl, BorderLayout.CENTER);
@@ -6571,6 +6592,7 @@ public final class CosmiStream {
     return true;
   }
   /** Up next: start the next episode's source list on the add-on / resolution that was playing. */
+  private static final int PRESET_WAIT_MS = 12_000;
   private String pendingAutoPlayProvider;
   private String pendingAutoPlayResolution;
 
@@ -8781,7 +8803,7 @@ public final class CosmiStream {
     right.setOpaque(false);
     right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
 
-    JLabel nameLbl = new JLabel(Theme.plain(info.name()));
+    JLabel nameLbl = new JLabel(Theme.plain(info.name())); nameLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a name
     nameLbl.setFont(Theme.tracked(Font.BOLD, 38f, -0.01f));
     nameLbl.setForeground(Theme.TEXT);
     nameLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -9134,6 +9156,8 @@ public final class CosmiStream {
       if (pendingAutoPlayProvider != null) providerFilter[0] = pendingAutoPlayProvider;
       if (pendingAutoPlayResolution != null) resFilter[0] = pendingAutoPlayResolution;
     }
+    boolean preset = !"All".equals(providerFilter[0]) || !"All".equals(resFilter[0]);
+    long[] presetUntil = {preset ? System.currentTimeMillis() + PRESET_WAIT_MS : 0};
     pendingAutoPlayProvider = null;
     pendingAutoPlayResolution = null;
 
@@ -9467,7 +9491,9 @@ public final class CosmiStream {
           counts.merge(resolutionOf(src), 1, Integer::sum);
           total++;
         }
-        if (!"All".equals(resFilter[0]) && !counts.containsKey(resFilter[0])) resFilter[0] = "All";
+        // Up next waits for the add-on and resolution that were playing: not dropped before they had time to answer.
+        boolean waiting = playKey.equals(pendingAutoPlay) && System.currentTimeMillis() < presetUntil[0];
+        if (!"All".equals(resFilter[0]) && !counts.containsKey(resFilter[0]) && !waiting) resFilter[0] = "All";
         resTabs.removeAll();
         List<String> tabs = new ArrayList<>();
         tabs.add("All");
@@ -9711,7 +9737,10 @@ public final class CosmiStream {
         // Only providers that have streams for this title (in the order above: your add-ons first); others appear
         // as soon as their first stream arrives.
         providers.removeIf(p -> !"All".equals(p) && counts.getOrDefault(p, 0) == 0);
-        if (!providers.contains(providerFilter[0])) providerFilter[0] = "All";
+        if (!providers.contains(providerFilter[0])) {
+          if (playKey.equals(pendingAutoPlay) && System.currentTimeMillis() < presetUntil[0]) providers.add(providerFilter[0]);
+          else providerFilter[0] = "All";
+        }
         Map<String, String> labelToProvider = new LinkedHashMap<>();
         String[] labels = new String[providers.size()];
         String selectedLabel = providerFilter[0];
@@ -9764,6 +9793,16 @@ public final class CosmiStream {
         }
       });
       flushStreamRows = flushRows;
+      if (presetUntil[0] > 0) {
+        // Neither came: whatever there is starts instead.
+        javax.swing.Timer giveUp = new javax.swing.Timer(PRESET_WAIT_MS + 50, e -> {
+          if (!playKey.equals(pendingAutoPlay) || !item.id().equals(detailsItemId)) return;
+          rowsStale[0] = true;
+          flushRows.run();
+        });
+        giveUp.setRepeats(false);
+        giveUp.start();
+      }
       // Place source filter dropdown right at the top of the Streams panel (above the sources list).
       streamHeader.add(filterHolder, 0);
       if (streamHeader.getComponentCount() > 1) streamHeader.add(Box.createVerticalStrut(10), 1);
@@ -11597,7 +11636,7 @@ public final class CosmiStream {
       for (Cinemeta.Release r : meta.releases()) {
         if (r.released() == null || r.season() <= 0) continue;
         java.time.ZonedDateTime at = r.released().atZone(zone);
-        byDate.computeIfAbsent(at.toLocalDate(), k -> new ArrayList<>()).add(new CalendarEpisode(meta.card(), r, at));
+        byDate.computeIfAbsent(CalendarExport.day(r.released(), zone), k -> new ArrayList<>()).add(new CalendarEpisode(meta.card(), r, at));
       }
     }
     for (List<CalendarEpisode> l : byDate.values()) {
@@ -12247,7 +12286,7 @@ public final class CosmiStream {
     yearLbl.setFont(Theme.font(Font.PLAIN, 17f));
     yearLbl.setForeground(Theme.TEXT_MUTED);
     yearLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
-    JLabel monthLbl = new JLabel(calendarMonth.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+    JLabel monthLbl = new JLabel(I18n.month(calendarMonth.getMonth(), TextStyle.FULL_STANDALONE));
     monthLbl.setFont(Theme.font(Font.BOLD, 28f));
     monthLbl.setForeground(Theme.TEXT);
     monthLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -12270,7 +12309,7 @@ public final class CosmiStream {
     days.setOpaque(false);
     days.setBorder(Theme.pad(0, 0, 12, 0));
     for (DayOfWeek dow : DayOfWeek.values()) {
-      JLabel dLbl = new JLabel(dow.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+      JLabel dLbl = new JLabel(I18n.weekday(dow));
       dLbl.setFont(Theme.font(Font.PLAIN, 17f));
       dLbl.setForeground(Theme.TEXT);
       dLbl.setBorder(Theme.pad(0, 12, 0, 0));
@@ -12297,7 +12336,25 @@ public final class CosmiStream {
 
     JPanel calCol = new JPanel(new BorderLayout());
     calCol.setOpaque(false);
+    List<CalendarExport.Event> upcoming = new ArrayList<>();
+    for (List<CalendarEpisode> l : byDate.values()) for (CalendarEpisode ce : l) {
+      if (CalendarExport.upcoming(ce.at().toInstant(), java.time.Instant.now(), java.time.ZoneId.systemDefault())) upcoming.add(calendarEvent(ce));
+    }
+    upcoming.sort(Comparator.comparing(CalendarExport.Event::at));
     calCol.add(header, BorderLayout.NORTH);
+    if (!upcoming.isEmpty() && !calendarLoading) {
+      Theme.PillButton all = new Theme.PillButton("Add to your calendar", Theme.PillButton.Style.OUTLINE).compact()
+          .withIcon(Theme.Icon.CALENDAR);
+      all.setToolTipText("Add all upcoming episodes to your calendar");
+      all.addActionListener(e -> showChoicePopup(all, new String[] {"Google Calendar", "Other calendar app"}, null, 220, false, pick -> {
+        if (pick.equals("Google Calendar")) importToGoogleCalendar(upcoming); else openInCalendarApp(upcoming);
+      }));
+      JPanel foot = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+      foot.setOpaque(false);
+      foot.setBorder(Theme.pad(12, 0, 0, 0));
+      foot.add(all);
+      calCol.add(foot, BorderLayout.SOUTH);
+    }
     JPanel body = new JPanel(new BorderLayout());
     body.setOpaque(false);
     body.add(days, BorderLayout.NORTH);
@@ -12311,7 +12368,7 @@ public final class CosmiStream {
 
   /** "<  Dec" / "Feb  >" month link next to the month title. */
   private JComponent monthNavLink(Theme.Icon icon, YearMonth target, boolean iconFirst, Runnable go) {
-    JLabel l = new JLabel(target.getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH));
+    JLabel l = new JLabel(I18n.month(target.getMonth(), TextStyle.SHORT_STANDALONE));
     l.setFont(Theme.font(Font.PLAIN, 19f));
     l.setForeground(Theme.TEXT_MUTED);
     l.setIcon(Theme.icon(icon, 20, null));
@@ -12319,7 +12376,7 @@ public final class CosmiStream {
     l.setHorizontalTextPosition(iconFirst ? SwingConstants.RIGHT : SwingConstants.LEFT);
     l.setBorder(Theme.pad(8, 14, 8, 14));
     l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-    l.setToolTipText(target.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + target.getYear());
+    l.setToolTipText(I18n.month(target.getMonth(), TextStyle.FULL_STANDALONE) + " " + target.getYear());
     l.setFocusable(true);
     l.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { l.setForeground(Theme.TEXT); }
@@ -12378,8 +12435,7 @@ public final class CosmiStream {
     };
     num.setPreferredSize(Theme.dim(40, 26));
     cell.add(num, BorderLayout.NORTH);
-    String when = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", "
-        + d.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + d.getDayOfMonth();
+    String when = I18n.dayAndMonth(d);
     cell.getAccessibleContext().setAccessibleName(when + (eps.isEmpty() ? "" : ", " + eps.size() + " episodes"));
 
     Runnable pick = () -> {
@@ -12425,8 +12481,7 @@ public final class CosmiStream {
     };
     panel.setLayout(new BorderLayout(0, 14));
     panel.setBorder(Theme.pad(22, 16, 16, 16));
-    JLabel head = new JLabel(day.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", "
-        + day.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + day.getDayOfMonth());
+    JLabel head = new JLabel(I18n.dayAndMonth(day));
     head.setFont(Theme.font(Font.BOLD, 19f));
     head.setForeground(Theme.TEXT);
     head.setBorder(Theme.pad(0, 8, 0, 0));
@@ -12532,7 +12587,8 @@ public final class CosmiStream {
     String epTitle = r.title() == null || r.title().isBlank() || r.title().equalsIgnoreCase("TBA")
         || r.title().matches("Episode \\d+") ? null : r.title();
     String when = timeKnown ? String.format(Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute()) : "TBA";
-    JLabel sub = new JLabel(Theme.plain(epTitle != null ? epTitle + "  ·  " + when : when));
+    code.setText(code.getText() + "  ·  " + I18n.t(when)); // beside the number: a long name would cut it off
+    JLabel sub = new JLabel(Theme.plain(epTitle != null ? epTitle : " "));
     sub.setFont(Theme.font(Font.PLAIN, 14f));
     sub.setForeground(Theme.TEXT_MUTED);
     text.add(Box.createVerticalGlue());
@@ -12545,6 +12601,20 @@ public final class CosmiStream {
     card.add(thumb, BorderLayout.WEST);
     card.add(text, BorderLayout.CENTER);
     String name = LocalTitles.of(ce.show()) + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
+    if (CalendarExport.upcoming(at.toInstant(), java.time.Instant.now(), java.time.ZoneId.systemDefault())) {
+      Theme.CircleIconButton add = new Theme.CircleIconButton(Theme.Icon.CALENDAR, "Add to your calendar", 34);
+      add.addActionListener(e -> showChoicePopup(add, new String[] {"Google Calendar", "Other calendar app"}, null, 220, true, pick -> {
+        if (pick.equals("Google Calendar")) Platform.open(CalendarExport.googleUrl(name, at.toInstant()));
+        else openInCalendarApp(List.of(calendarEvent(ce)));
+      }));
+      JPanel side = new JPanel(new GridBagLayout());
+      side.setOpaque(false);
+      side.add(add);
+      card.add(side, BorderLayout.EAST);
+      // Room for the names beside the button.
+      thumb.setPreferredSize(Theme.dim(92, 62));
+      ((BorderLayout) card.getLayout()).setHgap(10);
+    }
     card.setToolTipText(Theme.plain(name));
     card.getAccessibleContext().setAccessibleName(name);
     Runnable open = () -> {
@@ -12568,6 +12638,40 @@ public final class CosmiStream {
       @Override public void actionPerformed(java.awt.event.ActionEvent e) { open.run(); }
     });
     return card;
+  }
+
+  private static CalendarExport.Event calendarEvent(CalendarEpisode ce) {
+    Cinemeta.Release r = ce.release();
+    return CalendarExport.event(ce.show().id(), LocalTitles.of(ce.show()), r.season(), r.episode(), r.title(), r.released());
+  }
+
+  /** Hands the episodes to the system's calendar app as an .ics file. */
+  private void openInCalendarApp(List<CalendarExport.Event> events) {
+    try {
+      Path file = CONFIG_DIR.resolve("calendar").resolve("CosmiStream.ics");
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, CalendarExport.ics(events, java.time.Instant.now()));
+      if (Platform.open(file.toString())) return;
+    } catch (IOException e) {
+      System.err.println("calendar file: " + e.getMessage());
+    }
+    toast("No calendar app could be opened.", null, null);
+  }
+
+  /** Google Calendar takes many events only as a file, on its import page. */
+  private void importToGoogleCalendar(List<CalendarExport.Event> events) {
+    Path dest = FilePicker.saveFile(frame, "Add all upcoming episodes to your calendar", writableBackupDir().toPath(),
+        "CosmiStream.ics", "iCalendar (*.ics)", "ics");
+    if (dest == null) return;
+    try {
+      Files.writeString(dest, CalendarExport.ics(events, java.time.Instant.now()));
+    } catch (IOException e) {
+      System.err.println("calendar file: " + e.getMessage());
+      toast("The calendar file couldn't be saved there.", null, null);
+      return;
+    }
+    Platform.open("https://calendar.google.com/calendar/r/settings/export");
+    toast("In Google Calendar, import the file you just saved.", null, null);
   }
 
   /** Release posters inside a calendar day; as tall as the cell allows, scrolling sideways when many. */
@@ -13185,6 +13289,115 @@ public final class CosmiStream {
           {"Marketplace", Theme.Icon.PUZZLE, "community addons add-ons install stremio kodi cloudstream plugins catalog"}}}
   };
 
+  /**
+   * The single settings in each section, for the settings search: the rows' English titles, written out because building
+   * the sections to look would also start their checks and downloads.
+   */
+  private static final Map<String, List<String>> SETTINGS_TITLES = Map.ofEntries(
+      Map.entry("Interface", List.of(
+          "App Language", "UI Mode", "Remote & Controller Navigation", "TV Mode on Plasma Bigscreen",
+          "CosmiStream Title Bar", "Navigation Layout", "Clear Search History")),
+      Map.entry("Player", List.of(
+          "Dolby Vision & HDR10+ mode", "Video Window", "External Player", "Surround sound",
+          "Audio passthrough (bitstream)", "Hardware-accelerated decoding", "Pause playback when minimized",
+          "Quit on close", "Escape key exit full screen", "Skip Intro", "Skip Recap", "Skip Credits",
+          "Resume with Last Source", "Auto-play Next Episode", "Up Next Countdown", "HDR Negotiation Policy",
+          "Controls Style", "Video Super Resolution", "Upscaling factor", "mpv VapourSynth Support",
+          "VapourSynth Script (.vpy)")),
+      Map.entry("Streaming", List.of(
+          "TV app (Samsung / LG)", "Serve the CosmiStream TV app", "Pairing PIN", "Cache size", "Torrent profile",
+          "Prepare torrents on hover", "Public torrent-index search", "Open router ports", "Custom max connections",
+          "Transcode profile")),
+      Map.entry("Audio & Subtitles", List.of(
+          "Preferred Subtitle Languages", "Preferred Audio Languages", "Auto-load Subtitles", "Size", "Color",
+          "Background", "Position", "Bold", "OpenSubtitles v3", "Installed Subtitle Add-ons")),
+      Map.entry("Metadata", List.of(
+          "Titles, synopses & artwork", "Cast, trailers & biographies", "Metadata Language",
+          "Provider API Keys (Optional)")),
+      Map.entry("Sync & Ratings", List.of(
+          "MDBList Multi-Source Ratings", "Per-Episode Ratings", "Season Posters", "Translate Biographies & Plots",
+          "TMDB Enrichment")),
+      Map.entry("Sources & Add-ons", List.of(
+          "Online Subtitles", "Add-on Manager", "Default stremio:// Handler")),
+      Map.entry("Jellyfin", List.of(
+          "Add another server", "Stored credentials")),
+      Map.entry("Trackers", List.of(
+          "FOSS & Self-Hosted Trackers", "Anime", "Cloud Trackers", "Scrobbling", "Watched history",
+          "Watchlist & Library", "Up next on Home", "Use your own Trakt API app")),
+      Map.entry("YouTube", List.of(
+          "yt-dlp", "ffmpeg", "Default quality", "Captions", "Return YouTube Dislike", "SponsorBlock",
+          "Subscriptions", "Watch history")),
+      Map.entry("Downloads", List.of(
+          "Download Folder", "Parallel Downloads", "Seed After Download", "Recently Opened Files", "Play a Local File")),
+      Map.entry("About", List.of(
+          "Source Code", "Open-source licences", "Application Updates", "Auto-check Updates on Startup",
+          "Auto-Backup", "Auto-Backup Schedule", "Backup Password", "Export Backup", "Restore from File",
+          "Restore Auto-Backup", "Data Folder")),
+      Map.entry("Manage Profiles", List.of(
+          "Name and avatar", "Profile Picker")),
+      Map.entry("Themes", List.of(
+          "Create Custom Theme", "Import Theme JSON", "Export Active Theme", "App Icon", "Profile Screen Background")));
+
+  /** Lower case without accents, so "muzik" finds "M\u00FCzik". */
+  private static String foldForSearch(String s) {
+    return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replaceAll("\\p{Mn}+", "").replace('\u0131', 'i');
+  }
+
+  private String[] settingsSearchWords() {
+    String q = foldForSearch(settingsSearch).trim();
+    return q.isEmpty() ? new String[0] : q.split("\\s+");
+  }
+
+  /** Settings of {@code sec} the search names, in English or the app language; the section's name may be among the words. */
+  private List<String> matchingSettings(String sec) {
+    String[] words = settingsSearchWords();
+    if (words.length == 0) return List.of();
+    String section = foldForSearch(sec + " " + I18n.t(sec));
+    List<String> out = new ArrayList<>();
+    for (String title : SETTINGS_TITLES.getOrDefault(sec, List.of())) {
+      String own = foldForSearch(title + " " + I18n.t(title));
+      boolean any = false, all = true;
+      for (String w : words) {
+        if (own.contains(w)) any = true;
+        else if (!section.contains(w)) all = false;
+      }
+      if (any && all) out.add(title);
+    }
+    return out;
+  }
+
+  /** Opens {@code sec} and points at the setting called {@code title} on it. */
+  private void openSetting(String sec, String title) {
+    openSettingsSection(sec);
+    Theme.ScrollColumn pane = settingsPane;
+    SwingUtilities.invokeLater(() -> {
+      JLabel label = pane == null ? null : findSettingLabel(pane, I18n.t(title));
+      if (label == null) return;
+      Rectangle r = SwingUtilities.convertRectangle(label.getParent(), label.getBounds(), pane);
+      int view = pane.getVisibleRect().height;
+      pane.scrollRectToVisible(new Rectangle(0, Math.max(0, r.y - view / 4), 1, view));
+      Color was = label.getForeground();
+      label.setForeground(Theme.GOLD);
+      Timer back = new Timer(1800, e -> label.setForeground(was));
+      back.setRepeats(false);
+      back.start();
+    });
+  }
+
+  private static JLabel findSettingLabel(Container in, String shown) {
+    for (Component c : in.getComponents()) {
+      if (c instanceof JLabel l && shown.equals(l.getText())) return l;
+      if (c instanceof Container ct) {
+        JLabel l = findSettingLabel(ct, shown);
+        if (l != null) return l;
+      }
+    }
+    return null;
+  }
+
+  private Theme.ScrollColumn settingsPane;
+
   private JComponent buildSettingsPage() {
     JPanel root = new JPanel(new BorderLayout(40, 0));
     root.setOpaque(false);
@@ -13215,7 +13428,10 @@ public final class CosmiStream {
     });
     search.addActionListener(e -> { // Enter opens the first match
       List<String> hits = matchingSettingsSections();
-      if (!hits.isEmpty()) openSettingsSection(hits.get(0));
+      if (hits.isEmpty()) return;
+      List<String> rows = matchingSettings(hits.get(0));
+      if (rows.isEmpty()) openSettingsSection(hits.get(0));
+      else openSetting(hits.get(0), rows.get(0));
     });
     leftNav.add(searchWrap);
     leftNav.add(Box.createVerticalStrut(22));
@@ -13234,6 +13450,7 @@ public final class CosmiStream {
 
     // Right: detail pane
     Theme.ScrollColumn pane = new Theme.ScrollColumn();
+    settingsPane = pane;
     pane.setBorder(Theme.pad(0, 4, 40, 12));
 
     switch (activeSettingsSection) {
@@ -13259,18 +13476,18 @@ public final class CosmiStream {
     return root;
   }
 
-  /** Sections whose name or keywords contain every word of the settings search. */
+  /** Sections whose name, keywords or one of their settings match the settings search. */
   private List<String> matchingSettingsSections() {
-    String[] words = settingsSearch.trim().toLowerCase(Locale.ROOT).split("\\s+");
+    String[] words = settingsSearchWords();
     List<String> out = new ArrayList<>();
     for (Object[] group : SETTINGS_GROUPS) {
       String groupName = (String) group[0];
       for (Object[] it : (Object[][]) group[1]) {
         String sec = (String) it[0];
-        String hay = (sec + " " + I18n.t(sec) + " " + groupName + " " + I18n.t(groupName) + " " + it[2]).toLowerCase(Locale.ROOT);
+        String hay = foldForSearch(sec + " " + I18n.t(sec) + " " + groupName + " " + I18n.t(groupName) + " " + it[2]);
         boolean all = true;
         for (String w : words) if (!w.isEmpty() && !hay.contains(w)) { all = false; break; }
-        if (all) out.add(sec);
+        if (all || !matchingSettings(sec).isEmpty()) out.add(sec);
       }
     }
     return out;
@@ -13293,6 +13510,10 @@ public final class CosmiStream {
         }
         nav.add(settingsNavRow(sec, (Theme.Icon) it[1], sec.equals(activeSettingsSection)));
         nav.add(Box.createVerticalStrut(2));
+        for (String title : matchingSettings(sec)) {
+          nav.add(settingsHitRow(sec, title));
+          nav.add(Box.createVerticalStrut(2));
+        }
       }
       if (header) nav.add(Box.createVerticalStrut(22));
     }
@@ -13321,7 +13542,7 @@ public final class CosmiStream {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel name = new JLabel(profile);
+    JLabel name = new JLabel(profile); name.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a name
     name.putClientProperty("html.disable", Boolean.TRUE);
     name.setFont(Theme.font(Font.BOLD, 16f));
     name.setForeground(Theme.TEXT);
@@ -13344,6 +13565,27 @@ public final class CosmiStream {
       @Override public void mouseClicked(MouseEvent e) { openSettingsSection("Manage Profiles"); }
     });
     return head;
+  }
+
+  /** A single setting found by the search, under its section. */
+  private JComponent settingsHitRow(String sec, String title) {
+    Color idle = new Color(0, 0, 0, 0);
+    Theme.RoundedPanel row = new Theme.RoundedPanel(999, idle);
+    row.setLayout(new BorderLayout());
+    row.setBorder(Theme.pad(8, 54, 8, 16));
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    JLabel t = new JLabel(I18n.t(title));
+    t.setFont(Theme.font(Font.PLAIN, 13.5f));
+    t.setForeground(Theme.TEXT);
+    row.add(t, BorderLayout.CENTER);
+    row.setMaximumSize(new Dimension(Theme.s(300), row.getPreferredSize().height));
+    row.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { row.setColors(Theme.alpha(Theme.TEXT, 12), null, null); }
+      @Override public void mouseExited(MouseEvent e) { row.setColors(idle, null, null); }
+      @Override public void mouseClicked(MouseEvent e) { openSetting(sec, title); }
+    });
+    return row;
   }
 
   /** Flat navigation row: icon + label; the selected section is a filled pill. */
@@ -14424,7 +14666,7 @@ public final class CosmiStream {
     av.setAlignmentX(Component.CENTER_ALIGNMENT);
     tile.add(av);
     tile.add(Box.createVerticalStrut(10));
-    JLabel n = new JLabel(Theme.plain(name));
+    JLabel n = new JLabel(Theme.plain(name)); n.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // a name
     n.putClientProperty("html.disable", Boolean.TRUE);
     n.setFont(Theme.font(Font.BOLD, 15f));
     n.setForeground(Theme.TEXT);

@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	Cinemeta n'a rien trouvé pour « {0} ».
 No channels or programmes match "{0}".	Aucune chaîne ni émission ne correspond à « {0} ».
 No settings match "{0}"	Aucun paramètre ne correspond à « {0} »
 Or open {0} and enter this code:	Ou ouvrez {0} et saisissez ce code :
+"{0}" is deleted from this device.	« {0} » sera supprimé de cet appareil.
+Follows sent {0}	Suivis envoyés : {0}
+Last check {0}	Dernière vérification : {0}
+Last synced {0}	Dernière synchro : {0}
+Latest: {0}	Dernier : {0}
+Moving "{0}" to Movies…	Déplacement de « {0} » vers Films…
+Rate {0}	Noter « {0} »
+Recording {0}	Enregistrement de {0}
+Share {0}	Partager « {0} »
+Starting {0}…	Démarrage de {0}…
+Tap to refresh registration with {0}	Touchez pour actualiser l'enregistrement auprès de {0}
+Tap to register CosmiStream with {0}	Touchez pour enregistrer CosmiStream auprès de {0}
+Tomorrow: {0}	Demain : {0}
+{0} MB downloaded	{0} Mo téléchargés
+{0} episodes	{0} épisodes
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	Android masque les fichiers de {0} tant que l'accès au stockage n'est pas accordé. Touchez « Accorder l'accès » ci-dessus.
+Sign-in was cancelled: {0}	La connexion a été annulée : {0}
+Some add-ons failed: {0}	Certaines extensions ont échoué : {0}
+From Jellyfin · {0}	Depuis Jellyfin · {0}
+Play {0}	Lire {0}
+Can't play: {0}	Lecture impossible : {0}
+Downloading… {0} of {1}	Téléchargement… {0} sur {1}
+Downloading… {0}	Téléchargement… {0}
+Couldn't open "{0}": {1}	Impossible d'ouvrir « {0} » : {1}
+Found {0}. Enter your username and password to connect.	{0} trouvé. Saisissez votre nom d'utilisateur et votre mot de passe pour vous connecter.
+Connected to {0} as {1}	Connecté à {0} en tant que {1}
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	Votre notificateur CosmiStream envoie des alertes via {0}, généralement quelques minutes après une sortie.
+Uploaded Kodi add-on "{0}"	Extension Kodi « {0} » importée
+Install failed: {0}	Échec de l'installation : {0}
+Couldn't resolve stream: {0}	Impossible de résoudre le flux : {0}
+Shader download failed: {0}	Échec du téléchargement du shader : {0}
+{0} Custom	{0} personnalisé
+{0} geo-blocked / not 24/7 hidden	{0} géobloquées / pas 24h/24 masquées
+Couldn't play this station: {0}	Impossible de lire cette station : {0}
+Famelack has no {0} for this country.	Famelack n'a aucun contenu « {0} » pour ce pays.
+Couldn't load Famelack: {0}	Impossible de charger Famelack : {0}
+Pluto TV has no channels for your region ({0}).	Pluto TV n'a aucune chaîne pour votre région ({0}).
+Now: {0}	En ce moment : {0}
+Restored {0}/{1} CloudStream plugin(s)	{0}/{1} plugin(s) CloudStream restauré(s)
+Restored {0}/{1} Kodi add-on(s)	{0}/{1} extension(s) Kodi restaurée(s)
+{0} saved	{0} enregistré
+{0} peers	{0} pairs
+{0} seeds	{0} seeders
+{0} leechers	{0} leechers
+{0} copies	{0} copies
+Profile {0}	Profil {0}
+level {0}	niveau {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● Connexion auto activée pour le salon « {0} » sur {1}. Lancez un film, un épisode ou une chaîne TV en direct pour vous connecter automatiquement.
+Server: {0}	Serveur : {0}
+{0} left	{0} restant
+Deleted {0} download	{0} téléchargement supprimé
+Deleted {0} downloads	{0} téléchargements supprimés
+{0} change waiting to upload	{0} modification en attente d'envoi
+{0} changes waiting to upload	{0} modifications en attente d'envoi
+Connected to {0}	Connecté à {0}
+Connected: {0}	Connecté : {0}
+Connected as @{0} · public diary RSS	Connecté en tant que @{0} · RSS du journal public
+Open {0} and enter code {1}, then tap "I approved it".	Ouvrez {0} et saisissez le code {1}, puis touchez « J'ai autorisé ».
+{0} sign-in	Connexion {0}
+Rated {0}/10 on Trakt	Noté {0}/10 sur Trakt
+Couldn't load that subtitle: {0}	Impossible de charger ces sous-titres : {0}
+Subtitles: {0} ({1})	Sous-titres : {0} ({1})
+Couldn't reach: {0}	Impossible de joindre : {0}
+{0} found in {1} languages · some add-ons failed	{0} trouvés en {1} langues · certaines extensions ont échoué
+Seeding {0} torrent	Partage de {0} torrent
+Seeding {0} torrents	Partage de {0} torrents
+{0} recording scheduled	{0} enregistrement programmé
+{0} recordings scheduled	{0} enregistrements programmés
+The server redirected to {0}; use that address instead	Le serveur a redirigé vers {0} ; utilisez plutôt cette adresse
+Secure connection failed ({0})	Échec de la connexion sécurisée ({0})
+Connected · the notifier watches {0} title for you	Connecté · le notificateur surveille {0} titre pour vous
+Connected · the notifier watches {0} titles for you	Connecté · le notificateur surveille {0} titres pour vous
+Checked {0} title	{0} titre vérifié
+Checked {0} titles	{0} titres vérifiés
+Letterboxd user "{0}" not found (or private)	Utilisateur Letterboxd « {0} » introuvable (ou privé)
+Sync issues: {0}	Problèmes de synchro : {0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	Les serveurs d'Odysee refusent cette vidéo pour le moment (HTTP {0}). Réessayez dans une minute.
+{0} couldn't be loaded	Impossible de charger {0}
+{0} (dubbed)	{0} (doublé)
+{0} (subtitles)	{0} (sous-titres)
+{0} tracks	{0} pistes
+{0} track	{0} piste
+{0} items	{0} éléments
+{0} item	{0} élément
+{0} trailer	{0} : bande-annonce
+{0} featurette	{0} : featurette
+{0} behind the scenes	{0} : coulisses
+Couldn't update "{0}": {1}	Impossible de mettre à jour « {0} » : {1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	« {0} » a été téléchargé, mais rien sur cet appareil n'ouvre les fichiers {1} ({2}). Installez une liseuse ou un lecteur de documents compatible avec {3} (pour EPUB, par ex. un lecteur EPUB ; pour PDF, un lecteur PDF), puis réessayez.
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	{0} utilise http:// non chiffré vers un serveur hors de votre réseau local ({1}). Votre jeton d'accès et les titres que vous suivez circuleraient en clair et pourraient être lus ou modifiés en chemin.\n\nPlacez le notificateur derrière HTTPS (par ex. un reverse proxy TLS) et utilisez son adresse https://.
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	{0} n'est pas sur votre réseau local, mais l'adresse utilise http:// non chiffré. Vos nom d'utilisateur, mot de passe et jeton d'accès {1} seraient envoyés en clair et pourraient être lus en chemin.\n\nUtilisez l'adresse https:// du serveur s'il en a une.
+Uploaded Kodi repo "{0}" · opening…	Dépôt Kodi « {0} » importé · ouverture…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	Source : {0} (v{1})\nProfils : {2} · Bibliothèque : {3} · Extensions : {4}\n\nCeci remplace votre bibliothèque locale, vos profils, thèmes, extensions et paramètres actuels.
+(playlist truncated to the first {0})	(playlist limitée aux {0} premiers éléments)
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	Cette version n'a pas d'application API Trakt. Créez-en une sur trakt.tv/oauth/applications (URI de redirection {0}), puis saisissez son identifiant client ci-dessous.
+Anime you watch (80 % or more of an episode) moves your {0} progress on	Les animes que vous regardez (80 % ou plus d'un épisode) font avancer votre progression {0}
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	Facultatif. Créez une application API sur trakt.tv/oauth/applications avec l'URI de redirection {0}, puis collez ici son identifiant client (pas besoin du secret). Laissez vide pour utiliser l'application de CosmiStream.
+{0} tracker change waiting to retry	{0} modification de suivi en attente d'une nouvelle tentative
+{0} tracker changes waiting to retry	{0} modifications de suivi en attente d'une nouvelle tentative
+Active ({0})	Actif ({0})
+Webhook active · {0}…	Webhook actif · {0}…
+Embedded ({0})	Intégrés ({0})

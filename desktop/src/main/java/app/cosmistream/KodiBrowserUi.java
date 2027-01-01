@@ -552,7 +552,7 @@ final class KodiBrowserUi {
     JPanel info = new JPanel();
     info.setOpaque(false);
     info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-    JLabel title = new JLabel(Theme.plain(pi.label()));
+    JLabel title = new JLabel(Theme.plain(pi.label())); title.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     title.setFont(Theme.font(Font.BOLD, 15.5f));
     title.setForeground(Theme.TEXT);
     title.setAlignmentX(Component.LEFT_ALIGNMENT);

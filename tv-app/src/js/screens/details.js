@@ -30,7 +30,7 @@
         season: video.season, episode: video.episode, episodeName: video.name || video.title || '',
         name: meta.name, poster: meta.poster, background: meta.background,
         year: (String(meta.year || meta.releaseInfo || '').match(/\d{4}/) || [''])[0],
-        source: saved ? saved.source : null, startAt: saved ? saved.t : 0, hdr: saved ? saved.hdr || '' : ''
+        source: saved ? saved.source : null, from: saved ? saved.from || null : null, startAt: saved ? saved.t : 0, hdr: saved ? saved.hdr || '' : ''
       };
     }
 
@@ -89,6 +89,11 @@
         actions.appendChild(CS.ui.button(CS.t('Watch'), function () { openSources(movieVideo); }, progress ? '' : 'primary'));
       } else if (episodes.length) {
         var first = progress && CS.has(progress.season) ? findEpisode(episodes, progress.season, progress.episode) : null;
+        // Finished: the one after it, once it is out.
+        if (first && progress.d && progress.t / progress.d >= 0.92) {
+          var after = episodes[episodes.indexOf(first) + 1];
+          if (after && !(new Date(after.released).getTime() > Date.now())) first = after;
+        }
         if (!first) first = episodes.filter(function (v) { return v.season > 0; })[0] || episodes[0];
         actions.appendChild(CS.ui.button(
           CS.t('Watch {code}', { code: CS.episodeCode(first.season, first.episode) }),

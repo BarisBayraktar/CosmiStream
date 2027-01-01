@@ -1,3 +1,17 @@
+0.7.9: Takvim her yerde, kendi takviminizde de
+
+Android, Android TV, PC, Samsung, LG
+- Takvim artık telefonlarda ve TV'lerde de var: takip ettiğiniz dizilerin bölümleri ay ay
+- Yaklaşan tüm bölümleri ya da tek bir bölümü kendi takviminize ekleyin; TV, telefonunuz için bir QR kodu gösteriyor
+- Hâlâ İngilizce kalan yüzlerce metin çevrildi, birçok küçük hata düzeltildi
+
+Android, Android TV
+- Ayarlar'daki arama artık her sayfanın içindeki seçenekleri de buluyor
+- Android TV: bölüm bitince sıradakini oynatma düğmesi kumandayla çalışıyor; altyazı bulunamayınca görüntünün üstünde açıklama çıkmıyor
+
+Samsung, LG
+- Sıradaki: sonraki bölüm kendiliğinden başlıyor ya da önce size soruyor (Ayarlar → Oynatma)
+
 0.7.8: nereden izlenir, her profile ayrı tema, TV'de daha kolay Trakt girişi
 
 Android, Android TV, PC

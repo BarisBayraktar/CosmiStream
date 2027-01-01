@@ -1967,3 +1967,307 @@ Where to watch	Nereden izlenir
 In your country · Source: JustWatch	Ülkenizde · Kaynak: JustWatch
 May not be available in every country	Her ülkede bulunmayabilir
 Theater streaming services	Tiyatro yayın platformları
+Signed out (the sign-in has expired)	Oturum kapatıldı (oturumun süresi doldu)
+Sign-in was cancelled: %s	Oturum açma iptal edildi: %s
+Could not encrypt the backup	Yedek şifrelenemedi
+This backup was made by a newer CosmiStream. Update the app to restore it.	Bu yedek daha yeni bir CosmiStream ile oluşturulmuş. Geri yüklemek için uygulamayı güncelleyin.
+This file is not a valid CosmiStream backup.	Bu dosya geçerli bir CosmiStream yedeği değil.
+This backup is encrypted	Bu yedek şifreli
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	Sürüm imzası (SHA256SUMS.sig) geçersiz; bu güncelleme kurulmuyor.
+The release files are signed for version %s, not %s; refusing to install this update.	Sürüm dosyaları %2$s için değil, %1$s sürümü için imzalanmış; bu güncelleme yüklenmeyecek.
+No verified checksum for this update	Bu güncelleme için doğrulanmış sağlama toplamı yok
+Update download timed out	Güncelleme indirmesi zaman aşımına uğradı
+Update download was empty	İndirilen güncelleme boştu
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	İndirilen güncelleme imzalı SHA-256 sağlama toplamıyla eşleşmiyor; silindi.
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	Bu bilgisayarda PowerShell bulunamadı; güncellemeyi indirilen yükleyiciyi çalıştırarak kurun
+Black hole	Kara delik
+Twin Suns	İkiz Güneşler
+Dark Helmet	Kara Miğfer
+Gotham Signal	Gotham İşareti
+Arc Reactor	Ark Reaktörü
+Star Shield	Yıldız Kalkanı
+Digital Rain	Dijital Yağmur
+Time Machine	Zaman Makinesi
+Not casting	Yansıtılmıyor
+Cosmic Dark	Kozmik Koyu
+Cosmic Light	Kozmik Açık
+Solar Gold	Güneş Altını
+Red Giant	Kızıl Dev
+Aurora Mint	Aurora Nane
+Midnight OLED	Gece Yarısı OLED
+Nebula Rose	Bulutsu Gül
+Event Horizon	Olay Ufku
+Cosmic Epoch	Kozmik Çağ
+Cosmic Gold	Kozmik Altın
+Cosmic Latte	Kozmik Latte
+Midnight Violet	Gece Yarısı Moru
+Deep Indigo	Koyu Çivit
+Emerald Cinema	Zümrüt Sinema
+Crimson Theater	Kızıl Tiyatro
+OLED Obsidian	OLED Obsidyen
+Midnight Gold	Gece Yarısı Altını
+Sakura Dusk	Sakura Alacakaranlığı
+Emerald Forest	Zümrüt Orman
+Crimson Noir	Kızıl Kara Film
+Nordic Ice	Kuzey Buzu
+OLED Pure	Saf OLED
+Pick Profile Colour	Profil Rengi Seç
+Switch Profile…	Profil Değiştir…
+Quit	Çıkış
+TV Mode	TV Modu
+About CosmiStream	CosmiStream Hakkında
+Help	Yardım
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	İçerik arayın veya magnet, stremio://, eklenti manifest bağlantısı ya da yerel dosya yolu yapıştırın
+Official upload	Resmi yükleme
+YouTube upload	YouTube yüklemesi
+%s · plays in CosmiStream	%s · CosmiStream'de oynatılır
+via %s	kaynak: %s
+Up next (Trakt)	Sıradaki (Trakt)
+Play %s	Oynat: %s
+Special %s	Özel Bölüm %s
+Rotten Tomatoes Tomatometer: %s	Rotten Tomatoes Tomatometer: %s
+Certified Fresh	Onaylı Taze
+Fresh	Taze
+Rotten	Çürük
+Pick a stream from the Streams list.	Yayınlar listesinden bir yayın seçin.
+Pick a stream from the Streams list after choosing an episode.	Bir bölüm seçtikten sonra Yayınlar listesinden bir yayın seçin.
+If it's empty, install a stream add-on under Add-ons.	Boşsa Eklentiler bölümünden bir yayın eklentisi yükleyin.
+There is no playable stream URL for "%s".	“%s” için oynatılabilir yayın URL'si yok.
+Genre:	Tür:
+Sort:	Sırala:
+Type:	Tip:
+Wikidata didn't answer. Check your connection and choose the franchise again.	Wikidata yanıt vermedi. Bağlantınızı kontrol edip seriyi yeniden seçin.
+Nothing found for %s yet.	%s için henüz bir şey bulunamadı.
+Add Custom Web Source	Özel Web Kaynağı Ekle
+HTTPS URL:	HTTPS URL'si:
+Please enter a source name and valid https:// URL.	Lütfen bir kaynak adı ve geçerli bir https:// URL'si girin.
+Local profile  ·  %s	Yerel profil  ·  %s
+CosmiStream Title Bar	CosmiStream Başlık Çubuğu
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	Pencerenin başlık çubuğunu pencere yöneticisininki yerine uygulamanın temasıyla çiz. Yeniden başlatınca uygulanır
+Title bar: restart CosmiStream to apply	Başlık çubuğu: uygulamak için CosmiStream'i yeniden başlatın
+Profile Screen Background	Profil Ekranı Arka Planı
+Shown behind "Choose a profile", automatically adapted to your active theme.	"Bir profil seçin" ekranının arkasında gösterilir ve aktif temanıza otomatik uyum sağlar.
+Preview Profile Screen	Profil Ekranını Önizle
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	Dizinin sezon kartlarında gerçek posterler: TMDB anahtarı varsa TMDB'den, yoksa TVmaze'den (anahtar gerekmez)
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	Yerleşik oynatıcı arayüzü, Trakt ve kaldığı yerden devam özelliğini korur; mpv yoksa VLC kullanılır
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	Program ve argümanlar; {url} ve {title} değiştirilir ({url} yoksa URL sona eklenir)
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	mpv hwdec=auto-safe ile GPU video çözme (VAAPI / VDPAU / NVDEC) kullan
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	CosmiStream varsayılan stremio:// işleyiciniz olarak kayıtlı — eklenti sitelerindeki Yükle düğmeleri burada açılır.
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	stremio:// bağlantıları için henüz varsayılan uygulama yok. Eklenti siteleri burada açılsın diye CosmiStream'i kaydedin.
+CosmiStream is now the default handler for stremio:// links	CosmiStream artık stremio:// bağlantılarının varsayılan işleyicisi
+Couldn't register stremio:// handler:	stremio:// işleyicisi kaydedilemedi:
+Default stremio:// Handler	Varsayılan stremio:// İşleyicisi
+(Auto)	(Otomatik)
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	Lütfen bir CloudStream repo.json, plugins.json veya cloudstreamrepo:// URL'si girin.
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	Eklentinin kurulum sayfasını açar; verdiği bağlantıyı Eklentiler → Eklenti ekle ile yükleyin
+(system language, then English)	(sistem dili, sonra İngilizce)
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	İçerikler IMDb kimliğiyle aranır; indirilen dosyalar OpenSubtitles karmasını da gönderir
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	mpv dosyanız --enable-vapoursynth ile derlenmemiş; .vpy filtrelerini kullanmak için VapourSynth destekli bir mpv kurun
+Server URL must start with http:// or https://	Sunucu URL'si http:// veya https:// ile başlamalıdır
+(The app hasn't logged anything since it started.)	(Uygulama başladığından beri günlüğe bir şey yazmadı.)
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	Bu dosyayı gizli tutun: eklentilerinizin yapılandırmasını içerir (eklenti URL'leri debrid / API anahtarları içerebilir). Yalnızca kullanıcınızın okuyabileceği şekilde kaydedildi.
+In the Flatpak, only Documents, Downloads and Videos are writable.	Flatpak'te yalnızca Belgeler, İndirilenler ve Videolar klasörleri yazılabilir.
+That folder is read-only.	Bu klasör salt okunur.
+skipped: not HTTPS	atlandı: HTTPS değil
+Restore Add-ons	Eklentileri Geri Yükle
+Metadata Provider API Keys	Meta Veri Sağlayıcı API Anahtarları
+Pick %s	Seç: %s
+CosmiStream Update	CosmiStream Güncellemesi
+Sandbox blocked automatic install on this older build; future updates will install automatically.	Korumalı alan bu eski sürümde otomatik kurulumu engelledi; sonraki güncellemeler otomatik kurulacak.
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s indirildi ve doğrulandı.
+Searching %s add-on for streams... (%s done)	%s eklentide yayın aranıyor... (%s tamamlandı)
+Searching %s add-ons for streams... (%s done)	%s eklentide yayın aranıyor... (%s tamamlandı)
+%s (dubbed)	%s (dublajlı)
+%s (subtitles)	%s (altyazılı)
+Starting torrent	Torrent başlatılıyor
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	3 dakikadır hiçbir şey indirilmedi. Torrentte etkin eş olmayabilir.
+Next in folder  ·  %s of %s	Klasördeki sıradaki  ·  %s / %s
+Playing while downloading  ·  %s	İndirilirken oynatılıyor  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	MKV, MP4, WebM, AVI, MOV ve daha fazlası; videonun yanındaki altyazılar otomatik yüklenir. Ayrıca: Ctrl+O, sürükle bırak veya bir yol yapıştırın
+●  Auto-join armed  ·  %s	●  Otomatik katılma hazır  ·  %s
+Too many redirects	Çok fazla yönlendirme
+Restarting download	İndirme yeniden başlatılıyor
+Access denied (HTTP %s)	Erişim reddedildi (HTTP %s)
+The file is no longer available (HTTP %s)	Dosya artık mevcut değil (HTTP %s)
+The server refused the download (HTTP %s)	Sunucu indirmeyi reddetti (HTTP %s)
+Server error (HTTP %s)	Sunucu hatası (HTTP %s)
+Unexpected response (HTTP %s)	Beklenmeyen yanıt (HTTP %s)
+Connection closed early	Bağlantı erken kapandı
+Torrent could not be added	Torrent eklenemedi
+The download hasn't started yet.	İndirme henüz başlamadı.
+%s  ·  Saved to %s	%s  ·  Kaydedildiği yer: %s
+Downloaded  ·  %s	İndirildi  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	Henüz tamamlanan indirme yok. Bir içeriğin sayfasından yayın indirin; burada ve Ana Sayfa'da görünür.
+%s featurette	%s tanıtım videosu
+%s behind the scenes	%s kamera arkası
+%s extras	%s ekstra
+%s featurettes	%s tanıtım videosu
+New folder name:	Yeni klasör adı:
+Couldn't create folder: %s	Klasör oluşturulamadı: %s
+IHavenoTV has no player for this title.	IHavenoTV'de bu yapım için oynatıcı yok.
+Couldn't read the video from %s.	%s kaynağındaki video okunamadı.
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	Bu içerik Google Drive'da; yt-dlp gerekiyor (Ayarlar → YouTube).
+This title plays from %s, which CosmiStream can't play yet.	Bu yapım %s üzerinden oynatılıyor; CosmiStream henüz bunu oynatamıyor.
+SuperCartoons has no video for this cartoon.	SuperCartoons'ta bu çizgi film için video yok.
+The Abyss player returned no MP4 sources.	Abyss oynatıcısı MP4 kaynağı döndürmedi.
+The Abyss player returned no playable source.	Abyss oynatıcısı oynatılabilir kaynak döndürmedi.
+Nothing here yet.	Burada henüz bir şey yok.
+Animated series & films	Animasyon diziler ve filmler
+Preparing	Hazırlanıyor
+Not signed in to Jellyfin	Jellyfin'de oturum açılmadı
+The file is too large to download	Dosya indirilemeyecek kadar büyük
+Invalid server address	Geçersiz sunucu adresi
+This user isn't allowed to sign in	Bu kullanıcının oturum açma izni yok
+Access denied by the Jellyfin server	Jellyfin sunucusu erişimi reddetti
+That address doesn't look like a Jellyfin server	Bu adres bir Jellyfin sunucusuna benzemiyor
+The server redirected to %s; use that address instead	Sunucu %s adresine yönlendirdi; bunun yerine o adresi kullanın
+Jellyfin server error (HTTP %s)	Jellyfin sunucu hatası (HTTP %s)
+Server not found. Check the address.	Sunucu bulunamadı. Adresi kontrol edin.
+Couldn't connect. Is the server running and reachable from this computer?	Bağlanılamadı. Sunucu çalışıyor ve bu bilgisayardan erişilebilir mi?
+Couldn't reach the server. Is this computer on the same network?	Sunucuya ulaşılamadı. Bu bilgisayar aynı ağda mı?
+The server didn't respond in time	Sunucu zamanında yanıt vermedi
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	Güvenli bağlantı kurulamadı (sertifika sorunu mu?). Yerel ağ sunucusu için http:// deneyin.
+Network error: %s	Ağ hatası: %s
+That server address isn't valid	Bu sunucu adresi geçerli değil
+The address must start with http:// or https://	Adres http:// veya https:// ile başlamalıdır
+Don't put a username in the server address	Sunucu adresine kullanıcı adı yazmayın
+Unexpected response from the Jellyfin server	Jellyfin sunucusundan beklenmeyen yanıt
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	Bu sunucu internet üzerinden şifrelenmemiş http:// kullanıyor: parolanız, erişim belirteciniz ve izledikleriniz yoldaki herkes tarafından okunabilir. Sunucunuz destekliyorsa https:// kullanın.
+This item has no playable media on the server	Bu öğenin sunucuda oynatılabilir medyası yok
+This download belongs to another Jellyfin server	Bu indirme başka bir Jellyfin sunucusuna ait
+Genres	Türler
+%s unwatched	%s izlenmemiş
+Downloaded to %s, but no application could open it	%s konumuna indirildi, ancak hiçbir uygulama açamadı
+Only the access token is saved (owner-only file in %s); the password is never stored	Yalnızca erişim belirteci kaydedilir (yalnızca sahibine açık dosya: %s); parola asla saklanmaz
+Sent once to sign in; never stored	Oturum açmak için bir kez gönderilir; asla saklanmaz
+This ZIP does not contain a Kodi addon.xml file	Bu ZIP bir Kodi addon.xml dosyası içermiyor
+ZIP file must be between 1 B and 64 MB	ZIP dosyası 1 B ile 64 MB arasında olmalıdır
+%s did not return a playable stream URL for this item.	%s, bu öğe için oynatılabilir bir yayın adresi döndürmedi.
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	Kodi eklentilerini eklenti korumalı alanında çalıştırmak için Python 3 kurulu olmalıdır (/usr/bin içinde veya bir Guix profilinde).
+Live radio stations worldwide (Radio Browser)	Dünya çapında canlı radyo istasyonları (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	Listelerde [Geo-blocked] veya [Not 24/7] işaretli kanalları gizle
+%s minutes	%s dakika
+Stop	Durdur
+Playlist file is too large (> 32 MB)	Oynatma listesi dosyası çok büyük (> 32 MB)
+Electronic Program Guide (XMLTV EPG)	Elektronik Program Rehberi (XMLTV EPG)
+Enter an https:// or http:// XMLTV URL.	https:// veya http:// ile başlayan bir XMLTV URL'si girin.
+%s — TV Guide	%s — TV Rehberi
+·  ON NOW (%s%)	·  ŞU ANDA (%%%s)
+Famelack has no %s for %s.	Famelack'te %2$s için %1$s yok.
+Playlist URL must start with https:// or http://	Oynatma listesi URL'si https:// veya http:// ile başlamalıdır
+Add Live Stream URL	Canlı Yayın URL'si Ekle
+Stream URL must start with http:// or https://	Yayın URL'si http:// veya https:// ile başlamalıdır
+Pluto TV isn't available in your region.	Pluto TV bölgenizde kullanılamıyor.
+Pluto TV isn't available in your region (%s).	Pluto TV bölgenizde (%s) kullanılamıyor.
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	Pluto TV internet bağlantınızın konumuna göre karar verir; CosmiStream bunu değiştirmez.
+No favourites yet.	Henüz favori yok.
+Click the star on any channel to keep it here.	Burada tutmak için herhangi bir kanalın yıldızına tıklayın.
+%s  ·  Live	%s  ·  Canlı
+Astro & Cinema	Astro ve Sinema
+Black Hole	Kara Delik
+Milky Way	Samanyolu
+Ringed Planet	Halkalı Gezegen
+Classic (Original)	Klasik (Orijinal)
+Warp Speed	Işık Hızı
+Deep Space Radar	Derin Uzay Radarı
+Desert Planet	Çöl Gezegeni
+Neon Rain	Neon Yağmuru
+Comic Panels	Çizgi Roman Panelleri
+Night Signal	Gece Sinyali
+Web Grid	Ağ Örgüsü
+Off (Default)	Kapalı (Varsayılan)
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL yükseltme gölgelendiricilerini kapatır ve standart MPV ölçeklemesini kullanır.
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	NVIDIA'nın resmi uzamsal yükselticisi ve yönlü keskinleştiricisi (NVScaler.glsl); çok düşük GPU yüküyle net ölçekleme.
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	NVIDIA RTX ve harici GPU'lar için ayarlanmış modern CNN sinirsel luma yükselticisi (ArtCNN C4F32); FSRCNNX'ten daha temiz.
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	Yerleşik sıkıştırma bozulması temizleme ve ayrıntı kurtarma özellikli ArtCNN C4F32 DS sinirsel yükselticisi.
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	Orta seviye ve dizüstü GPU'lar için hafif ArtCNN C4F16 sinirsel yükseltici.
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	Sony XR Clear Image'ı taklit eder: ArtCNN C4F16 sinirsel yeniden yapılandırma + Adaptive-Sharpen doku kurtarma (halesiz) + deband.
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	Azami Sony XR tarzı derinlik: FSRCNNX x2 HQ sinirsel yükseltici + Adaptive-Sharpen mikro doku canlılığı + EWA Lanczos ve deband.
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Hale oluşturmadan 1:1 doğal 1080p/4K'da çalışan kontrasta uyarlanan keskinleştirme.
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Net detay için 1:1 özgün çözünürlükte daha güçlü, kontrasta uyumlu keskinleştirme.
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	Düşük çözünürlüklü videoyu (>1,3x) FSRCNNX ile yükseltir ve yerel 1080p/4K'yı AMD CAS ile keskinleştirir.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Sıkıştırma kusurları olan çoğu 1080p anime için optimize edilmiştir; GPU yükü düşük.
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	Orta/üst seviye GPU'lar için yüksek kaliteli Mode A onarım ve yükseltme.
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Temiz/yumuşak anime (720p/1080p) için az halkalanmalı daha yumuşak onarım.
+High-quality soft restoration for clean anime sources.	Temiz anime kaynakları için yüksek kaliteli yumuşak onarım.
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Gürültülü/düşük bit hızlı anime için büyütme + gürültü azaltma zinciri; hızlı ayar.
+High-quality upscale + denoise chain for noisy anime sources.	Gürültülü anime kaynakları için yüksek kaliteli yükseltme + gürültü giderme zinciri.
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	Net canlı çekim yükseltme için sinir ağı tabanlı 2x luma yükseltici (FSRCNNX 8-0-4-1); düşük GPU yükü.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	Orta/üst seviye GPU'lar için yüksek kaliteli sinir ağı tabanlı 2x luma yükseltici (FSRCNNX 16-0-4-1).
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	Eklentiler ve CloudStream eklentileri bir macOS korumalı alanında çalışır: yalnızca ağ erişimi; dosyalarınıza, anahtar zincirine veya CosmiStream belirteçlerine erişim yok.
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	Eklentiler ve CloudStream eklentileri bir Windows AppContainer içinde çalışır: yalnızca internet; dosyalarınıza veya CosmiStream belirteçlerine erişim yok.
+Subtitles loaded:	Altyazı yüklendi:
+Subtitles:	Altyazı:
+Audio:	Ses:
+Video:	Video:
+Live TV Channels (%s)	Canlı TV Kanalları (%s)
+Playback speed ([ / ] to step)	Oynatma hızı (adım için [ / ])
+%s seeds	%s kaynak
+%s leechers	%s indiren
+Profile %s	Profil %s
+Separate %s window	Ayrı %s penceresi
+%s trailer	%s fragmanı
+Favourite	Favori
+Radio Browser is unreachable	Radio Browser'a ulaşılamıyor
+Neither mpv nor vlc is installed (needed for radio)	Ne mpv ne de vlc yüklü (radyo için gerekli)
+Previous station	Önceki istasyon
+Next station	Sonraki istasyon
+Stop radio	Radyoyu durdur
+CloudStream plugin did not answer in time	CloudStream eklentisi zamanında yanıt vermedi
+The saved sign-ins are locked: the system keychain didn't give their key	Kayıtlı oturumlar kilitli: sistem anahtar zinciri anahtarlarını vermedi
+Not a Stalker portal	Stalker portalı değil
+The portal sent no channels for this MAC address	Portal bu MAC adresi için kanal göndermedi
+The portal gave no address for this channel	Portal bu kanal için adres vermedi
+Only http(s) URLs are supported	Yalnızca http(s) URL'leri desteklenir
+Manifest URL must start with https://	Manifest URL'si https:// ile başlamalıdır
+Too big for a subtitle file	Altyazı dosyası için çok büyük
+The night is darkest	En karanlık gece
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts ve Türk tiyatrolarından tam yapımlar
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	YouTube, Dailymotion, Odysee, Bilibili, Mail.ru ve OK.ru'da video bulmak için arama yazın.
+Torrent metadata unavailable	Torrent meta verisi alınamıyor
+Server URL is empty	Sunucu URL'si boş
+Enter a Simkl Client ID first	Önce bir Simkl İstemci Kimliği girin
+Client ID and Access Token are required	İstemci Kimliği ve Erişim Belirteci gerekli
+Simkl rejected the token (HTTP 401)	Simkl belirteci reddetti (HTTP 401)
+Enter your MDBList API key	MDBList API anahtarınızı girin
+MDBList rejected the API key (HTTP %s)	MDBList API anahtarını reddetti (HTTP %s)
+Enter a MediaTracker Application Token	Bir MediaTracker Uygulama Belirteci girin
+Username and password are required	Kullanıcı adı ve parola gerekli
+Token is required	Belirteç gerekli
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	Fotoğrafı, rengi, kütüphanesi, izleme geçmişi, İzlemeye Devam Et listesi ve Trakt / takipçi oturumları bu cihazdan kaldırılacak.
+This can't be undone.	Bu işlem geri alınamaz.
+Couldn't register stremio:// handler:\n%s	stremio:// işleyicisi kaydedilemedi:\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nCloudStream eklentileri ve Kodi eklentileri, CosmiStream içinde çalışan üçüncü taraf kodlardır. Hesaplarınıza, ayarlarınıza ve dosyalarınıza erişebilir ve herhangi bir sunucuyla iletişim kurabilir.\n\nYalnızca güvendiğiniz kaynaklardan eklenti ve depo yükleyin.
+Couldn't update "%s":\n%s	“%s” güncellenemedi:\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Kodi Deposu (%s)  ·  CosmiStream içinde gezinip oynatmak için bir eklenti yükleyin
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Kodi Eklentisi (%s)  ·  CosmiStream içinde oynatılıyor
+Add-on directory not found for %s. Try reinstalling the ZIP.	%s için eklenti klasörü bulunamadı. ZIP'i yeniden yüklemeyi deneyin.
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	Bu eklenti kendi yerel sunucusu üzerinden oynatır; Windows'taki eklenti korumalı alanı buna izin vermez.
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	Kodi çalışmıyor veya PATH'te kurulu değil. %s gibi Kodi Python eklentileri Kodi'nin Python çalışma ortamını gerektirir; uygulama içi yerel kaynaklar Stremio HTTP eklentilerini kullanır.
+%s channels  ·  free with ads  ·  Pluto TV	%s kanal  ·  reklamlı ücretsiz  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	%s kanal  ·  reklamlı ücretsiz  ·  Pluto TV (%s)
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>Pluto TV bölgenizde kullanılamıyor.</b><br>Pluto TV internet bağlantınızın konumuna göre karar verir; CosmiStream bunu değiştirmez.</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>Pluto TV bölgenizde (%s) kullanılamıyor.</b><br>Pluto TV internet bağlantınızın konumuna göre karar verir; CosmiStream bunu değiştirmez.</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	CosmiStream yayınları mpv ile (yedek olarak VLC ile) oynatır, ancak ikisi de bulunamadı.\n\n%s, ardından yeniden deneyin.
+The stream could not be played (%s).	Yayın oynatılamadı (%s).
+The stream could not be played (%s).\n\n%s said:\n%s	Yayın oynatılamadı (%s).\n\n%s şunu bildirdi:\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	Yayın oynatılamadı (%s).\n\nHedef: %s\n(Uzak sunucu isteği reddetmiş veya desteklenmeyen bir gömme/biçim döndürmüş olabilir.)
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Tarayıcınızda açılan %s sayfasında CosmiStream'i onaylayın. Tarayıcı CosmiStream'i açmak istediğinde izin verin, işlem tamam.\n\nHiçbir şey olmazsa tarayıcının açmaya çalıştığı adresi (cosmistream:// ile başlar) kopyalayıp buraya yapıştırın:
+Opens trakt.tv in your browser; approve CosmiStream there and come back	trakt.tv'yi tarayıcınızda açar; orada CosmiStream'i onaylayıp geri dönün
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	İzlendi işareti olarak aktarılır; uygulamada izlendi olarak işaretlemek geçmişinize ekler (veya geçmişinizden kaldırır)
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>Tarayıcınız trakt.tv'yi açtı. CosmiStream'i orada onaylayın;<br>bu pencere kendiliğinden kapanır.</html>
+Too many wrong PINs. Try again in %s.	Çok fazla yanlış PIN. %s sonra yeniden deneyin.
+Checking the audio…	Ses kontrol ediliyor…
+Converting %s audio for the TV…	%s ses TV için dönüştürülüyor…
+Couldn't import: %s	İçe aktarılamadı: %s
+Couldn't install ffmpeg: %s	ffmpeg kurulamadı: %s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	Topluluğun işaretlediği bölümler; video kimliğinin yalnızca 4 karakterlik karma ön eki gönderilir
+Version %s  ·  %s	Sürüm %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	Bağlandı  ·  izleme geçmişi ve izleme listesi API anahtarıyla eşitlenir
+Add to your calendar	Takvimine ekle
+Other calendar app	Başka takvim uygulaması
+No calendar app could be opened.	Takvim uygulaması açılamadı.
+Google Calendar	Google Takvim
+Add all upcoming episodes to your calendar	Yaklaşan tüm bölümleri takvimine ekle
+The calendar file couldn't be saved there.	Takvim dosyası oraya kaydedilemedi.
+In Google Calendar, import the file you just saved.	Google Takvim’de az önce kaydettiğin dosyayı içe aktar.

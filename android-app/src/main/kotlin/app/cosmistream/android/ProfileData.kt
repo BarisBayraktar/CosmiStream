@@ -122,7 +122,9 @@ internal object ProfileData {
                 prefs.edit().putString(ACCOUNT_OWNER, newName).commit()
                 return
             }
-            prefs.edit().remove(ACCOUNT_OWNER).commit()
+            // No one owns them now ("" is no profile's name). Without a value the next profile would become the owner and
+            // look for its own sign-ins in the files just cleared.
+            prefs.edit().putString(ACCOUNT_OWNER, "").commit()
         }
         val toSuffix = newName?.let { ".${profileKey(it)}" }
         for (file in ACCOUNT_PREF_FILES) {

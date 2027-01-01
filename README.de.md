@@ -217,6 +217,17 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.9**
+
+- Den Kalender gibt es jetzt auch auf Handys und Fernsehern: die Episoden deiner Serien, Monat für Monat
+- Alle kommenden Episoden oder nur eine zum eigenen Kalender hinzufügen; ein Fernseher zeigt dafür einen QR-Code
+  fürs Handy
+- Hunderte Texte, die noch englisch waren, sind übersetzt, und viele kleinere Fehler sind behoben
+- Die Suche in den Einstellungen findet auch die Optionen in den einzelnen Seiten
+- Android TV: Die nächste Episode lässt sich am Ende mit der Fernbedienung starten, und keine Meldung verdeckt das
+  Bild, wenn keine Untertitel gefunden werden
+- Samsung, LG: Als Nächstes: Die nächste Episode startet von selbst oder fragt vorher (Einstellungen → Wiedergabe)
+
 **0.7.8**
 
 - Titelseiten zeigen mit den Logos der Streamingdienste, wo etwas zu sehen ist; Bühnenproduktionen verweisen auf

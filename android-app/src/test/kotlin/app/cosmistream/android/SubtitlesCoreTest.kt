@@ -10,6 +10,17 @@ import org.junit.Test
 import java.util.Locale
 
 class SubtitlesCoreTest {
+    @Test
+    fun aFileWithOnlyAMessageIsNotSubtitles() {
+        fun srt(n: Int) = (1..n).joinToString("\n") { "$it\n00:00:0$it,000 --> 00:00:0$it,900\nLine $it\n" }
+        assertTrue(SubtitlesCore.isMessageOnly("1\n00:00:00,000 --> 02:00:00,000\nNo subtitles found\n".toByteArray()))
+        assertTrue(SubtitlesCore.isMessageOnly("<html>Not found</html>".toByteArray()))
+        assertFalse(SubtitlesCore.isMessageOnly(srt(9).toByteArray()))
+        assertFalse(SubtitlesCore.isMessageOnly(srt(9).toByteArray(Charsets.UTF_16)))
+        assertFalse(SubtitlesCore.isMessageOnly((1..9).joinToString("\n") { "Dialogue: 0,0:00:0$it.00,0:00:0$it.90,Default,,0,0,0,,Hi" }.toByteArray()))
+        assertFalse(SubtitlesCore.isMessageOnly((1..9).joinToString("\n") { "{${it}0}{${it}9}Hi" }.toByteArray()))
+    }
+
 
     private fun sub(lang: String, n: Int, source: String = "OS") = OnlineSubtitle("$lang$n", "https://s/$lang/$n", lang, source)
 

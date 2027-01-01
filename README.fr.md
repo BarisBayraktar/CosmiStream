@@ -210,6 +210,16 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.9**
+
+- Le Calendrier est désormais aussi sur téléphone et TV : les épisodes des séries que vous suivez, mois par mois
+- Ajoutez tous les épisodes à venir, ou un seul, à votre agenda ; une TV affiche un QR code pour votre téléphone
+- Des centaines de textes restés en anglais sont traduits, et de nombreux petits bugs sont corrigés
+- La recherche des Paramètres trouve aussi les options de chaque page
+- Android TV : à la fin d’un épisode, le suivant se lance avec la télécommande, et aucun message ne cache l’image
+  quand aucun sous-titre n’est trouvé
+- Samsung, LG: À suivre : l’épisode suivant démarre tout seul ou vous demande d’abord (Paramètres → Lecture)
+
 **0.7.8**
 
 - Les pages de titre indiquent où regarder, avec les logos des services ; les productions scéniques renvoient vers

@@ -45,6 +45,18 @@
           return j.meta;
         });
       });
+    },
+    /** The episode after this one, or null: the last one, or the next isn't out yet. Specials only follow specials. */
+    next: function (id, season, episode) {
+      var s = Number(season), e = Number(episode);
+      return cinemeta.meta('series', id).then(function (m) {
+        var after = (m.videos || []).map(function (v) {
+          return { id: v.id, season: Number(v.season), episode: Number(v.episode || v.number), name: v.name || v.title || '', released: v.released };
+        }).filter(function (v) {
+          return v.id && (v.season === 0) === (s === 0) && (v.season > s || v.season === s && v.episode > e);
+        }).sort(function (a, b) { return a.season - b.season || a.episode - b.episode; })[0];
+        return after && !(new Date(after.released).getTime() > Date.now()) ? after : null;
+      });
     }
   };
 
@@ -598,6 +610,13 @@
       web: serverWeb,
       relay: serverRelay,
       stop: serverStop,
+      /** The address of a calendar file with these series' episodes to come, made and served by the PC. */
+      calendar: function (ids) {
+        return serverGet('/api/calendar?ids=' + ids.join(','), 60000).then(function (j) {
+          if (!j || !/^http:\/\//.test(j.url || '')) throw new Error(CS.t('Could not reach the server'));
+          return j.url;
+        });
+      },
       setPin: setPin,
       /** True when this TV isn't paired with the PC, or the PC no longer knows it. */
       needsPin: function () { return !!server.info && (server.needsPin || !paired()); },

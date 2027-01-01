@@ -210,6 +210,17 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.9**
+
+- El Calendario ya está también en móviles y TV: los episodios de las series que sigues, mes a mes
+- Añade todos los próximos episodios, o solo uno, a tu propio calendario; la TV muestra un código QR para el
+  teléfono
+- Cientos de textos que seguían en inglés están traducidos y se han corregido muchos errores menores
+- La búsqueda de Ajustes también encuentra las opciones de cada página
+- Android TV: al terminar un episodio, el siguiente se puede iniciar con el mando, y ningún mensaje tapa la imagen
+  cuando no hay subtítulos
+- Samsung, LG: A continuación: el siguiente episodio empieza solo o te pregunta antes (Ajustes → Reproducción)
+
 **0.7.8**
 
 - Las páginas de título muestran dónde ver, con los logotipos de los servicios; las producciones teatrales enlazan a

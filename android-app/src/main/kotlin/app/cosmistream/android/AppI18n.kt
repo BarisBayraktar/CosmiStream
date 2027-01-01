@@ -69,6 +69,10 @@ internal object AppI18n {
         return if (currentCode in COMMA_DECIMALS && DECIMAL_RE.matches(t)) t.replace('.', ',') else s
     }
 
+    /** Whether [init] has chosen the language; [preload] only reads tables. */
+    @Volatile
+    private var ready = false
+
     @Volatile
     var prefCode: String = AUTO
         private set
@@ -116,6 +120,7 @@ internal object AppI18n {
 
     fun init(ctx: Context, prefs: SharedPreferences) {
         val saved = prefs.getString(PREF_APP_LANGUAGE, AUTO) ?: AUTO
+        ready = true
         prefCode = saved
         switchTo(resolveEffectiveCode(saved, deviceLocale(ctx)))
         val manager = ctx.applicationContext.assets
@@ -151,7 +156,7 @@ internal object AppI18n {
      * [parts] the literal text around them. The regex is only compiled once a string has those
      * pieces: there are hundreds of templates, and regex work is slow on TV boxes.
      */
-    private class AssetTemplate(val parts: List<String>, val markers: List<String>, val translation: String) {
+    private class AssetTemplate(val english: String, val parts: List<String>, val markers: List<String>, val translation: String) {
         val regex: Regex? by lazy {
             val sb = StringBuilder("^")
             parts.forEachIndexed { i, p ->
@@ -290,7 +295,7 @@ internal object AppI18n {
     private fun template(en: String, tr: String): AssetTemplate? {
         val markers = MARKER_RE.findAll(en).map { it.groupValues[1] }.toList()
         if (markers.isEmpty()) return null
-        return AssetTemplate(MARKER_RE.split(en), markers, tr)
+        return AssetTemplate(en, MARKER_RE.split(en), markers, tr)
     }
 
     private fun translateFromAssets(english: String, langCode: String): String? {
@@ -356,6 +361,40 @@ internal object AppI18n {
 
     /** Translates a UI string into the currently active language, falling back to [english]. */
     fun t(english: String): String = translate(english, currentCode)
+
+    /**
+     * The template [english] ("New episode: {0}") in the app language, filled with [args] exactly as they are.
+     * For words from outside (titles, names), which [t] could mistake for UI text ("Home", "Up").
+     */
+    fun fill(english: String, vararg args: Any): String {
+        val code = currentCode
+        if (code != "en") loadAssetTables(code)
+        val words = if (code == "en") english
+            else ASSET_TEMPLATES[code]?.firstOrNull { it.english == english }?.translation ?: english
+        return MARKER_RE.replace(words) { m -> args.getOrNull(m.groupValues[1].toInt())?.toString() ?: m.value }
+    }
+
+    /** Each of [parts] translated on its own, for lines put together from several facts ("Paused · 40%"). */
+    fun join(parts: List<String>, separator: String = " · "): String = parts.joinToString(separator) { t(it) }
+
+    /** "5 minutes ago" in the app language, which may differ from the device's. */
+    fun ago(atMs: Long): String {
+        val min = ((System.currentTimeMillis() - atMs) / 60_000L).coerceAtLeast(0L)
+        return runCatching {
+            val f = android.icu.text.RelativeDateTimeFormatter.getInstance(locale())
+            val (n, unit) = when {
+                min < 60 -> min to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MINUTES
+                min < 24 * 60 -> min / 60 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.HOURS
+                else -> min / (24 * 60) to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.DAYS
+            }
+            f.format(n.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
+        }.getOrElse { android.text.format.DateUtils.getRelativeTimeSpanString(atMs).toString() }
+    }
+
+    /** For services and workers, which Android may start without any page having called [init]. */
+    fun ensure(ctx: Context) {
+        if (openAsset == null || !ready) init(ctx, ctx.getSharedPreferences(SplitPrefs.MAIN_FILE, Context.MODE_PRIVATE))
+    }
 
     fun translate(english: String, langCode: String): String {
         if (langCode == "en" || english.isEmpty()) return english
@@ -1252,10 +1291,10 @@ internal object AppI18n {
             "Watch" to "Ansehen",
             "More info" to "Mehr Infos",
             "Continue Watching" to "Weiterschauen",
-            "Trending Movies" to "Beliebte Filme",
-            "Trending Series" to "Beliebte Serien",
-            "Popular Movies" to "Angesagte Filme",
-            "Popular Series" to "Angesagte Serien",
+            "Trending Movies" to "Angesagte Filme",
+            "Trending Series" to "Angesagte Serien",
+            "Popular Movies" to "Beliebte Filme",
+            "Popular Series" to "Beliebte Serien",
             "Streams" to "Streams",
             "Episodes" to "Episoden",
             "All" to "Alle",
@@ -1363,8 +1402,8 @@ internal object AppI18n {
             "Remember last profile" to "Recordar último perfil",
             "Privacy" to "Privacidad",
             "Clear search history" to "Borrar historial de búsqueda",
-            "Search settings" to "Buscar ajustes",
-            "Search settings…" to "Buscar ajustes…",
+            "Search settings" to "Buscar en los ajustes",
+            "Search settings…" to "Buscar en los ajustes…",
             "Play" to "Reproducir",
             "Resume" to "Reanudar",
             "Watch" to "Ver",
@@ -1567,8 +1606,8 @@ internal object AppI18n {
             "App language" to "Lingua dell'app",
             "System default" to "Predefinita di sistema",
             "Automatically follows your device's language" to "Segue automaticamente la lingua del dispositivo",
-            "Search settings" to "Cerca impostazioni",
-            "Search settings…" to "Cerca impostazioni…",
+            "Search settings" to "Cerca nelle impostazioni",
+            "Search settings…" to "Cerca nelle impostazioni…",
             "Play" to "Riproduci",
             "Resume" to "Riprendi",
             "More info" to "Altre info",
@@ -1620,8 +1659,8 @@ internal object AppI18n {
             "App language" to "Idioma do aplicativo",
             "System default" to "Padrão do sistema",
             "Automatically follows your device's language" to "Segue automaticamente o idioma do dispositivo",
-            "Search settings" to "Pesquisar configurações",
-            "Search settings…" to "Pesquisar configurações…",
+            "Search settings" to "Pesquisar nas configurações",
+            "Search settings…" to "Pesquisar nas configurações…",
             "Play" to "Reproduzir",
             "Resume" to "Continuar",
             "More info" to "Mais informações",
@@ -1673,8 +1712,8 @@ internal object AppI18n {
             "App language" to "Язык приложения",
             "System default" to "Системный",
             "Automatically follows your device's language" to "Автоматически использует язык устройства",
-            "Search settings" to "Поиск настроек",
-            "Search settings…" to "Поиск настроек…",
+            "Search settings" to "Поиск по настройкам",
+            "Search settings…" to "Поиск по настройкам…",
             "Play" to "Смотреть",
             "Resume" to "Продолжить",
             "More info" to "Подробнее",

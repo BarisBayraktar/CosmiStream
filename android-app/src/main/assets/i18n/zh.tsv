@@ -1889,3 +1889,223 @@ Where to watch	观看平台
 In your country · Source: JustWatch	您所在的国家/地区 · 来源：JustWatch
 May not be available in every country	并非在所有国家/地区都可观看
 Theater streaming services	戏剧流媒体平台
+Add series to your Library to see their episodes here.	将剧集添加到媒体库即可在此查看其分集。
+No episodes on this day.	这一天没有分集。
+Loading more episodes…	正在加载更多分集…
+Browse series	浏览剧集
+Back to this month	返回本月
+TBA	待定
+All countries (iptv-org)	所有国家/地区 (iptv-org)
+Another app asked CosmiStream to play a video from:	另一个应用请求 CosmiStream 播放以下视频：
+Couldn't read XMLTV file (or > 512 MB)	无法读取 XMLTV 文件（或大于 512 MB）
+Download progress	下载进度
+Enable "Install unknown apps" for CosmiStream, then tap Install Now.	请为 CosmiStream 启用“安装未知应用”，然后点按“立即安装”。
+Engine	引擎
+Enter a valid https:// or stremio:// add-on URL	请输入有效的 https:// 或 stremio:// 附加组件 URL
+Enter the server address, username and password	请输入服务器地址、用户名和密码
+GO LIVE	回到直播
+Keep the device on	保持设备开机
+Live TV recordings	电视直播录制
+Long-press to rate on Trakt	长按在 Trakt 上评分
+Not synced yet	尚未同步
+Now	现在
+Now released	现已发布
+ON NOW	正在播出
+Previous	上一个
+RESUME	继续播放
+Release coming up	即将发布
+Release notifications turned on	已开启发布通知
+Server	服务器
+Server URL must start with http:// or https://	服务器 URL 必须以 http:// 或 https:// 开头
+Shader	着色器
+TRANSCODING	转码中
+Tap to choose and register a distributor	点按以选择并注册分发器
+This link is not encrypted (http).	此链接未加密 (http)。
+Test	测试
+WATCHED	已看
+Watching	观看中
+detected	已检测到
+registered	已注册
+selected	已选择
+skip segments & HDR	跳过片段与 HDR
+1 episode	1 集
+Allow CosmiStream file access, then press Back to return here	请允许 CosmiStream 访问文件，然后按返回键回到此处
+MyAnimeList refused the sign-in	MyAnimeList 拒绝了登录
+Signed out (the sign-in has expired)	已退出登录（登录已过期）
+Could not encrypt the backup	无法加密备份
+This backup was made by a newer CosmiStream. Update the app to restore it.	此备份由更新版本的 CosmiStream 创建。请更新应用后再恢复。
+Could not save the backup	无法保存备份
+Select a profile to change its photo, name or colour	选择一个用户档案以更改其照片、名称或颜色
+Nothing here yet. Add titles with + or connect a tracker in Settings → Trackers.	这里还什么都没有。用 + 添加影片，或在“设置 → 追踪器”中连接追踪器。
+Auto (Settings Default)	自动（设置默认值）
+✓ Watched	✓ 已看
+Direct HTTP	直接 HTTP
+Start over	重新开始
+Mark season unwatched	将本季标记为未看
+No artists in this library.	此媒体库中没有艺人。
+No albums in this library.	此媒体库中没有专辑。
+No books in this library.	此媒体库中没有图书。
+Now playing	正在播放
+This folder is empty.	此文件夹为空。
+Couldn't load this photo	无法加载此照片
+Downloading…	正在下载…
+Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.	Jellyfin 的栏目会显示在主页，媒体库显示在“媒体库”中。播放进度会回报给服务器。
+Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies.	尚未关注任何内容。添加到媒体库的剧集会自动关注；可在详情页用铃铛关注其他剧集或即将上映的电影。
+From Library · muted	来自媒体库 · 已静音
+Connect your media server	连接你的媒体服务器
+Trakt, FOSS & cloud trackers, Letterboxd, webhooks	Trakt、自由开源与云端追踪器、Letterboxd、Webhook
+App version, updates, backups, the app log and local data	应用版本、更新、备份、应用日志和本地数据
+10-foot Android TV rail with overscan margins and D-pad focus zoom	带过扫描边距和方向键焦点放大的 10 英尺 Android TV 栏目
+Delete theme	删除主题
+Profile screen background	用户档案界面背景
+Preview profile screen	预览用户档案界面
+View "Choose a profile" with the selected background	以所选背景查看“选择用户档案”
+Paste https:// or stremio:// add-on link…	粘贴 https:// 或 stremio:// 附加组件链接…
+Add a CloudStream repository above to see its plugins. Installed plugins search for the title you open and list their streams on the Details screen, like Torrentio.	在上方添加 CloudStream 仓库即可查看其插件。已安装的插件会搜索你打开的影片，并像 Torrentio 一样在详情页列出流。
+No add-ons matched your filter.	没有符合筛选条件的附加组件。
+This folder returned no items.	此文件夹未返回任何项目。
+●  Checking…	●  正在检查…
+●  Online	●  在线
+●  Online (Built-in)	●  在线（内置）
+●  Offline	●  离线
+CosmiStream's recent log lines, to share when something goes wrong	CosmiStream 的近期日志，出现问题时可分享
+CosmiStream log	CosmiStream 日志
+CosmiStream theme	CosmiStream 主题
+Free live TV, radio and webcams by country	按国家/地区浏览免费电视直播、广播和网络摄像头
+Your country	你所在的国家/地区
+No favourites yet: tap the star next to a channel.	暂无收藏：点按频道旁的星标。
+Not 24/7	非全天播出
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. Region-locked channels only work inside their country.	频道是 iptv-org 收录的公开流，直接从播出方播放。有地区限制的频道仅在其国家/地区内可用。
+Previous station	上一个电台
+Next station	下一个电台
+Famelack lists publicly available streams; they play directly from the broadcaster.	Famelack 收录公开的流，直接从播出方播放。
+Pluto TV has no channels for your region.	Pluto TV 在你所在地区没有频道。
+See All	查看全部
+Invalid backup file	备份文件无效
+Add-ons run code inside CosmiStream and can access your accounts. Only restore backups you made yourself or fully trust.	附加组件会在 CosmiStream 内运行代码并可访问你的账户。只恢复你自己制作或完全信任的备份。
+Kodi add-ons (downloaded again)	Kodi 附加组件（重新下载）
+TV, radio, webcams	电视、广播、网络摄像头
+Playlist & EPG	播放列表与 EPG
+TV Guide (EPG)	电视节目指南（EPG）
+No channels loaded yet. Tap "Playlist & EPG" to load an M3U playlist or browse Countries above.	尚未加载频道。点按“播放列表与 EPG”加载 M3U 播放列表，或浏览上方的国家/地区。
+Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg="..." automatically load their EPG.	添加 XMLTV EPG URL（.xml 或 .xml.gz）或上传本地节目单文件，即可查看频道的正在播出、进度条和节目预告。\n\n提示：带 url-tvg="..." 的 M3U 播放列表会自动加载 EPG。
+● LIVE	● 直播
+EPG loaded (no programmes)	EPG 已加载（无节目）
+Subtitles later (+100 ms)	字幕延后 (+100 ms)
+Audio earlier (−100 ms)	音频提前 (−100 ms)
+Audio later (+100 ms)	音频延后 (+100 ms)
+Reset both	全部重置
+The server has no playable stream for this item.	服务器没有此项目的可播放流。
+Direct play failed · switching to server transcoding…	直接播放失败 · 正在切换到服务器转码…
+Starting player…	正在启动播放器…
+UP NEXT	接下来观看
+NEXT EPISODE	下一集
+Auto-join armed	自动加入已就绪
+Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.	设置 Syncplay 房间，与使用电脑、Android 或 Android TV 的朋友同步观看。也可在播放器 HUD 中加入。
+Disarm	解除
+Leave Room	离开房间
+No downloads yet	暂无下载
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; your IP address stays visible to peers.	下载进行时继续分享已完成的种子。会占用上传带宽；你的 IP 地址对其他节点保持可见。
+Downloads are kept in the app's own folder; uninstalling the app deletes them. Use "Move to Movies" to keep a file.	下载内容保存在应用自己的文件夹中，卸载应用会一并删除。使用“移至 Movies”可保留文件。
+Using CosmiStream's app. Optional.	使用 CosmiStream 的应用。可选。
+Needed to sign in: create a free API app on trakt.tv and enter its client ID	登录所需：在 trakt.tv 创建免费的 API 应用并输入其客户端 ID
+Syncing…	正在同步…
+Scan with your phone, or open this link on any device, and approve CosmiStream. Trakt then shows a code: type it below.	用手机扫描，或在任意设备上打开此链接并批准 CosmiStream。随后 Trakt 会显示一个代码，请在下方输入。
+Scrobbling, watched history, watchlist and Up next. Opens trakt.tv in your browser and comes back here.	记录观看、观看历史、待看列表和接下来观看。会在浏览器中打开 trakt.tv 并返回此处。
+Connect Trakt or any FOSS self-hosted / cloud tracker below	连接 Trakt 或下方任一自由开源的自托管/云端追踪器
+Self-hosted movie & TV tracker with full IMDb history & watchlist sync	自托管的电影和电视追踪器，支持完整的 IMDb 历史与待看列表同步
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history	自建追踪器：Jellyfin sink 观看记录 + 可选的 GraphQL 历史
+Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL	自托管追踪器：通过 Jellyfin webhook URL 实时记录观看
+Webhook active	Webhook 已启用
+Send play/pause/stop & watched events to any self-hosted server or Home Assistant	将播放/暂停/停止和已看事件发送到任意自托管服务器或 Home Assistant
+Watched history & watchlist sync using your personal MDBList API key	使用你的个人 MDBList API 密钥同步观看历史和待看列表
+Use CosmiStream JSON format (unchecked = Jellyfin Webhook)	使用 CosmiStream JSON 格式（不勾选 = Jellyfin Webhook）
+Sign-in failed	登录失败
+Client ID	客户端 ID
+Totally ninja!	忍者级神作！
+Superb	极佳
+Rating removed	评分已移除
+The player couldn't read that subtitle	播放器无法读取该字幕
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide subtitles are asked too.	内置的 Stremio 字幕附加组件（无需账户）。也会向已安装的字幕附加组件请求。
+Signed and verified before installing	安装前经过签名验证
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush (F-Droid or Play Store), then come back here.	未找到 UnifiedPush 分发器。请安装一个，例如 Sunup、ntfy 或 NextPush（F-Droid 或 Play 商店），然后返回此处。
+The address must start with http:// or https://	地址必须以 http:// 或 https:// 开头
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	安全连接失败（证书问题？）。局域网服务器可尝试 http://。
+The saved file can't be opened right now	现在无法打开已保存的文件
+File is too large	文件过大
+File is empty	文件为空
+Radio Browser is unreachable	无法连接 Radio Browser
+Nothing was received	未接收到任何内容
+Server OK · waiting for the push distributor…	服务器正常 · 正在等待推送分发器…
+Switching distributor…	正在切换分发器…
+Registering with push distributor…	正在向推送分发器注册…
+Unregistered from UnifiedPush distributor	已从 UnifiedPush 分发器注销
+The distributor gave no encryption keys; update it and reconnect	分发器未提供加密密钥；请更新后重新连接
+The distributor dropped CosmiStream's registration; connect again	分发器丢弃了 CosmiStream 的注册；请重新连接
+Nothing followed yet	尚未关注任何内容
+The portal refused this MAC address	门户拒绝了此 MAC 地址
+Not a Stalker portal	不是 Stalker 门户
+The portal has blocked this MAC address	门户已封禁此 MAC 地址
+The portal sent no channels for this MAC address	门户未向此 MAC 地址发送任何频道
+The portal gave no address for this channel	门户未提供此频道的地址
+Not an Xtream Codes panel	不是 Xtream Codes 面板
+The night is darkest	夜色最深时
+Another download of this torrent is still running	此种子的另一个下载仍在运行
+sent to the display as HDR	以 HDR 发送到显示器
+shown with extended range	以扩展范围显示
+tone mapped to SDR	色调映射到 SDR
+Fetching torrent info…	正在获取种子信息…
+Torrent metadata unavailable	无法获取种子元数据
+This sign-in link has expired. Start signing in again.	此登录链接已过期。请重新开始登录。
+This Internet Archive upload has no video file.	此 Internet Archive 上传内容没有视频文件。
+EPG URL must start with https:// or http://	EPG URL 必须以 https:// 或 http:// 开头
+Too many add-ons are running	运行中的附加组件过多
+The add-on process could not be started	无法启动附加组件进程
+The add-on process stopped	附加组件进程已停止
+The add-on returned too much data	附加组件返回的数据过多
+Astro & Cinema	星空与影院
+Black Hole	黑洞
+Milky Way	银河
+Ringed Planet	环状行星
+Classic (Original)	经典（原版）
+Warp Speed	曲速
+Deep Space Radar	深空雷达
+Desert Planet	沙漠行星
+Neon Rain	霓虹雨
+Comic Panels	漫画分格
+Night Signal	暗夜信号
+Web Grid	蛛网格
+Midnight Gold	午夜鎏金
+Sakura Dusk	樱花暮色
+Emerald Forest	翡翠森林
+Crimson Noir	绯红黑色电影
+Nordic Ice	北欧寒冰
+OLED Pure	OLED 纯黑
+NVIDIA / NEURAL UPSCALING	NVIDIA / 神经网络超分
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION（XR 风格）
+SHARPENING (1:1)	锐化 (1:1)
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	用 FSRCNNX 放大低分辨率视频（>1.3 倍），用 AMD CAS 锐化原生 1080p/4K。
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	其照片、颜色、媒体库、观看历史、继续观看以及 Trakt / 追踪器登录信息都将从此设备中删除。
+This can't be undone.	此操作无法撤销。
+Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	支持 Jellyfin、Emby 和 Silo。请使用你在浏览器中打开服务器的地址（Emby 可能需要在末尾加 /emby）。使用 http:// 的局域网服务器也可以。密码只发送到你的服务器且不会保存；CosmiStream 将访问令牌保存在此设备上。
+Invalid https:// URL	无效的 https:// URL
+Stage productions in your Library & history	媒体库和历史中的舞台作品
+Documentaries in your Library & history	媒体库和历史中的纪录片
+Animation in your Library & history	媒体库和历史中的动画
+The backup file contains your add-on configuration (add-on links can include debrid/API keys), IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. Passwords and account tokens are not included.\n\nStore it somewhere private and don't share it.	备份文件包含附加组件配置（附加组件链接可能含有 debrid/API 密钥）、IPTV 播放列表/EPG 链接（可能含有 Xtream 登录信息）以及已安装的附加组件。不包含密码和账户令牌。\n\n请存放在私密位置，不要分享。
+CosmiStream closed unexpectedly	CosmiStream 意外关闭
+Refusing to open private app file	拒绝打开应用私有文件
+Refusing to open internal app provider URI	拒绝打开应用内部提供程序 URI
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	即时提醒需要两部分：此设备上的 UnifiedPush 分发器应用（Sunup、ntfy、NextPush…）负责投递推送，你自行托管的小型服务器 CosmiStream 通知服务负责发送。在连接通知服务之前，CosmiStream 每隔几小时在此设备上检查新发布内容。
+Push isn't working yet, so CosmiStream checks Cinemeta itself about every 6 hours.	推送尚未生效，因此 CosmiStream 大约每 6 小时自行检查一次 Cinemeta。
+No notifier connected: CosmiStream checks Cinemeta itself about every 6 hours.	未连接通知服务：CosmiStream 大约每 6 小时自行检查一次 Cinemeta。
+Normal (1×)	正常 (1×)
+Political plots and a galaxy-wide journey.	政治阴谋与跨越银河的旅程。
+Signed in. Syncing…	已登录。正在同步…
+libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders	带 OpenGL ES、MediaCodec hwdec 和 GLSL 着色器的 libmpv
+Add to your calendar	添加到你的日历
+Scan with your phone to add this episode to Google Calendar.	用手机扫描，将这一集添加到 Google 日历。
+Add all upcoming episodes to your calendar	将所有即将播出的剧集添加到你的日历
+Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.	用同一 Wi-Fi 下的手机扫描，然后在日历应用中打开文件。在此之前请保持此窗口打开。
+Connect this TV to your home network first.	请先将此电视连接到家庭网络。
+No calendar app could be opened.	无法打开日历应用。

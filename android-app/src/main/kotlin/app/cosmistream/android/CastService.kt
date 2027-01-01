@@ -97,7 +97,7 @@ class CastService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // The channel of the other playback service (YtPlaybackService).
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Background playback", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+                NotificationChannel(CHANNEL, AppI18n.t("Background playback"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, CosmiStreamActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)

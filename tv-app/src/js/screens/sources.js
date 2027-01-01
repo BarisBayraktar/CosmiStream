@@ -94,6 +94,25 @@
     var lastKey = null;    // the row focused when another screen opened on top
     var pinWanted = null;  // the PC asked for its PIN while another screen was on top
 
+    // Up next: start the episode by itself, from the source most like the one that just played ({provider, quality,
+    // infoHash}). Off as soon as the viewer moves or picks; with nothing playable the list stays for them.
+    var auto = params.auto || null;
+    var autoTimer = auto ? setTimeout(function () { autoPick(true); }, 15000) : null;
+
+    /** now: don't wait for the add-ons and the PC any longer. */
+    function autoPick(now) {
+      if (!auto || !alive || hidden() || CS.app.modalOpen()) return;
+      var best = null, bestScore = -1;
+      merged().forEach(function (it) {
+        if (it.disabled || it.wrongColours || it.noHevc) return;
+        var score = (auto.infoHash && it.infoHash === auto.infoHash ? 8 : 0) + (auto.provider && it.provider === auto.provider ? 4 : 0) +
+          (auto.quality && it.quality === auto.quality ? 2 : 0);
+        if (score > bestScore) { best = it; bestScore = score; }
+      });
+      if (!best) return;
+      if (now || bestScore >= 6 || (!loadingAddons && serverState !== 'loading')) choose(best);
+    }
+
     function hidden() { return node.style.display === 'none'; }
 
     var settings = CS.store.settings();
@@ -202,6 +221,7 @@
       });
       if (!shown.length) list.appendChild(el('div.row-empty', { text: loadingAddons || serverState === 'loading' ? CS.t('Looking for sources…') : CS.t('No sources found') }));
       drawStatus(items.length);
+      if (auto) setTimeout(autoPick, 0); // not while this screen is still being made
       // Under another screen (the player): its focus stays where it is.
       if (hidden()) return;
 
@@ -273,6 +293,8 @@
     }
 
     function choose(it) {
+      auto = null;
+      clearTimeout(autoTimer);
       if (it.unsupported) { CS.toast(CS.t('This stream type is not supported on TV')); return; }
       if (it.disabled) { CS.toast(CS.t('Needs CosmiStream on your network')); return; }
       if (it.wrongColours) {
@@ -291,7 +313,9 @@
       else source = { kind: 'url', url: it.url, subtitles: it.subtitles };
       var p = {};
       Object.keys(params).forEach(function (k) { p[k] = params[k]; });
+      delete p.auto;
       p.source = source;
+      p.from = { provider: it.provider, quality: it.quality || '', infoHash: it.infoHash || '' };
       p.sourceLabel = it.provider + (it.quality ? ' \u00B7 ' + it.quality : '');
       p.sourceKind = it.kind;
       p.hdr = it.hdrKind || '';
@@ -378,8 +402,8 @@
           setTimeout(function () { if (alive) askPin(message); }, 0); // after the screen has its focus back
         }
       },
-      onKey: function (name) { if (name === 'UP' || name === 'DOWN' || name === 'LEFT' || name === 'RIGHT') moved = true; return false; },
-      destroy: function () { alive = false; CS.api.server.offChange(onServer); }
+      onKey: function (name) { if (name === 'UP' || name === 'DOWN' || name === 'LEFT' || name === 'RIGHT') { moved = true; auto = null; } return false; },
+      destroy: function () { alive = false; clearTimeout(autoTimer); CS.api.server.offChange(onServer); }
     };
   };
 })();

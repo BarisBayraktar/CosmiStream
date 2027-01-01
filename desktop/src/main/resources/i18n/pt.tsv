@@ -1246,7 +1246,7 @@ Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Liv
 Search countries	Pesquisar países
 Search failed: %s	Falha na pesquisa: %s
 Search or paste link	Pesquisar ou colar link
-Search settings	Pesquisar configurações
+Search settings	Pesquisar nas configurações
 Search sources	Pesquisar fontes
 Search YouTube	Pesquisar no YouTube
 Searching %d add-on for streams...	Buscando streams em %d extensão...
@@ -1686,7 +1686,6 @@ Started from the beginning	Reproduzindo desde o início
 Resumed at %s · Home to start over	Retomado em %s · Home para recomeçar
 Intro	Abertura
 Intro  ·  %s	Abertura  ·  %s
-Recap	Recapitulação
 Recap  ·  %s	Recapitulação  ·  %s
 Credits	Créditos
 Credits  ·  %s	Créditos  ·  %s
@@ -2281,3 +2280,307 @@ Where to watch	Onde assistir
 In your country · Source: JustWatch	No seu país · Fonte: JustWatch
 May not be available in every country	Pode não estar disponível em todos os países
 Theater streaming services	Serviços de streaming de teatro
+Signed out (the sign-in has expired)	Desconectado (o login expirou)
+Sign-in was cancelled: %s	O login foi cancelado: %s
+Could not encrypt the backup	Não foi possível criptografar o backup
+This backup was made by a newer CosmiStream. Update the app to restore it.	Este backup foi feito por uma versão mais nova do CosmiStream. Atualize o app para restaurá-lo.
+This file is not a valid CosmiStream backup.	Este arquivo não é um backup válido do CosmiStream.
+This backup is encrypted	Este backup está criptografado
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	A assinatura da versão (SHA256SUMS.sig) é inválida; esta atualização não será instalada.
+The release files are signed for version %s, not %s; refusing to install this update.	Os arquivos da versão estão assinados para a versão %s, não %s; recusando instalar esta atualização.
+No verified checksum for this update	Nenhum checksum verificado para esta atualização
+Update download timed out	O download da atualização expirou
+Update download was empty	O download da atualização veio vazio
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	A atualização baixada não corresponde ao checksum SHA-256 assinado; foi descartada.
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	O PowerShell não foi encontrado neste PC; instale a atualização executando o instalador baixado
+Black hole	Buraco negro
+Twin Suns	Sóis gêmeos
+Dark Helmet	Capacete sombrio
+Gotham Signal	Sinal de Gotham
+Arc Reactor	Reator Arc
+Star Shield	Escudo estelar
+Digital Rain	Chuva digital
+Time Machine	Máquina do tempo
+Not casting	Sem transmissão
+Cosmic Dark	Cósmico escuro
+Cosmic Light	Cósmico claro
+Solar Gold	Ouro solar
+Red Giant	Gigante vermelha
+Aurora Mint	Menta aurora
+Midnight OLED	OLED meia-noite
+Nebula Rose	Rosa nebulosa
+Event Horizon	Horizonte de eventos
+Cosmic Epoch	Era cósmica
+Cosmic Gold	Ouro cósmico
+Cosmic Latte	Latte cósmico
+Midnight Violet	Violeta da meia-noite
+Deep Indigo	Índigo profundo
+Emerald Cinema	Cinema esmeralda
+Crimson Theater	Teatro carmesim
+OLED Obsidian	Obsidiana OLED
+Midnight Gold	Ouro da meia-noite
+Sakura Dusk	Crepúsculo sakura
+Emerald Forest	Floresta esmeralda
+Crimson Noir	Noir carmesim
+Nordic Ice	Gelo nórdico
+OLED Pure	OLED puro
+Pick Profile Colour	Escolher cor do perfil
+Switch Profile…	Trocar perfil…
+Quit	Sair
+TV Mode	Modo TV
+About CosmiStream	Sobre o CosmiStream
+Help	Ajuda
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	Pesquise títulos ou cole um magnet, stremio://, link de manifesto de extensão ou caminho de arquivo local
+Official upload	Envio oficial
+YouTube upload	Vídeo do YouTube
+%s · plays in CosmiStream	%s · reproduz no CosmiStream
+via %s	via %s
+Up next (Trakt)	A seguir (Trakt)
+Play %s	Reproduzir %s
+Special %s	Especial %s
+Rotten Tomatoes Tomatometer: %s	Tomatometer do Rotten Tomatoes: %s
+Certified Fresh	Fresco certificado
+Fresh	Fresco
+Rotten	Podre
+Pick a stream from the Streams list.	Escolha um stream na lista de Streams.
+Pick a stream from the Streams list after choosing an episode.	Escolha um episódio e depois um stream na lista de Streams.
+If it's empty, install a stream add-on under Add-ons.	Se estiver vazia, instale uma extensão de streams em Extensões.
+There is no playable stream URL for "%s".	Não há URL de stream reproduzível para "%s".
+Genre:	Gênero:
+Sort:	Ordenar:
+Type:	Tipo:
+Wikidata didn't answer. Check your connection and choose the franchise again.	O Wikidata não respondeu. Verifique sua conexão e escolha a franquia novamente.
+Nothing found for %s yet.	Nada encontrado para %s ainda.
+Add Custom Web Source	Adicionar fonte web personalizada
+HTTPS URL:	URL HTTPS:
+Please enter a source name and valid https:// URL.	Digite um nome de fonte e uma URL https:// válida.
+Local profile  ·  %s	Perfil local  ·  %s
+CosmiStream Title Bar	Barra de título do CosmiStream
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	Desenhar a barra de título da janela com o tema do app em vez da do gerenciador de janelas. Aplica-se após reiniciar
+Title bar: restart CosmiStream to apply	Barra de título: reinicie o CosmiStream para aplicar
+Profile Screen Background	Plano de fundo da tela de perfis
+Shown behind "Choose a profile", automatically adapted to your active theme.	Exibido atrás de "Escolha um perfil", adaptado automaticamente ao seu tema ativo.
+Preview Profile Screen	Pré-visualizar tela de perfis
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	Pôsteres reais nos blocos de temporada: do TMDB com uma chave TMDB, senão do TVmaze (sem chave)
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	O reprodutor integrado mantém o HUD, o Trakt e a retomada; o mpv recorre ao VLC
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	Programa e argumentos; {url} e {title} são substituídos (a URL é anexada ao final se {url} faltar)
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	Usar decodificação de vídeo por GPU (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	O CosmiStream está registrado como seu manipulador stremio:// padrão — os botões Instalar nos sites de extensões abrem aqui.
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	Nenhum app padrão está registrado para links stremio:// ainda. Registre o CosmiStream para que os sites de extensões abram aqui.
+CosmiStream is now the default handler for stremio:// links	O CosmiStream agora é o manipulador padrão de links stremio://
+Couldn't register stremio:// handler:	Não foi possível registrar o manipulador stremio://:
+Default stremio:// Handler	Manipulador stremio:// padrão
+(Auto)	(Auto)
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	Digite uma URL CloudStream repo.json, plugins.json ou cloudstreamrepo://.
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	Abre a página de configuração da extensão; instale o link que ela fornecer em Extensões → Adicionar extensão
+(system language, then English)	(idioma do sistema, depois inglês)
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	Os títulos são procurados pelo ID do IMDb; arquivos baixados também enviam o hash do OpenSubtitles
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	Seu binário do mpv não foi compilado com --enable-vapoursynth; instale uma build do mpv com VapourSynth para usar filtros .vpy
+Server URL must start with http:// or https://	A URL do servidor deve começar com http:// ou https://
+(The app hasn't logged anything since it started.)	(O app não registrou nada desde que foi iniciado.)
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	Mantenha este arquivo privado: ele contém a configuração das suas extensões (as URLs podem incluir chaves debrid / API). Foi salvo legível apenas pelo seu usuário.
+In the Flatpak, only Documents, Downloads and Videos are writable.	No Flatpak, apenas Documentos, Downloads e Vídeos são graváveis.
+That folder is read-only.	Essa pasta é somente leitura.
+skipped: not HTTPS	ignorado: não é HTTPS
+Restore Add-ons	Restaurar extensões
+Metadata Provider API Keys	Chaves de API dos provedores de metadados
+Pick %s	Escolher %s
+CosmiStream Update	Atualização do CosmiStream
+Sandbox blocked automatic install on this older build; future updates will install automatically.	A sandbox bloqueou a instalação automática nesta versão antiga; as próximas atualizações serão instaladas automaticamente.
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s foi baixado e verificado.
+Searching %s add-on for streams... (%s done)	Procurando streams em %s extensão... (%s concluídas)
+Searching %s add-ons for streams... (%s done)	Procurando streams em %s extensões... (%s concluídas)
+%s (dubbed)	%s (dublado)
+%s (subtitles)	%s (legendas)
+Starting torrent	Iniciando torrent
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	Nada foi baixado em 3 minutos. O torrent pode não ter peers ativos.
+Next in folder  ·  %s of %s	Próximo na pasta  ·  %s de %s
+Playing while downloading  ·  %s	Reproduzindo durante o download  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	MKV, MP4, WebM, AVI, MOV e outros; legendas ao lado do vídeo são carregadas automaticamente. Também: Ctrl+O, arrastar e soltar ou colar um caminho
+●  Auto-join armed  ·  %s	●  Entrada automática ativada  ·  %s
+Too many redirects	Redirecionamentos demais
+Restarting download	Reiniciando o download
+Access denied (HTTP %s)	Acesso negado (HTTP %s)
+The file is no longer available (HTTP %s)	O arquivo não está mais disponível (HTTP %s)
+The server refused the download (HTTP %s)	O servidor recusou o download (HTTP %s)
+Server error (HTTP %s)	Erro do servidor (HTTP %s)
+Unexpected response (HTTP %s)	Resposta inesperada (HTTP %s)
+Connection closed early	A conexão foi encerrada antes do fim
+Torrent could not be added	Não foi possível adicionar o torrent
+The download hasn't started yet.	O download ainda não começou.
+%s  ·  Saved to %s	%s  ·  Salvo em %s
+Downloaded  ·  %s	Baixado  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	Nenhum download concluído ainda. Baixe streams pela página de um título; eles aparecem aqui e no Início.
+%s featurette	%s: featurette
+%s behind the scenes	%s: bastidores
+%s extras	%s: extras
+%s featurettes	%s: featurettes
+New folder name:	Nome da nova pasta:
+Couldn't create folder: %s	Não foi possível criar a pasta: %s
+IHavenoTV has no player for this title.	O IHavenoTV não tem player para este título.
+Couldn't read the video from %s.	Não foi possível ler o vídeo de %s.
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	Este título está no Google Drive, que precisa do yt-dlp (Configurações → YouTube).
+This title plays from %s, which CosmiStream can't play yet.	Este título é reproduzido de %s, que o CosmiStream ainda não consegue reproduzir.
+SuperCartoons has no video for this cartoon.	O SuperCartoons não tem vídeo para este desenho.
+The Abyss player returned no MP4 sources.	O player Abyss não retornou fontes MP4.
+The Abyss player returned no playable source.	O player Abyss não retornou nenhuma fonte reproduzível.
+Nothing here yet.	Nada aqui ainda.
+Animated series & films	Séries e filmes de animação
+Preparing	Preparando
+Not signed in to Jellyfin	Não conectado ao Jellyfin
+The file is too large to download	O arquivo é grande demais para baixar
+Invalid server address	Endereço do servidor inválido
+This user isn't allowed to sign in	Este usuário não tem permissão para entrar
+Access denied by the Jellyfin server	Acesso negado pelo servidor Jellyfin
+That address doesn't look like a Jellyfin server	Esse endereço não parece ser um servidor Jellyfin
+The server redirected to %s; use that address instead	O servidor redirecionou para %s; use esse endereço
+Jellyfin server error (HTTP %s)	Erro do servidor Jellyfin (HTTP %s)
+Server not found. Check the address.	Servidor não encontrado. Verifique o endereço.
+Couldn't connect. Is the server running and reachable from this computer?	Não foi possível conectar. O servidor está rodando e acessível a partir deste computador?
+Couldn't reach the server. Is this computer on the same network?	Não foi possível alcançar o servidor. Este computador está na mesma rede?
+The server didn't respond in time	O servidor não respondeu a tempo
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	Falha na conexão segura (problema de certificado?). Tente http:// para um servidor na rede local.
+Network error: %s	Erro de rede: %s
+That server address isn't valid	Esse endereço de servidor não é válido
+The address must start with http:// or https://	O endereço deve começar com http:// ou https://
+Don't put a username in the server address	Não coloque um nome de usuário no endereço do servidor
+Unexpected response from the Jellyfin server	Resposta inesperada do servidor Jellyfin
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	Este servidor usa http:// sem criptografia pela internet: sua senha, o token de acesso e o que você assiste podem ser lidos por qualquer um no caminho. Use https:// se o servidor oferecer.
+This item has no playable media on the server	Este item não tem mídia reproduzível no servidor
+This download belongs to another Jellyfin server	Este download pertence a outro servidor Jellyfin
+Genres	Gêneros
+%s unwatched	%s não assistidos
+Downloaded to %s, but no application could open it	Baixado em %s, mas nenhum aplicativo conseguiu abri-lo
+Only the access token is saved (owner-only file in %s); the password is never stored	Apenas o token de acesso é salvo (arquivo exclusivo do proprietário em %s); a senha nunca é armazenada
+Sent once to sign in; never stored	Enviada uma vez para entrar; nunca armazenada
+This ZIP does not contain a Kodi addon.xml file	Este ZIP não contém um arquivo addon.xml do Kodi
+ZIP file must be between 1 B and 64 MB	O arquivo ZIP deve ter entre 1 B e 64 MB
+%s did not return a playable stream URL for this item.	%s não retornou uma URL de stream reproduzível para este item.
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	O Python 3 precisa estar instalado (em /usr/bin ou em um perfil Guix) para executar extensões do Kodi na sandbox.
+Live radio stations worldwide (Radio Browser)	Rádios ao vivo do mundo todo (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	Ocultar nas listas os canais marcados como [Geo-blocked] ou [Not 24/7]
+%s minutes	%s minutos
+Stop	Parar
+Playlist file is too large (> 32 MB)	O arquivo de playlist é grande demais (> 32 MB)
+Electronic Program Guide (XMLTV EPG)	Guia eletrônico de programação (EPG XMLTV)
+Enter an https:// or http:// XMLTV URL.	Digite uma URL XMLTV https:// ou http://.
+%s — TV Guide	%s — Guia de TV
+·  ON NOW (%s%)	·  NO AR AGORA (%s%)
+Famelack has no %s for %s.	O Famelack não tem conteúdo de "%s" para %s.
+Playlist URL must start with https:// or http://	A URL da playlist deve começar com https:// ou http://
+Add Live Stream URL	Adicionar URL de stream ao vivo
+Stream URL must start with http:// or https://	A URL do stream deve começar com http:// ou https://
+Pluto TV isn't available in your region.	A Pluto TV não está disponível na sua região.
+Pluto TV isn't available in your region (%s).	A Pluto TV não está disponível na sua região (%s).
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	A Pluto TV decide pela localização da sua conexão de internet; o CosmiStream não a altera.
+No favourites yet.	Nenhum favorito ainda.
+Click the star on any channel to keep it here.	Clique na estrela de um canal para mantê-lo aqui.
+%s  ·  Live	%s  ·  Ao vivo
+Astro & Cinema	Astro e Cinema
+Black Hole	Buraco negro
+Milky Way	Via Láctea
+Ringed Planet	Planeta com anéis
+Classic (Original)	Clássico (original)
+Warp Speed	Velocidade de dobra
+Deep Space Radar	Radar do espaço profundo
+Desert Planet	Planeta deserto
+Neon Rain	Chuva de neon
+Comic Panels	Quadrinhos
+Night Signal	Sinal noturno
+Web Grid	Teia de aranha
+Off (Default)	Desligado (padrão)
+Disable GLSL upscaling shaders and use standard MPV scaling.	Desativar os shaders GLSL de upscaling e usar a escala padrão do MPV.
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	Upscaler espacial e nitidez direcional oficiais da NVIDIA (NVScaler.glsl); escalonamento nítido com carga de GPU muito baixa.
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	Upscaler neural CNN moderno de luminância (ArtCNN C4F32) ajustado para NVIDIA RTX e GPUs dedicadas; mais limpo que o FSRCNNX.
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	Upscaler neural ArtCNN C4F32 DS com limpeza de artefatos de compressão e recuperação de detalhes integradas.
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	Upscaler neural leve ArtCNN C4F16 para GPUs intermediárias e de notebook.
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	Replica o Sony XR Clear Image: reconstrução neural ArtCNN C4F16 + recuperação de texturas com Adaptive-Sharpen (sem halos) + deband.
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	Máxima profundidade no estilo Sony XR: upscaler neural FSRCNNX x2 HQ + realce de microtexturas com Adaptive-Sharpen + EWA Lanczos e deband.
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Nitidez adaptativa ao contraste que funciona em 1080p/4K nativo 1:1 sem halos.
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Nitidez adaptativa ao contraste mais forte na resolução nativa 1:1 para detalhes nítidos.
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	Faz upscaling de vídeo em baixa resolução (>1,3x) com FSRCNNX e realça a nitidez de 1080p/4K nativo com AMD CAS.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Otimizado para a maioria dos animes em 1080p com artefatos de compressão; carga leve na GPU.
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	Restauração e upscaling Mode A de alta qualidade para GPUs intermediárias/avançadas.
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Restauração mais suave para anime limpo/suave (720p/1080p) com o mínimo de ringing.
+High-quality soft restoration for clean anime sources.	Restauração suave de alta qualidade para fontes de anime limpas.
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Cadeia de upscale + redução de ruído para anime com ruído/bitrate baixo; predefinição rápida.
+High-quality upscale + denoise chain for noisy anime sources.	Cadeia de upscale + redução de ruído de alta qualidade para fontes de anime com ruído.
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	Upscaler neural 2x de luminância (FSRCNNX 8-0-4-1) para upscaling nítido de live-action; carga leve na GPU.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	Upscaler neural 2x de luminância de alta qualidade (FSRCNNX 16-0-4-1) para GPUs intermediárias/avançadas.
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	Extensões e plugins do CloudStream rodam em uma sandbox do macOS: apenas rede, sem acesso aos seus arquivos, às chaves do sistema nem aos tokens do CosmiStream.
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	Extensões e plugins do CloudStream rodam em um AppContainer do Windows: apenas internet, sem acesso aos seus arquivos nem aos tokens do CosmiStream.
+Subtitles loaded:	Legendas carregadas:
+Subtitles:	Legendas:
+Audio:	Áudio:
+Video:	Vídeo:
+Live TV Channels (%s)	Canais de TV ao vivo (%s)
+Playback speed ([ / ] to step)	Velocidade de reprodução ([ / ] para ajustar)
+%s seeds	%s seeds
+%s leechers	%s leechers
+Profile %s	Perfil %s
+Separate %s window	Janela %s separada
+%s trailer	%s: trailer
+Favourite	Favorito
+Radio Browser is unreachable	Radio Browser está inacessível
+Neither mpv nor vlc is installed (needed for radio)	Nem o mpv nem o vlc está instalado (necessário para a rádio)
+Previous station	Estação anterior
+Next station	Próxima estação
+Stop radio	Parar rádio
+CloudStream plugin did not answer in time	O plugin do CloudStream não respondeu a tempo
+The saved sign-ins are locked: the system keychain didn't give their key	Os logins salvos estão bloqueados: o chaveiro do sistema não forneceu a chave
+Not a Stalker portal	Não é um portal Stalker
+The portal sent no channels for this MAC address	O portal não enviou canais para este endereço MAC
+The portal gave no address for this channel	O portal não forneceu endereço para este canal
+Only http(s) URLs are supported	Apenas URLs http(s) são compatíveis
+Manifest URL must start with https://	A URL do manifesto deve começar com https://
+Too big for a subtitle file	Grande demais para um arquivo de legenda
+The night is darkest	A noite é mais escura
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	Produções completas de Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts e teatros turcos
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	Digite uma busca para encontrar vídeos no YouTube, Dailymotion, Odysee, Bilibili, Mail.ru e OK.ru.
+Torrent metadata unavailable	Metadados do torrent indisponíveis
+Server URL is empty	A URL do servidor está vazia
+Enter a Simkl Client ID first	Digite primeiro um Client ID do Simkl
+Client ID and Access Token are required	O Client ID e o token de acesso são obrigatórios
+Simkl rejected the token (HTTP 401)	O Simkl rejeitou o token (HTTP 401)
+Enter your MDBList API key	Digite sua chave de API do MDBList
+MDBList rejected the API key (HTTP %s)	O MDBList recusou a chave da API (HTTP %s)
+Enter a MediaTracker Application Token	Digite um Application Token do MediaTracker
+Username and password are required	Nome de usuário e senha são obrigatórios
+Token is required	O token é obrigatório
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	A foto, a cor, a biblioteca, o histórico, o Continuar assistindo e os logins do Trakt / rastreadores deste perfil serão removidos deste dispositivo.
+This can't be undone.	Isso não pode ser desfeito.
+Couldn't register stremio:// handler:\n%s	Não foi possível registrar o manipulador stremio://:\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nPlugins do CloudStream e extensões do Kodi são código de terceiros executado dentro do CosmiStream. Eles podem acessar suas contas, configurações e arquivos, e contatar qualquer servidor.\n\nInstale extensões e repositórios apenas de fontes confiáveis.
+Couldn't update "%s":\n%s	Não foi possível atualizar "%s":\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Repositório Kodi (%s)  ·  Instale um plugin para navegar e reproduzir no CosmiStream
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Plugin do Kodi (%s)  ·  Reproduzindo no CosmiStream
+Add-on directory not found for %s. Try reinstalling the ZIP.	Pasta da extensão não encontrada para %s. Tente reinstalar o ZIP.
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	Esta extensão reproduz por meio de um servidor local próprio, o que a sandbox de plugins no Windows não permite.
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	O Kodi não está em execução nem instalado no PATH. Plugins Python do Kodi como %s exigem o runtime Python do Kodi; as fontes nativas do app usam extensões HTTP do Stremio.
+%s channels  ·  free with ads  ·  Pluto TV	%s canais  ·  grátis com anúncios  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	%s canais  ·  grátis com anúncios  ·  Pluto TV (%s)
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>A Pluto TV não está disponível na sua região.</b><br>A Pluto TV decide pela localização da sua conexão de internet; o CosmiStream não a altera.</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>A Pluto TV não está disponível na sua região (%s).</b><br>A Pluto TV decide pela localização da sua conexão de internet; o CosmiStream não a altera.</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	O CosmiStream reproduz streams com o mpv (ou o VLC como alternativa), mas nenhum dos dois foi encontrado.\n\n%s e tente novamente.
+The stream could not be played (%s).	Não foi possível reproduzir o stream (%s).
+The stream could not be played (%s).\n\n%s said:\n%s	Não foi possível reproduzir o stream (%s).\n\nMensagem do %s:\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	Não foi possível reproduzir o stream (%s).\n\nDestino: %s\n(O host remoto pode ter rejeitado a solicitação ou retornado um embed/formato não compatível.)
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Aprove o CosmiStream na página do %s aberta no navegador. Quando o navegador pedir para abrir o CosmiStream, permita e pronto.\n\nSe nada acontecer, copie o endereço que o navegador tentou abrir (começa com cosmistream://) e cole aqui:
+Opens trakt.tv in your browser; approve CosmiStream there and come back	Abre o trakt.tv no navegador; aprove o CosmiStream lá e volte
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	Importados como marcas de assistido; marcar como assistido no app adiciona ao seu histórico (ou remove dele)
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>Seu navegador abriu o trakt.tv. Aprove o CosmiStream lá;<br>esta janela fecha sozinha.</html>
+Too many wrong PINs. Try again in %s.	Muitos PINs errados. Tente novamente em %s.
+Checking the audio…	Verificando o áudio…
+Converting %s audio for the TV…	Convertendo áudio %s para a TV…
+Couldn't import: %s	Não foi possível importar: %s
+Couldn't install ffmpeg: %s	Não foi possível instalar o ffmpeg: %s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	Trechos marcados pela comunidade; apenas um prefixo de 4 caracteres do hash do ID do vídeo é enviado
+Version %s  ·  %s	Versão %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	Conectado  ·  sincronização do histórico de assistidos e da lista via chave de API
+Add to your calendar	Adicionar ao seu calendário
+Other calendar app	Outro app de calendário
+No calendar app could be opened.	Não foi possível abrir um app de calendário.
+Google Calendar	Google Agenda
+Add all upcoming episodes to your calendar	Adicionar todos os próximos episódios ao seu calendário
+The calendar file couldn't be saved there.	Não foi possível salvar o arquivo de calendário ali.
+In Google Calendar, import the file you just saved.	No Google Agenda, importe o arquivo que você acabou de salvar.

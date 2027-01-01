@@ -197,6 +197,13 @@ final class Trakt {
    * Each profile has its own Trakt sign-in, watchlist merge base, offline queue, Up next and history. Switches to
    * {@code key}'s files (the old shared files move to the {@code legacyOwner} profile once) and reloads.
    */
+  synchronized void profileMoved(String oldKey, String newKey) {
+    sessions.remove(oldKey);
+    if (!oldKey.equals(profileKey)) return;
+    profileKey = null;
+    if (newKey != null) useProfile(newKey, false);
+  }
+
   synchronized void useProfile(String key, boolean legacyOwner) {
     if (key == null || key.equals(profileKey)) return;
     Path acc = configDir.resolve("trakt-" + key + ".properties");

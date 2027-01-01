@@ -1731,7 +1731,6 @@ Started from the beginning	已从头开始播放
 Resumed at %s · Home to start over	已从 %s 继续播放 · 按 Home 从头开始
 Intro	片头
 Intro  ·  %s	片头  ·  %s
-Recap	前情提要
 Recap  ·  %s	前情提要  ·  %s
 Credits	片尾字幕
 Credits  ·  %s	片尾字幕  ·  %s
@@ -2283,3 +2282,307 @@ Where to watch	观看平台
 In your country · Source: JustWatch	您所在的国家/地区 · 来源：JustWatch
 May not be available in every country	并非在所有国家/地区都可观看
 Theater streaming services	戏剧流媒体平台
+Signed out (the sign-in has expired)	已退出登录（登录已过期）
+Sign-in was cancelled: %s	登录已取消：%s
+Could not encrypt the backup	无法加密备份
+This backup was made by a newer CosmiStream. Update the app to restore it.	此备份由更新版本的 CosmiStream 创建。请更新应用后再恢复。
+This file is not a valid CosmiStream backup.	此文件不是有效的 CosmiStream 备份。
+This backup is encrypted	此备份已加密
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	发布签名 (SHA256SUMS.sig) 无效；拒绝安装此更新。
+The release files are signed for version %s, not %s; refusing to install this update.	发布文件是为版本 %s 而非 %s 签名的；拒绝安装此更新。
+No verified checksum for this update	此更新没有经过验证的校验和
+Update download timed out	更新下载超时
+Update download was empty	下载的更新为空
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	下载的更新与已签名的 SHA-256 校验和不符，已丢弃。
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	此电脑上未找到 PowerShell；请运行已下载的安装程序来安装更新
+Black hole	黑洞
+Twin Suns	双子太阳
+Dark Helmet	暗黑头盔
+Gotham Signal	哥谭信号
+Arc Reactor	方舟反应堆
+Star Shield	星盾
+Digital Rain	数字雨
+Time Machine	时光机
+Not casting	未投屏
+Cosmic Dark	宇宙深色
+Cosmic Light	宇宙浅色
+Solar Gold	太阳金
+Red Giant	红巨星
+Aurora Mint	极光薄荷
+Midnight OLED	午夜 OLED
+Nebula Rose	星云玫瑰
+Event Horizon	事件视界
+Cosmic Epoch	宇宙纪元
+Cosmic Gold	宇宙鎏金
+Cosmic Latte	宇宙拿铁
+Midnight Violet	午夜紫罗兰
+Deep Indigo	深邃靛蓝
+Emerald Cinema	翡翠影院
+Crimson Theater	绯红剧场
+OLED Obsidian	OLED 黑曜石
+Midnight Gold	午夜鎏金
+Sakura Dusk	樱花暮色
+Emerald Forest	翡翠森林
+Crimson Noir	绯红黑色电影
+Nordic Ice	北欧寒冰
+OLED Pure	OLED 纯黑
+Pick Profile Colour	选择用户档案颜色
+Switch Profile…	切换用户档案…
+Quit	退出
+TV Mode	TV 模式
+About CosmiStream	关于 CosmiStream
+Help	帮助
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	搜索影片，或粘贴 magnet、stremio://、附加组件清单链接或本地文件路径
+Official upload	官方上传
+YouTube upload	YouTube 上传
+%s · plays in CosmiStream	%s · 在 CosmiStream 中播放
+via %s	经由 %s
+Up next (Trakt)	接下来观看 (Trakt)
+Play %s	播放 %s
+Special %s	特别篇 %s
+Rotten Tomatoes Tomatometer: %s	Rotten Tomatoes 番茄新鲜度：%s
+Certified Fresh	认证新鲜
+Fresh	新鲜
+Rotten	烂番茄
+Pick a stream from the Streams list.	请从流列表中选择一个流。
+Pick a stream from the Streams list after choosing an episode.	选择一集后，从流列表中选择一个流。
+If it's empty, install a stream add-on under Add-ons.	如果为空，请在“附加组件”中安装流附加组件。
+There is no playable stream URL for "%s".	“%s”没有可播放的流 URL。
+Genre:	类型：
+Sort:	排序：
+Type:	类别：
+Wikidata didn't answer. Check your connection and choose the franchise again.	Wikidata 没有响应。请检查网络连接后重新选择该系列。
+Nothing found for %s yet.	尚未找到 %s 的任何内容。
+Add Custom Web Source	添加自定义网页源
+HTTPS URL:	HTTPS URL：
+Please enter a source name and valid https:// URL.	请输入来源名称和有效的 https:// URL。
+Local profile  ·  %s	本地用户档案  ·  %s
+CosmiStream Title Bar	CosmiStream 标题栏
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	用应用主题绘制窗口标题栏，取代窗口管理器的标题栏。重启后生效
+Title bar: restart CosmiStream to apply	标题栏：重启 CosmiStream 后生效
+Profile Screen Background	用户档案画面背景
+Shown behind "Choose a profile", automatically adapted to your active theme.	显示在“选择用户档案”后方，并自动适配当前主题。
+Preview Profile Screen	预览用户档案画面
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	在剧集的季卡片上显示真实海报：有 TMDB 密钥时来自 TMDB，否则来自 TVmaze（无需密钥）
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	内置播放器保留 HUD、Trakt 和续播；mpv 不可用时改用 VLC
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	程序和参数；{url} 和 {title} 会被替换（若缺少 {url}，URL 会附加在末尾）
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	通过 mpv hwdec=auto-safe 使用 GPU 视频解码（VAAPI / VDPAU / NVDEC）
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	CosmiStream 已注册为默认 stremio:// 处理程序：附加组件网站上的安装按钮会在此打开。
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	尚无应用注册为 stremio:// 链接的默认应用。注册 CosmiStream，让附加组件网站在此打开。
+CosmiStream is now the default handler for stremio:// links	CosmiStream 现在是 stremio:// 链接的默认处理程序
+Couldn't register stremio:// handler:	无法注册 stremio:// 处理程序：
+Default stremio:// Handler	默认 stremio:// 处理程序
+(Auto)	（自动）
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	请输入 CloudStream repo.json、plugins.json 或 cloudstreamrepo:// URL。
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	打开附加组件的设置页面；用“附加组件 → 添加附加组件”安装它给出的链接
+(system language, then English)	（系统语言，其次英语）
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	按 IMDb id 查找影片；已下载的文件还会发送其 OpenSubtitles 哈希值
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	你的 mpv 程序构建时未启用 --enable-vapoursynth；请安装支持 VapourSynth 的 mpv 版本以使用 .vpy 滤镜
+Server URL must start with http:// or https://	服务器 URL 必须以 http:// 或 https:// 开头
+(The app hasn't logged anything since it started.)	（应用启动以来尚未记录任何日志。）
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	请妥善保管此文件：其中包含附加组件的配置（附加组件 URL 可能含有 debrid / API 密钥）。保存后仅你的用户可读。
+In the Flatpak, only Documents, Downloads and Videos are writable.	在 Flatpak 中，只有 Documents、Downloads 和 Videos 可写。
+That folder is read-only.	该文件夹为只读。
+skipped: not HTTPS	已跳过：非 HTTPS
+Restore Add-ons	恢复附加组件
+Metadata Provider API Keys	元数据提供方 API 密钥
+Pick %s	选择 %s
+CosmiStream Update	CosmiStream 更新
+Sandbox blocked automatic install on this older build; future updates will install automatically.	在此旧版本上沙盒阻止了自动安装；以后的更新将自动安装。
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s 已下载并通过验证。
+Searching %s add-on for streams... (%s done)	正在 %s 个附加组件中搜索流...（已完成 %s 个）
+Searching %s add-ons for streams... (%s done)	正在 %s 个附加组件中搜索流...（已完成 %s 个）
+%s (dubbed)	%s（配音版）
+%s (subtitles)	%s（字幕版）
+Starting torrent	正在启动种子
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	3 分钟内未下载任何数据。该种子可能没有活跃节点。
+Next in folder  ·  %s of %s	文件夹中的下一个  ·  %s / %s
+Playing while downloading  ·  %s	边下边播  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	支持 MKV、MP4、WebM、AVI、MOV 等；视频旁的字幕会自动加载。也可用 Ctrl+O、拖放或粘贴路径
+●  Auto-join armed  ·  %s	●  自动加入已就绪  ·  %s
+Too many redirects	重定向次数过多
+Restarting download	正在重新开始下载
+Access denied (HTTP %s)	访问被拒绝（HTTP %s）
+The file is no longer available (HTTP %s)	文件已不可用（HTTP %s）
+The server refused the download (HTTP %s)	服务器拒绝了下载（HTTP %s）
+Server error (HTTP %s)	服务器错误（HTTP %s）
+Unexpected response (HTTP %s)	意外的响应（HTTP %s）
+Connection closed early	连接提前关闭
+Torrent could not be added	无法添加种子
+The download hasn't started yet.	下载尚未开始。
+%s  ·  Saved to %s	%s  ·  已保存到 %s
+Downloaded  ·  %s	已下载  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	暂无已完成的下载。在影片页面下载流后，会显示在此处和主页。
+%s featurette	%s 花絮
+%s behind the scenes	%s 幕后
+%s extras	%s 附加内容
+%s featurettes	%s 花絮
+New folder name:	新文件夹名称：
+Couldn't create folder: %s	无法创建文件夹：%s
+IHavenoTV has no player for this title.	IHavenoTV 没有此影片的播放器。
+Couldn't read the video from %s.	无法从 %s 读取视频。
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	此影片位于 Google Drive，需要 yt-dlp（设置 → YouTube）。
+This title plays from %s, which CosmiStream can't play yet.	此作品通过 %s 播放，CosmiStream 暂不支持播放。
+SuperCartoons has no video for this cartoon.	SuperCartoons 没有这部动画的视频。
+The Abyss player returned no MP4 sources.	Abyss 播放器未返回 MP4 来源。
+The Abyss player returned no playable source.	Abyss 播放器未返回可播放的来源。
+Nothing here yet.	这里还没有内容。
+Animated series & films	动画剧集和电影
+Preparing	准备中
+Not signed in to Jellyfin	未登录 Jellyfin
+The file is too large to download	文件过大，无法下载
+Invalid server address	服务器地址无效
+This user isn't allowed to sign in	此用户无权登录
+Access denied by the Jellyfin server	Jellyfin 服务器拒绝访问
+That address doesn't look like a Jellyfin server	该地址看起来不像 Jellyfin 服务器
+The server redirected to %s; use that address instead	服务器重定向到了 %s；请改用该地址
+Jellyfin server error (HTTP %s)	Jellyfin 服务器错误（HTTP %s）
+Server not found. Check the address.	找不到服务器。请检查地址。
+Couldn't connect. Is the server running and reachable from this computer?	无法连接。服务器是否正在运行，且此电脑可以访问？
+Couldn't reach the server. Is this computer on the same network?	无法访问服务器。此电脑是否在同一网络？
+The server didn't respond in time	服务器未及时响应
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	安全连接失败（证书问题？）。局域网服务器可尝试 http://。
+Network error: %s	网络错误：%s
+That server address isn't valid	该服务器地址无效
+The address must start with http:// or https://	地址必须以 http:// 或 https:// 开头
+Don't put a username in the server address	不要在服务器地址中填写用户名
+Unexpected response from the Jellyfin server	Jellyfin 服务器返回了意外的响应
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	此服务器在互联网上使用未加密的 http://：你的密码、访问令牌和观看内容可能被途中任何人读取。如果服务器支持，请使用 https://。
+This item has no playable media on the server	此项目在服务器上没有可播放的媒体
+This download belongs to another Jellyfin server	此下载属于另一个 Jellyfin 服务器
+Genres	类型
+%s unwatched	%s 个未看
+Downloaded to %s, but no application could open it	已下载到 %s，但没有应用程序可以打开它
+Only the access token is saved (owner-only file in %s); the password is never stored	仅保存访问令牌（%s 中仅所有者可读的文件）；绝不保存密码
+Sent once to sign in; never stored	仅在登录时发送一次；绝不保存
+This ZIP does not contain a Kodi addon.xml file	此 ZIP 不包含 Kodi addon.xml 文件
+ZIP file must be between 1 B and 64 MB	ZIP 文件大小必须在 1 B 到 64 MB 之间
+%s did not return a playable stream URL for this item.	%s 没有为此项目返回可播放的流 URL。
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	要在插件沙盒中运行 Kodi 附加组件，必须安装 Python 3（位于 /usr/bin 或 Guix 配置文件中）。
+Live radio stations worldwide (Radio Browser)	全球直播广播电台 (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	在列表中隐藏标记为 [Geo-blocked] 或 [Not 24/7] 的频道
+%s minutes	%s 分钟
+Stop	停止
+Playlist file is too large (> 32 MB)	播放列表文件过大（大于 32 MB）
+Electronic Program Guide (XMLTV EPG)	电子节目指南 (XMLTV EPG)
+Enter an https:// or http:// XMLTV URL.	请输入 https:// 或 http:// 的 XMLTV URL。
+%s — TV Guide	%s — 节目单
+·  ON NOW (%s%)	·  正在播出（%s%）
+Famelack has no %s for %s.	Famelack 在%2$s没有%1$s。
+Playlist URL must start with https:// or http://	播放列表 URL 必须以 https:// 或 http:// 开头
+Add Live Stream URL	添加直播流 URL
+Stream URL must start with http:// or https://	流 URL 必须以 http:// 或 https:// 开头
+Pluto TV isn't available in your region.	你所在地区无法使用 Pluto TV。
+Pluto TV isn't available in your region (%s).	你所在地区（%s）无法使用 Pluto TV。
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	Pluto TV 根据你的网络连接位置判断；CosmiStream 不会更改它。
+No favourites yet.	暂无收藏。
+Click the star on any channel to keep it here.	点击任意频道的星标即可保存在此处。
+%s  ·  Live	%s  ·  直播
+Astro & Cinema	星空与影院
+Black Hole	黑洞
+Milky Way	银河
+Ringed Planet	环状行星
+Classic (Original)	经典（原版）
+Warp Speed	曲速
+Deep Space Radar	深空雷达
+Desert Planet	沙漠行星
+Neon Rain	霓虹雨
+Comic Panels	漫画分格
+Night Signal	暗夜信号
+Web Grid	蛛网格
+Off (Default)	关（默认）
+Disable GLSL upscaling shaders and use standard MPV scaling.	禁用 GLSL 放大着色器，使用标准 MPV 缩放。
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	NVIDIA 官方空间超分与定向锐化器（NVScaler.glsl）；GPU 负载极低，放大清晰。
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	为 NVIDIA RTX 和独立显卡调校的现代 CNN 神经亮度超分器 (ArtCNN C4F32)；比 FSRCNNX 更干净。
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	内置压缩伪影清除和细节恢复的 ArtCNN C4F32 DS 神经超分器。
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	面向中端和笔记本显卡的轻量 ArtCNN C4F16 神经超分器。
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	复刻 Sony XR Clear Image：ArtCNN C4F16 神经重建 + Adaptive-Sharpen 纹理恢复（无光晕）+ 去色带。
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	极致的 Sony XR 风格立体感：FSRCNNX x2 HQ 神经超分器 + Adaptive-Sharpen 微纹理强化 + EWA Lanczos 与去色带。
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	对比度自适应锐化，可在 1:1 原生 1080p/4K 下使用且无光晕。
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	在 1:1 原生分辨率下进行更强的对比度自适应锐化，细节更清晰。
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	用 FSRCNNX 放大低分辨率视频（>1.3 倍），用 AMD CAS 锐化原生 1080p/4K。
+Optimized for most 1080p anime with compression artifacts; light GPU load.	针对大多数带压缩伪影的 1080p 动画优化；GPU 负载低。
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	面向中高端显卡的高质量 Mode A 修复与超分。
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	适用于干净/柔和动画（720p/1080p）的柔和修复，振铃极少。
+High-quality soft restoration for clean anime sources.	适用于干净动画片源的高质量柔和修复。
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	适用于噪点多/低码率动画的放大 + 降噪链；快速预设。
+High-quality upscale + denoise chain for noisy anime sources.	适用于噪点较多动画片源的高质量放大 + 降噪链。
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	神经网络 2 倍亮度超分器 (FSRCNNX 8-0-4-1)，清晰放大实拍画面；GPU 负载轻。
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	面向中高端显卡的高质量神经网络 2 倍亮度超分器 (FSRCNNX 16-0-4-1)。
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	附加组件和 CloudStream 插件在 macOS 沙盒中运行：仅能访问网络，无法访问你的文件、钥匙串或 CosmiStream 的令牌。
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	附加组件和 CloudStream 插件在 Windows AppContainer 中运行：仅能访问互联网，无法访问你的文件或 CosmiStream 的令牌。
+Subtitles loaded:	已加载字幕：
+Subtitles:	字幕：
+Audio:	音频：
+Video:	视频：
+Live TV Channels (%s)	直播电视频道（%s）
+Playback speed ([ / ] to step)	播放速度（按 [ / ] 调节）
+%s seeds	%s 个种子
+%s leechers	%s 个下载者
+Profile %s	用户档案 %s
+Separate %s window	独立的 %s 窗口
+%s trailer	%s 预告片
+Favourite	收藏
+Radio Browser is unreachable	无法连接 Radio Browser
+Neither mpv nor vlc is installed (needed for radio)	未安装 mpv 或 vlc（收听广播需要）
+Previous station	上一个电台
+Next station	下一个电台
+Stop radio	停止广播
+CloudStream plugin did not answer in time	CloudStream 插件未及时响应
+The saved sign-ins are locked: the system keychain didn't give their key	已保存的登录信息已锁定：系统钥匙串未提供其密钥
+Not a Stalker portal	不是 Stalker 门户
+The portal sent no channels for this MAC address	门户未向此 MAC 地址发送任何频道
+The portal gave no address for this channel	门户未提供此频道的地址
+Only http(s) URLs are supported	仅支持 http(s) URL
+Manifest URL must start with https://	清单 URL 必须以 https:// 开头
+Too big for a subtitle file	对字幕文件来说过大
+The night is darkest	夜色最深时
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	来自 Shakespeare Network、National Theatre、OperaVision、Stratford Festival、EuroArts 和土耳其剧院的完整演出
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	输入搜索词，在 YouTube、Dailymotion、Odysee、Bilibili、Mail.ru 和 OK.ru 上查找视频。
+Torrent metadata unavailable	无法获取种子元数据
+Server URL is empty	服务器 URL 为空
+Enter a Simkl Client ID first	请先输入 Simkl 客户端 ID
+Client ID and Access Token are required	需要客户端 ID 和访问令牌
+Simkl rejected the token (HTTP 401)	Simkl 拒绝了令牌 (HTTP 401)
+Enter your MDBList API key	输入你的 MDBList API 密钥
+MDBList rejected the API key (HTTP %s)	MDBList 拒绝了 API 密钥（HTTP %s）
+Enter a MediaTracker Application Token	输入 MediaTracker 应用令牌
+Username and password are required	需要用户名和密码
+Token is required	需要令牌
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	其照片、颜色、媒体库、观看历史、继续观看以及 Trakt / 追踪器登录信息都将从此设备中删除。
+This can't be undone.	此操作无法撤销。
+Couldn't register stremio:// handler:\n%s	无法注册 stremio:// 处理程序：\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nCloudStream 插件和 Kodi 附加组件是在 CosmiStream 内运行的第三方代码。它们可以访问你的账户、设置和文件，并连接任何服务器。\n\n只安装来自你信任来源的附加组件和仓库。
+Couldn't update "%s":\n%s	无法更新“%s”：\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Kodi 仓库（%s）  ·  安装插件即可在 CosmiStream 内浏览和播放
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Kodi 插件（%s）  ·  在 CosmiStream 内播放
+Add-on directory not found for %s. Try reinstalling the ZIP.	未找到 %s 的附加组件目录。请尝试重新安装 ZIP。
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	此附加组件通过自己的本地服务器播放，而 Windows 上的插件沙盒不允许这样做。
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	Kodi 未运行或未安装在 PATH 中。像 %s 这样的 Kodi Python 插件需要 Kodi 的 Python 运行时；应用内原生来源使用 Stremio HTTP 附加组件。
+%s channels  ·  free with ads  ·  Pluto TV	%s 个频道  ·  含广告免费  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	%s 个频道  ·  含广告免费  ·  Pluto TV（%s）
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>你所在地区无法使用 Pluto TV。</b><br>Pluto TV 根据你的网络连接位置判断；CosmiStream 不会更改它。</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>你所在地区（%s）无法使用 Pluto TV。</b><br>Pluto TV 根据你的网络连接位置判断；CosmiStream 不会更改它。</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	CosmiStream 使用 mpv（备用 VLC）播放流，但两者均未找到。\n\n%s，然后重试。
+The stream could not be played (%s).	无法播放该流（%s）。
+The stream could not be played (%s).\n\n%s said:\n%s	无法播放该流（%s）。\n\n%s 的输出：\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	无法播放该流（%s）。\n\n目标：%s\n（远程主机可能拒绝了请求，或返回了不支持的嵌入内容/格式。）
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	请在浏览器中打开的 %s 页面上批准 CosmiStream。当浏览器询问是否打开 CosmiStream 时，点击允许即可完成。\n\n如果没有任何反应，请复制浏览器尝试打开的地址（以 cosmistream:// 开头）并粘贴到此处：
+Opens trakt.tv in your browser; approve CosmiStream there and come back	在浏览器中打开 trakt.tv；在那里批准 CosmiStream 后返回
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	以已看标记导入；在应用中标记为已看会添加到（或从中移除）你的历史
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>浏览器已打开 trakt.tv。请在那里批准 CosmiStream；<br>此窗口会自行关闭。</html>
+Too many wrong PINs. Try again in %s.	PIN 错误次数过多。请在 %s后重试。
+Checking the audio…	正在检查音频…
+Converting %s audio for the TV…	正在为电视转换 %s 音频…
+Couldn't import: %s	无法导入：%s
+Couldn't install ffmpeg: %s	无法安装 ffmpeg：%s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	社区标记的片段；仅发送视频 ID 哈希值的前 4 个字符
+Version %s  ·  %s	版本 %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	已连接  ·  通过 API 密钥同步观看历史和待看列表
+Add to your calendar	添加到你的日历
+Other calendar app	其他日历应用
+No calendar app could be opened.	无法打开日历应用。
+Google Calendar	Google 日历
+Add all upcoming episodes to your calendar	将所有即将播出的剧集添加到你的日历
+The calendar file couldn't be saved there.	无法将日历文件保存到该位置。
+In Google Calendar, import the file you just saved.	在 Google 日历中导入刚刚保存的文件。

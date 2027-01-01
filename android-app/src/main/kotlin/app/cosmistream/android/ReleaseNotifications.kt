@@ -689,14 +689,14 @@ internal object ReleaseNotifications {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannels(listOf(
-            NotificationChannel(ReleaseTexts.CHANNEL_EPISODES, "New episodes", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "New episodes of series you follow"
+            NotificationChannel(ReleaseTexts.CHANNEL_EPISODES, AppI18n.t("New episodes"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = AppI18n.t("New episodes of series you follow")
             },
-            NotificationChannel(ReleaseTexts.CHANNEL_MOVIES, "Movie releases", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Followed movies coming out or out now"
+            NotificationChannel(ReleaseTexts.CHANNEL_MOVIES, AppI18n.t("Movie releases"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = AppI18n.t("Followed movies coming out or out now")
             },
-            NotificationChannel(ReleaseTexts.CHANNEL_TEST, "Test", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Test notifications from Settings"
+            NotificationChannel(ReleaseTexts.CHANNEL_TEST, AppI18n.t("Test"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = AppI18n.t("Test notifications from Settings")
             }
         ))
     }
@@ -708,8 +708,9 @@ internal object ReleaseNotifications {
 
     private fun postBlocking(ctx: Context, p: PushPayload) {
         if (!canPost(ctx)) return
+        AppI18n.ensure(ctx)
         ensureChannels(ctx)
-        val t = ReleaseTexts.of(p, Instant.now(), ZoneId.systemDefault())
+        val t = ReleaseTexts.of(p, Instant.now(), ZoneId.systemDefault(), AppI18n.locale())
         val intent = Intent(ctx, CosmiStreamActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             if (p.kind != PushPayload.TEST) {

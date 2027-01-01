@@ -213,6 +213,16 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.9**
+
+- De Kalender staat nu ook op telefoons en tv’s: de afleveringen van de series die je volgt, maand voor maand
+- Zet alle komende afleveringen, of één, in je eigen agenda; een tv toont een QR-code voor je telefoon
+- Honderden teksten die nog Engels waren zijn vertaald, en veel kleinere fouten zijn opgelost
+- Zoeken in Instellingen vindt ook de opties binnen elke pagina
+- Android TV: aan het einde van een aflevering start je de volgende met de afstandsbediening, en geen melding bedekt
+  het beeld als er geen ondertitels zijn
+- Samsung, LG: Hierna: de volgende aflevering start vanzelf of vraagt het eerst (Instellingen → Afspelen)
+
 **0.7.8**
 
 - Titelpagina's tonen waar je kunt kijken, met de logo's van de diensten; toneelproducties verwijzen naar National

@@ -1,3 +1,17 @@
+0.7.9: der Kalender überall, auch in deinem eigenen
+
+Android, Android TV, PC, Samsung, LG
+- Den Kalender gibt es jetzt auch auf Handys und Fernsehern: die Episoden deiner Serien, Monat für Monat
+- Alle kommenden Episoden oder nur eine zum eigenen Kalender hinzufügen; ein Fernseher zeigt dafür einen QR-Code fürs Handy
+- Hunderte Texte, die noch englisch waren, sind übersetzt, und viele kleinere Fehler sind behoben
+
+Android, Android TV
+- Die Suche in den Einstellungen findet auch die Optionen in den einzelnen Seiten
+- Android TV: Die nächste Episode lässt sich am Ende mit der Fernbedienung starten, und keine Meldung verdeckt das Bild, wenn keine Untertitel gefunden werden
+
+Samsung, LG
+- Als Nächstes: Die nächste Episode startet von selbst oder fragt vorher (Einstellungen → Wiedergabe)
+
 0.7.8: wo zu sehen, ein Design pro Profil, einfachere Trakt-Anmeldung am TV
 
 Android, Android TV, PC

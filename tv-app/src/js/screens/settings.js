@@ -258,6 +258,9 @@
       draw();
       return c.el;
     }
+    add(section(CS.t('Auto-play Next Episode'), CS.t('When an episode ends, the next one starts by itself. Off: you are asked first.'), [
+      subChips('autoNext', ['Off', 'On'], 'auto-next', function (k) { return k === 'On'; }, function (v) { return v === false ? 'Off' : 'On'; })
+    ]));
     add(section(CS.t('Subtitle appearance'), CS.t('Size, color and background of subtitles in the player.'), [
       subPreview.el,
       el('p.set-hint', { text: CS.t('Size') }),
@@ -315,7 +318,7 @@
     // Playback before Streaming in the menu, as in the other apps.
     var ORDER = ['interface', 'themes', 'playback', 'streaming', 'addons', 'about'];
     PAGES.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
-    var menu = el('nav.set-menu', { 'data-group': 'set-menu' });
+    var menu = el('nav.set-menu', { 'data-group': 'set-menu', 'data-remember': '' });
     var menuItems = {};
     function showPage(key) {
       if (lastPage === key && content.firstChild) return;

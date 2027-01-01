@@ -141,6 +141,7 @@
       if (list.length > 1) {
         btns.push(CS.ui.button(CS.t('Remove'), function () {
           CS.store.removeProfile(name);
+          CS.app.rebuildChrome(); // it may have been the active one
           CS.app.closeModal();
           render();
           CS.nav.focusFirst(rowEl.querySelector('.profile-tile.focusable'));

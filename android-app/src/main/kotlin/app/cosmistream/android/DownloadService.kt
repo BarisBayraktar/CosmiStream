@@ -141,38 +141,38 @@ class DownloadService : Service() {
                 val rate = live?.bytesPerSec ?: 0L
                 val eta = DownloadMath.formatEta(DownloadMath.etaSeconds(single.totalBytes, single.doneBytes, rate))
                 b.setContentTitle(single.title + if (single.subtitle.isNotBlank()) " · ${single.subtitle}" else "")
-                b.setContentText(listOfNotNull(
+                b.setContentText(AppI18n.join(listOfNotNull(
                     if (single.totalBytes > 0) "${single.percent}%" else null,
                     live?.stage,
                     if (rate > 0) rateText(rate) else null,
                     eta.takeIf { it.isNotEmpty() }?.let { "$it left" },
                     if (waiting.isNotEmpty()) "${waiting.size} waiting" else null
-                ).joinToString(" · "))
+                )))
                 b.setProgress(100, single.percent, single.totalBytes <= 0)
-                b.addAction(0, "Pause", action(ACTION_PAUSE, single.id))
-                b.addAction(0, "Cancel", action(ACTION_CANCEL, single.id))
+                b.addAction(0, AppI18n.t("Pause"), action(ACTION_PAUSE, single.id))
+                b.addAction(0, AppI18n.t("Cancel"), action(ACTION_CANCEL, single.id))
             }
             running.isNotEmpty() -> {
                 val total = running.sumOf { it.totalBytes.coerceAtLeast(0L) }
                 val done = running.sumOf { it.doneBytes }
                 val rate = running.sumOf { Downloads.live(it.id)?.bytesPerSec ?: 0L }
-                b.setContentTitle("Downloading ${running.size} files")
-                b.setContentText(listOfNotNull(rateText(rate), if (waiting.isNotEmpty()) "${waiting.size} waiting" else null).joinToString(" · "))
+                b.setContentTitle(AppI18n.t("Downloading ${running.size} files"))
+                b.setContentText(AppI18n.join(listOfNotNull(rateText(rate), if (waiting.isNotEmpty()) "${waiting.size} waiting" else null)))
                 b.setProgress(100, if (total > 0) (done * 100 / total).toInt() else 0, total <= 0)
-                b.addAction(0, "Pause all", action(ACTION_PAUSE, null))
+                b.addAction(0, AppI18n.t("Pause all"), action(ACTION_PAUSE, null))
             }
             waiting.isNotEmpty() -> {
-                b.setContentTitle("${waiting.size} download${if (waiting.size == 1) "" else "s"} waiting")
-                b.setContentText(if (waiting.any { it.state == DlState.WAITING_NETWORK }) Downloads.waitingReason() else "Queued")
-                b.addAction(0, "Pause all", action(ACTION_PAUSE, null))
+                b.setContentTitle(AppI18n.t("${waiting.size} download${if (waiting.size == 1) "" else "s"} waiting"))
+                b.setContentText(AppI18n.t(if (waiting.any { it.state == DlState.WAITING_NETWORK }) Downloads.waitingReason() else "Queued"))
+                b.addAction(0, AppI18n.t("Pause all"), action(ACTION_PAUSE, null))
             }
             seeding.isNotEmpty() -> {
                 val up = seeding.sumOf { Downloads.live(it.id)?.uploadBytesPerSec ?: 0L }
-                b.setContentTitle("Seeding ${seeding.size} torrent${if (seeding.size == 1) "" else "s"}")
+                b.setContentTitle(AppI18n.t("Seeding ${seeding.size} torrent${if (seeding.size == 1) "" else "s"}"))
                 b.setContentText("↑ ${rateText(up)}")
-                b.addAction(0, "Stop seeding", action(ACTION_STOP_SEEDING, null))
+                b.addAction(0, AppI18n.t("Stop seeding"), action(ACTION_STOP_SEEDING, null))
             }
-            else -> b.setContentTitle("Downloads")
+            else -> b.setContentTitle(AppI18n.t("Downloads"))
         }
         return b.build()
     }

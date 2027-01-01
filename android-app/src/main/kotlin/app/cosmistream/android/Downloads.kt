@@ -839,12 +839,12 @@ object Downloads {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannels(listOf(
-            NotificationChannel(CHANNEL_PROGRESS, "Download progress", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Ongoing downloads"
+            NotificationChannel(CHANNEL_PROGRESS, AppI18n.t("Download progress"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = AppI18n.t("Ongoing downloads")
                 setShowBadge(false)
             },
-            NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A download finished or failed"
+            NotificationChannel(CHANNEL_DONE, AppI18n.t("Finished downloads"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = AppI18n.t("A download finished or failed")
             }
         ))
     }
@@ -861,7 +861,7 @@ object Downloads {
         val pending = PendingIntent.getActivity(app, notifId(r.id), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(app, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_cosmistream)
-            .setContentTitle(if (failed) "Download failed" else "Downloaded")
+            .setContentTitle(AppI18n.t(if (failed) "Download failed" else "Downloaded"))
             .setContentText(listOf(r.title, r.subtitle).filter { it.isNotBlank() }.joinToString(" · ") +
                 if (failed && r.error != null) " — ${AppI18n.t(r.error)}" else "")
             .apply {

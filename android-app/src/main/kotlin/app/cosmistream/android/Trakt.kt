@@ -475,6 +475,15 @@ internal object Trakt {
 
     fun watchlistBase(ctx: Context): Set<String>? = TraktWatchlistSync.decodeBase(prefs(ctx).getString(KEY_WATCHLIST_BASE, null))
 
+    /**
+     * Forgets what was last synced, for every profile: after the Library was cleared or restored from a backup, titles
+     * missing from it weren't removed one by one, so the next sync joins both lists and takes nothing off Trakt.
+     */
+    fun forgetWatchlistBase(ctx: Context, suffixes: Collection<String>) = synchronized(lock) {
+        for (s in suffixes) ctx.applicationContext.getSharedPreferences("cosmistream_trakt$s", Context.MODE_PRIVATE)
+            .edit().remove(KEY_WATCHLIST_BASE).apply()
+    }
+
     /** After a merge: stores what of [agreed] Trakt really lists (see [TraktWatchlistSync.nextBase]). */
     fun setWatchlistBase(ctx: Context, agreed: Set<String>) = synchronized(lock) {
         val seen = seenWatchlist?.takeIf { it.first == suffix(ctx) }?.second ?: return@synchronized

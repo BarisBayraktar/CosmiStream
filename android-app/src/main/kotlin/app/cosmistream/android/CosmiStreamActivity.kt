@@ -44,7 +44,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -248,7 +247,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var liveSearchQuery: String = ""
     private var liveGroupFilter: String = "All"
 
-    private enum class Tab { HOME, EXPLORE, LIVE_TV, LIBRARY, SETTINGS }
+    private enum class Tab { HOME, EXPLORE, LIBRARY, CALENDAR, LIVE_TV, SETTINGS }
 
     /**
      * A 32-bit process (armeabi-v7a, as on many Allwinner / Amlogic TV boxes even with a 64-bit CPU) or a small Java
@@ -439,6 +438,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val ep = parseEp(item.epCode)
                 setWatchedState(item, ep?.first ?: 0, ep?.second ?: 0, true)
                 watchRecords.removeAll { it.id == item.id }
+                if (item.isSeries && ep != null) advanceSeries(item, ep.first, ep.second)
                 saveWatchRecords()
             } else if (pos >= 0L && dur > 0L) {
                 recordProgress(item, pos, dur)
@@ -737,7 +737,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Rebuilds only the Discover / Library content, keeping the focused control and the page's place. */
     private fun refillTab() {
         val box = rootContainer.findViewWithTag<LinearLayout>(TAG_TAB_CONTENT)
-        if (screenTag != TAG_SHELL || box == null || (activeTab != Tab.EXPLORE && activeTab != Tab.LIBRARY)) {
+        if (screenTag != TAG_SHELL || box == null || (activeTab != Tab.EXPLORE && activeTab != Tab.LIBRARY && activeTab != Tab.CALENDAR)) {
             renderShell()
             return
         }
@@ -755,12 +755,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             rebuildInPlace(box) {
                 box.removeAllViews()
-                if (activeTab == Tab.EXPLORE) buildSearch(box) else buildLibrary(box)
+                when (activeTab) {
+                    Tab.EXPLORE -> buildSearch(box)
+                    Tab.CALENDAR -> buildCalendar(box)
+                    else -> buildLibrary(box)
+                }
             }
         }
         box.post {
             // The control that had focus is gone (or not built yet): the first one of the page takes it.
-            if (box.isFocused) box.getFocusables(View.FOCUS_DOWN).firstOrNull { it !== box }?.requestFocus()
+            if (box.isFocused) {
+                val day = if (activeTab == Tab.CALENDAR) tvLastContentFocus?.get()?.takeIf { isInside(it, box) } else null
+                (day ?: box.getFocusables(View.FOCUS_DOWN).firstOrNull { it !== box })?.requestFocus()
+            }
             box.isFocusable = false
         }
         // The shell kept for Back holds this content now.
@@ -1099,6 +1106,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         return when (uri.host?.lowercase()) {
             "home" -> Tab.HOME
             "library" -> Tab.LIBRARY
+            "calendar" -> Tab.CALENDAR
             "livetv" -> Tab.LIVE_TV
             "discover" -> Tab.EXPLORE
             else -> null
@@ -1152,6 +1160,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val next = playItem.videos
             .filter { (it.season > 0 || season == 0) && (it.season > season || (it.season == season && it.episode > episode)) }
             .minWithOrNull(compareBy<CinemetaVideo>({ it.season }, { it.episode })) ?: return playItem
+        if (!NextEpisode.isReleased(next, System.currentTimeMillis())) return playItem // nothing to play yet
         return playItem.copy(nextEpCode = episodeCode(next.season, next.episode), nextEpTitle = next.title.takeIf { it.isNotBlank() })
     }
 
@@ -1235,15 +1244,18 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Don't keep leeching/seeding (or holding the decoder / Kodi proxy) in the background. Leave the player for its
         // exit screen (details / shell / live TV) so coming back shows a usable UI, not a dead player view.
         // Casting or an external player still reads this stream (relay / loopback torrent): keep it alive.
-        if (!isChangingConfigurations && !pickingDocument && !keepPlayerOnStop && castSession == null) {
-            if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
-            if (mpvPlayer != null || torrentStreamer != null) {
-                val exit = playerExit
-                playerExit = null
-                stopPlayerTick()
-                releasePlayer()
-                exit?.invoke()
-            }
+        if (!isChangingConfigurations) leavePlayerInBackground()
+    }
+
+    private fun leavePlayerInBackground() {
+        if (pickingDocument || keepPlayerOnStop || castSession != null) return
+        if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
+        if (mpvPlayer != null || torrentStreamer != null) {
+            val exit = playerExit
+            playerExit = null
+            stopPlayerTick()
+            releasePlayer()
+            exit?.invoke()
         }
     }
 
@@ -1280,6 +1292,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         Downloads.removeListener(downloadsListener)
         executor.shutdownNow()
         netExecutor.shutdownNow()
+        if (calendarThreads.isInitialized()) calendarExecutor.shutdownNow()
         addonStreamExecutor.shutdownNow()
         filterExecutor.shutdownNow()
         flushTvHomeChannels()
@@ -2621,7 +2634,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun clickable(v: View, onClick: () -> Unit): View {
         v.isFocusable = true
         v.isClickable = true
-        if (v.contentDescription == "Back") v.setOnClickListener { goingBack(onClick) }
+        if (v.contentDescription == AppI18n.t("Back")) v.setOnClickListener { goingBack(onClick) }
         else v.setOnClickListener { onClick() }
         return v
     }
@@ -2904,6 +2917,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         heroItems.size, heroItems.firstOrNull()?.id, libraryIds.size, libraryIds.hashCode(),
         watchRecords.size, watchRecords.sumOf { it.id.hashCode() * 31 + (it.positionMs / 30_000L).toInt() },
         playlistChannels.size, playlistStatus, jellyfin != null, jfHomeState, jfHomeStale, activeProfile, activeTheme.id,
+        if (activeTab == Tab.CALENDAR) calendarIds().toSet() else null,
     )
 
     /** Puts the kept shell back on screen; false when it can't be reused (then the shell is rebuilt). */
@@ -3054,6 +3068,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 Tab.EXPLORE -> buildSearch(tabContent(body))
                 Tab.LIVE_TV -> buildLiveTvSection(body, showBack = false) { activeTab = Tab.HOME; renderShell() }
                 Tab.LIBRARY -> buildLibrary(tabContent(body))
+                Tab.CALENDAR -> { fetchCalendar(); buildCalendar(tabContent(body)) }
                 Tab.SETTINGS -> buildSettings(body)
             }
             if (!tv) {
@@ -3115,7 +3130,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         rootContainer.removeAllViews()
         rootContainer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         refocusKey?.let { place -> findByFocusPlace(root, place, true)?.requestFocus() }
-        if (!wideSettings && (activeTab == Tab.HOME || activeTab == Tab.EXPLORE || activeTab == Tab.LIBRARY)) {
+        if (!wideSettings && (activeTab == Tab.HOME || activeTab == Tab.EXPLORE || activeTab == Tab.LIBRARY || activeTab == Tab.CALENDAR)) {
             shellCache = ShellCache(shellKey, shellGeneration, shellFingerprint(), root, activeShellScroll, backAction,
                 jfHomeSection, jfLibSection, lastHeroViews)
         }
@@ -3220,12 +3235,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         val items = listOf(
             RailEntry("Home", R.drawable.ic_home, Tab.HOME) { switchTab(Tab.HOME) },
             RailEntry("Discover", R.drawable.ic_explore, Tab.EXPLORE) { switchTab(Tab.EXPLORE) },
+            RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
+            RailEntry("Calendar", R.drawable.ic_calendar, Tab.CALENDAR) { switchTab(Tab.CALENDAR) },
             RailEntry("Documentaries", R.drawable.ic_globe, null) { openFreeSite(true) { renderShell() } },
             RailEntry("Theater", R.drawable.ic_theater, null) { renderTheater { renderShell() } },
             RailEntry("Cartoons", R.drawable.ic_palette, null) { openFreeSite(false) { renderShell() } },
             RailEntry("Franchises", R.drawable.ic_cosmos, null) { renderFranchises { renderShell() } },
             RailEntry("Live TV", R.drawable.ic_tv, Tab.LIVE_TV) { switchTab(Tab.LIVE_TV) },
-            RailEntry("Library", R.drawable.ic_library, Tab.LIBRARY) { switchTab(Tab.LIBRARY) },
             RailEntry("Settings", R.drawable.ic_settings, Tab.SETTINGS) { switchTab(Tab.SETTINGS) }
         )
         val ring = if (lightRail) accentColor() else Color.WHITE
@@ -3264,7 +3280,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val iconView = icon(entry.iconRes, 22, if (active) onAccentColor() else railMuted)
             val btn = FrameLayout(this).apply {
                 background = circleBg(active)
-                contentDescription = label
+                contentDescription = AppI18n.t(label)
                 isFocusable = true
                 isClickable = true
                 setOnClickListener { entry.open() }
@@ -3313,6 +3329,11 @@ class CosmiStreamActivity : AppCompatActivity() {
         } else if (tab != activeTab) {
             settingsPage = null
         }
+        if (tab == Tab.CALENDAR) {
+            // Opens on today: a box stays on for weeks, and moving over the days picks them.
+            calendarMonth = java.time.YearMonth.now()
+            calendarPicked = null
+        }
         activeTab = tab
         renderShell()
     }
@@ -3340,10 +3361,14 @@ class CosmiStreamActivity : AppCompatActivity() {
         val items = listOf(
             Triple(Tab.HOME, "Home", R.drawable.ic_home),
             Triple(Tab.EXPLORE, "Discover", R.drawable.ic_explore),
-            Triple(Tab.LIVE_TV, "Live TV", R.drawable.ic_tv),
             Triple(Tab.LIBRARY, "Library", R.drawable.ic_library),
+            Triple(Tab.CALENDAR, "Calendar", R.drawable.ic_calendar),
+            Triple(Tab.LIVE_TV, "Live TV", R.drawable.ic_tv),
             Triple(Tab.SETTINGS, "Settings", R.drawable.ic_settings)
         )
+        // Smaller on a narrow phone, so the whole capsule stays on screen.
+        val cellGap = dp(4)
+        val cellSize = ((screenW() - 2 * dp(16) - 2 * dp(8) - (items.size - 1) * cellGap) / items.size).coerceAtMost(dp(52))
         for ((tab, label, iconRes) in items) {
             val active = tab == activeTab
             val displayLabel = AppI18n.t(label)
@@ -3362,7 +3387,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 addView(icon(iconRes, 24, if (active) onAccentColor() else blend(mutedColor(), textColor(), 0.3f)),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }
-            bar.addView(cell, lp(dp(52), dp(52)) { if (bar.childCount > 0) marginStart = dp(6) })
+            bar.addView(cell, lp(cellSize, cellSize) { if (bar.childCount > 0) marginStart = cellGap })
         }
         wrap.addView(bar, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
         lastBottomNav = wrap
@@ -3375,7 +3400,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val back = icon(R.drawable.ic_back, 24, textColor()).apply {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 background = interactiveBg(Color.TRANSPARENT, 999)
-                contentDescription = "Back"
+                contentDescription = AppI18n.t("Back")
             }
             clickable(back) { onBack() }
             row.addView(back, lp(dp(46), dp(46)) { marginEnd = dp(6) })
@@ -3496,7 +3521,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     box.addView(icon(R.drawable.ic_add, 34, mutedColor()), FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
                 }
                 cell.addView(box, lp(dp(tile), dp(tile)))
-                cell.addView(text(name ?: "New", if (tv) 16f else 15f, if (name != null) textColor() else mutedColor(), if (isCurrent) tfBold else tfMedium).apply {
+                cell.addView(rawText(name ?: AppI18n.t("New"), if (tv) 16f else 15f, if (name != null) textColor() else mutedColor(), if (isCurrent) tfBold else tfMedium).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(10), 0, 0)
                     maxLines = 1
@@ -3530,7 +3555,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = interactiveBg(withAlpha(surfaceColor(), 220), 14)
                 addView(icon(res, 22, if (res == R.drawable.ic_check) accentColor() else textColor()),
                     FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-                contentDescription = desc
+                contentDescription = AppI18n.t(desc)
             }
             clickable(b, onClick)
             applyTvFocusScale(b, 1.06f)
@@ -3968,7 +3993,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val backBtn = icon(R.drawable.ic_back, 24, textColor()).apply {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 background = interactiveBg(Color.TRANSPARENT, 999)
-                contentDescription = "Back"
+                contentDescription = AppI18n.t("Back")
                 clickable(this) { editorReturn() }
                 applyTvFocusScale(this, 1.06f)
             }
@@ -4099,7 +4124,8 @@ class CosmiStreamActivity : AppCompatActivity() {
     private fun confirmDeleteProfile(name: String) {
         AlertDialog.Builder(this)
             .setTitle("Delete $name?")
-            .setMessage("This removes the profile and its photo from this device.")
+            .setMessage(AppI18n.t("Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.") +
+                "\n\n" + AppI18n.t("This can't be undone."))
             .setPositiveButton("Delete") { _, _ ->
                 if (profiles.size <= 1) {
                     Toast.makeText(this, AppI18n.t("At least one profile must remain"), Toast.LENGTH_SHORT).show()
@@ -5019,7 +5045,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     updateHeroLibraryButton(views, it)
                     Toast.makeText(
                         this,
-                        if (it.id in libraryIds) "Added ${it.title} to Library" else "Removed ${it.title} from Library",
+                        AppI18n.fill(if (it.id in libraryIds) "Added {0} to Library" else "Removed {0} from Library", it.title),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -6271,7 +6297,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val chip = hbox().apply {
             background = interactiveBg(if (tv) surfaceColor() else Color.TRANSPARENT, 8, outlineColor())
             setPadding(dp(12), 0, dp(10), 0)
-            contentDescription = "Sort"
+            contentDescription = AppI18n.t("Sort")
         }
         chip.addView(icon(R.drawable.ic_sort, 18, accentColor()), lp(dp(18), dp(18)) { marginEnd = dp(6) })
         chip.addView(text(current, 14f, textColor(), tfMedium))
@@ -6768,6 +6794,359 @@ class CosmiStreamActivity : AppCompatActivity() {
         return ordered
     }
 
+    // region calendar
+
+    private var calendarMonth: java.time.YearMonth = java.time.YearMonth.now()
+    private var calendarPicked: java.time.LocalDate? = null
+    /** Dated episodes by series id; empty for a followed title that turned out not to be a series. */
+    private val calendarShows = java.util.concurrent.ConcurrentHashMap<String, List<CalendarEpisode>>()
+    private val calendarAsked: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    private val calendarPending = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var calendarDrawnAt = 0L
+    private val calendarRefresh = Runnable {
+        // Another page is open over it: the kept tab is built again on Back.
+        if (screenTag == TAG_SHELL && activeTab == Tab.CALENDAR) refillTab() else shellGeneration++
+    }
+    /** When each series was read: a box that runs for days asks again. */
+    private val calendarReadAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Its own threads: a long library must not hold up the details page or the episode lists. */
+    private val calendarThreads = lazy { Executors.newFixedThreadPool(2, BgThreads.factory("cosmistream-calendar")) }
+    private val calendarExecutor by calendarThreads
+
+    /** Followed series, like on the PC: the library, Continue watching and everything with a watched episode. */
+    private fun calendarIds(): List<String> =
+        CalendarCore.ids(libraryIds, continueWatching().map { it.id }, watchedIds)
+            .filter { knownItems[it]?.isSeries != false }
+
+    /** Asks Cinemeta for followed series not read yet; one that couldn't be reached is asked again next time. */
+    private fun fetchCalendar() {
+        val todo = java.util.concurrent.ConcurrentLinkedQueue(calendarIds().filter {
+            System.currentTimeMillis() - (calendarReadAt[it] ?: 0L) > 12 * 3_600_000L && calendarAsked.add(it)
+        })
+        if (todo.isEmpty()) return
+        calendarPending.addAndGet(todo.size)
+        calendarDrawnAt = System.currentTimeMillis()
+        repeat(2) {
+            calendarExecutor.execute {
+                while (!isDestroyed) {
+                    val id = todo.poll() ?: break
+                    runCatching { Cinemeta.meta("series", id, USER_AGENT, cachedUpToMs = 12 * 3_600_000L, revalidate = false) }
+                        .onSuccess { m ->
+                            calendarShows[id] = m?.let { CalendarCore.episodes(it) }.orEmpty()
+                            calendarReadAt[id] = System.currentTimeMillis()
+                        }
+                    calendarAsked.remove(id)
+                    val left = calendarPending.decrementAndGet()
+                    // A redraw every few seconds while the library loads, and one at the end.
+                    val now = System.currentTimeMillis()
+                    if (left == 0 || now - calendarDrawnAt > 3000L) mainHandler.post {
+                        calendarDrawnAt = now
+                        mainHandler.removeCallbacks(calendarRefresh)
+                        mainHandler.postDelayed(calendarRefresh, 150L)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildCalendar(body: LinearLayout) {
+        val tv = isAndroidTv()
+        val ids = calendarIds()
+        val loading = calendarPending.get() > 0
+        val unreachable = !loading && ids.isNotEmpty() && ids.none { calendarShows.containsKey(it) }
+        // On a TV the month's name is the page's heading, and the days get the room.
+        if (!tv || ids.isEmpty() || unreachable) pageHeader(body, "Calendar", showBack = false)
+        if (unreachable) {
+            body.addView(emptyState(R.drawable.ic_calendar, "Calendar", "Couldn't reach Cinemeta"))
+            body.addView(pill("Retry", primary = true) { fetchCalendar(); refillTab() },
+                lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL })
+            return
+        }
+        if (ids.isEmpty()) {
+            body.addView(emptyState(R.drawable.ic_calendar, "Calendar", "Add series to your Library to see their episodes here."))
+            body.addView(pill("Browse series", primary = true) { discoverType = "Series"; switchTab(Tab.EXPLORE) },
+                lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL })
+            return
+        }
+        // TV: everything grows with the screen, whatever size in dp the box gives it.
+        val dm = resources.displayMetrics
+        val scale = if (tv) CalendarCore.tvScale(dm.widthPixels / dm.density, dm.heightPixels / dm.density) else 1f
+        fun sz(n: Int) = (dp(n) * scale).toInt()
+        val locale = AppI18n.locale()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now()
+        val month = calendarMonth
+        val byDay = CalendarCore.byDay(CalendarCore.near(ids.mapNotNull { calendarShows[it] }, month), zone)
+        val cells = HashMap<java.time.LocalDate, FrameLayout>()
+        var picked = CalendarCore.opening(month, calendarPicked, today, byDay.keys)
+
+        // The month between its two arrows.
+        fun go(to: java.time.YearMonth) { calendarMonth = to; calendarPicked = null; refillTab() }
+        /** A box that sends the remote's [dir] to the picked day: the nearest one would be picked instead. */
+        fun toPickedDay(dir: Int) = object : LinearLayout(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? =
+                super.focusSearch(focused, direction).let { found ->
+                    // Something of its own on that side (the episode beside its button) comes first.
+                    if (!tv || direction != dir || found != null && isInside(found, this)) found else cells[picked] ?: found
+                }
+        }
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        fun arrow(res: Int, to: java.time.YearMonth) = icon(res, 24, textColor()).apply {
+            setPadding(sz(10), sz(10), sz(10), sz(10))
+            if (rtl) scaleX = -1f
+            background = interactiveBg(Color.TRANSPARENT, 999)
+            tag = FocusKey(if (to > month) "calendar_next" else "calendar_previous")
+            contentDescription = CalendarCore.monthName(to, locale) + " " + to.year
+            clickable(this) { go(to) }
+        }
+        val head = toPickedDay(View.FOCUS_DOWN).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(arrow(R.drawable.ic_chevron_left, month.minusMonths(1)), lp(sz(44), sz(44)))
+        head.addView(rawText(CalendarCore.monthName(month, locale) + " " + month.year, if (tv) 25f * scale else 18f, textColor(), tfBold).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, if (tv) lp(sz(235), WRAP) else lp(0, WRAP) { weight = 1f })
+        head.addView(arrow(R.drawable.ic_chevron_right, month.plusMonths(1)), lp(sz(44), sz(44)))
+
+        val upcoming = if (loading) emptyList() else
+            CalendarCore.upcoming(ids.mapNotNull { calendarShows[it] }, java.time.Instant.now(), zone)
+        val addAll = if (upcoming.isEmpty()) null else pill("Add to your calendar", primary = false) { addAllToOwnCalendar(upcoming) }.apply {
+            contentDescription = AppI18n.t("Add all upcoming episodes to your calendar")
+            if (tv) textSize = 13f * scale
+            val size = sz(18)
+            getDrawable(R.drawable.ic_calendar_add)?.mutate()?.let {
+                it.setTint(currentTextColor)
+                it.setBounds(0, 0, size, size)
+                setCompoundDrawablesRelative(it, null, null, null)
+                compoundDrawablePadding = sz(7)
+            }
+        }
+
+        val grid = vbox().apply { if (tv) { clipChildren = false; clipToPadding = false } }
+        if (!tv) grid.addView(head, lp(MATCH, WRAP))
+        if (month != java.time.YearMonth.from(today)) {
+            val back = pill("Back to this month", primary = false) { go(java.time.YearMonth.now()) }
+            if (tv) {
+                back.textSize = 13f * scale
+                head.addView(back, lp(WRAP, WRAP) { marginStart = sz(10) })
+            } else grid.addView(back, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+        }
+        if (tv && addAll != null) {
+            head.addView(View(this), lp(0, 1) { weight = 1f })
+            head.addView(addAll, lp(WRAP, WRAP))
+        }
+        grid.addView(hbox().apply {
+            for (n in 1..7) addView(rawText(CalendarCore.weekday(n, locale), if (tv) 14f * scale else 11.5f, mutedColor(), tfMedium).apply {
+                gravity = Gravity.CENTER; maxLines = 1
+            }, lp(0, WRAP) { weight = 1f })
+        }, lp(MATCH, if (tv) sz(20) else WRAP) { topMargin = sz(4); bottomMargin = sz(6) })
+
+        val dayPanel = toPickedDay(if (rtl) View.FOCUS_RIGHT else View.FOCUS_LEFT).apply { orientation = LinearLayout.VERTICAL }
+        fun style(d: java.time.LocalDate) {
+            val cell = cells[d] ?: return
+            val on = d == picked
+            cell.background = rounded(if (on) withAlpha(accentColor(), if (tv && cell.isFocused) 130 else 60) else surfaceColor(), 10,
+                if (on) accentColor() else if (d == today) withAlpha(accentColor(), 150) else null, if (on) 2 else 1)
+        }
+        fun pick(d: java.time.LocalDate) {
+            if (d == picked) return
+            val before = picked
+            picked = d
+            calendarPicked = d
+            style(before); style(d)
+            dayPanel.removeAllViews()
+            fillCalendarDay(dayPanel, d, byDay[d].orEmpty(), zone, loading, scale)
+        }
+        val gap = if (tv) sz(6) else dp(4)
+        val weeks = CalendarCore.weeks(month)
+        // What the month's name, the weekdays and the page's margins leave of the screen.
+        val cellH = if (!tv) dp(62) else CalendarCore.cellHeight(
+            dm.heightPixels - topInset - sz(18) - sz(44) - sz(30) - dp(28), weeks.size, gap, sz(44), sz(100))
+        for (week in weeks) {
+            val line = hbox()
+            week.forEachIndexed { i, d ->
+                val at = lp(0, cellH) { weight = 1f; if (i > 0) marginStart = gap }
+                if (d == null) { line.addView(View(this), at); return@forEachIndexed }
+                val eps = byDay[d].orEmpty()
+                val cell = FrameLayout(this).apply {
+                    tag = FocusKey("calendar_day:$d")
+                    clipToOutline = true
+                    isFocusable = true
+                    isClickable = true
+                    contentDescription = CalendarCore.dayName(d, locale) +
+                        if (eps.isEmpty()) "" else ", " + AppI18n.t(if (eps.size == 1) "1 episode" else "${eps.size} episodes")
+                    setOnClickListener {
+                        pick(d)
+                        // On a remote, OK goes on to the day's episodes.
+                        if (tv) dayPanel.getFocusables(View.FOCUS_DOWN).firstOrNull()?.requestFocus()
+                    }
+                }
+                cells[d] = cell
+                val poster = eps.firstOrNull { it.poster != null }?.poster
+                var art: ImageView? = null
+                if (poster != null) {
+                    art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.6f }
+                    cell.addView(art, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+                    images.load(poster, sz(70), sz(105)) { bmp -> if (bmp != null) art.setImageBitmap(bmp) }
+                }
+                cell.addView(rawText(d.dayOfMonth.toString(), if (tv) 17f * scale else 13f, if (poster != null) Color.WHITE else if (d == today) accentColor() else textColor(),
+                    if (d == today || eps.isNotEmpty()) tfBold else tfRegular).apply {
+                    setPadding(dp(6), dp(5), dp(6), dp(5))
+                    if (poster != null) setShadowLayer(4f, 0f, 1f, Color.BLACK)
+                }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+                if (eps.size > 1) cell.addView(rawText(eps.size.toString(), if (tv) 13f * scale else 10.5f, onAccentColor(), tfBold).apply {
+                    background = rounded(accentColor(), 999)
+                    setPadding(dp(5), dp(1), dp(5), dp(1))
+                }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(4), dp(4)) })
+                style(d)
+                if (tv) {
+                    if (Build.VERSION.SDK_INT >= 26) cell.defaultFocusHighlightEnabled = false
+                    applyTvFocusScale(cell, 1.08f) { has ->
+                        art?.alpha = if (has) 1f else 0.6f
+                        if (has) pick(d)
+                        style(d)
+                    }
+                }
+                line.addView(cell, at)
+            }
+            grid.addView(line, lp(MATCH, WRAP) { bottomMargin = gap })
+        }
+        if (!tv && addAll != null) grid.addView(addAll, lp(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
+        if (loading && !tv) grid.addView(text(if (byDay.isEmpty()) "Loading episodes…" else "Loading more episodes…", 12.5f, mutedColor(), tfRegular).apply {
+            setPadding(dp(4), dp(6), 0, 0)
+        })
+        fillCalendarDay(dayPanel, picked, byDay[picked].orEmpty(), zone, loading, scale)
+
+        if (tv) {
+            // Right from the menu goes to the picked day too.
+            tvLastContentFocus = cells[picked]?.let { java.lang.ref.WeakReference<View>(it) }
+            body.addView(head, lp(MATCH, sz(44)) { setMargins(dp(20), topInset + sz(18), dp(4), 0) })
+        }
+        if (tv || contentWidthPx() >= dp(700)) {
+            val split = hbox().apply {
+                gravity = Gravity.TOP
+                setPadding(dp(20), 0, dp(4), 0)
+                if (tv) { clipChildren = false; clipToPadding = false }
+            }
+            split.addView(grid, lp(0, WRAP) { weight = if (tv) 1.6f else 1.45f })
+            split.addView(dayPanel, lp(0, WRAP) { weight = 1f; marginStart = dp(20) })
+            body.addView(split, lp(MATCH, WRAP))
+        } else {
+            body.addView(grid, lp(MATCH, WRAP) { setMargins(dp(14), 0, dp(14), 0) })
+            body.addView(dayPanel, lp(MATCH, WRAP) { setMargins(dp(14), dp(14), dp(14), 0) })
+        }
+    }
+
+    /** The picked day's name and its episodes; one opens its show at that episode. */
+    private fun fillCalendarDay(panel: LinearLayout, day: java.time.LocalDate, eps: List<CalendarEpisode>, zone: java.time.ZoneId, loading: Boolean,
+                                scale: Float) {
+        // Bigger on a TV, as the days beside it.
+        fun sz(n: Int) = (dp(n) * scale).toInt()
+        val more = if (isAndroidTv()) 2f else 0f
+        fun sp(n: Float) = (n + more) * scale
+        panel.addView(rawText(CalendarCore.dayName(day, AppI18n.locale()), sp(17f), textColor(), tfBold).apply { setPadding(sz(6), sz(10), sz(6), sz(10)) })
+        if (eps.isEmpty()) {
+            panel.addView(text(if (loading) "Loading episodes…" else "No episodes on this day.", sp(14f), mutedColor(), tfRegular).apply {
+                setPadding(dp(6), 0, dp(6), 0)
+            })
+            return
+        }
+        for (e in eps) {
+            val r = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(8), dp(10), dp(8))
+                background = interactiveBg(surfaceColor(), 14)
+            }
+            val still = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = rounded(blend(surfaceColor(), textColor(), 0.08f), 8)
+                clipToOutline = true
+            }
+            r.addView(still, lp(sz(96), sz(54)) { marginEnd = sz(12) })
+            images.load(e.thumbnail ?: e.poster.orEmpty(), sz(96), sz(54)) { bmp ->
+                if (bmp != null) still.setImageBitmap(bmp)
+                // Episodes still to come often have no still yet.
+                else if (e.thumbnail != null && e.poster != null) images.load(e.poster, sz(96), sz(144)) { b -> if (b != null) still.setImageBitmap(b) }
+            }
+            val col = vbox()
+            col.addView(text("S${e.season} E${e.episode}", sp(12f), accentColor(), tfBold))
+            col.addView(rawText(shownTitle(e.showId, e.showTitle), sp(15f), textColor(), tfBold).apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(2), 0, dp(2))
+            })
+            val at = if (e.timeKnown) e.time(zone).let { String.format(Locale.ROOT, "%02d:%02d", it.hour, it.minute) } else AppI18n.t("TBA")
+            val name = calendarEpisodeName(e)
+            col.addView(rawText(listOfNotNull(name, at).joinToString(" · "), sp(12.5f), mutedColor(), tfRegular).apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            })
+            r.addView(col, lp(0, WRAP) { weight = 1f })
+            clickable(r) { openDetailsView(itemForId(e.showId, "series", e.showTitle, e.poster), e.season to e.episode) }
+            if (!e.upcoming(java.time.Instant.now(), zone)) {
+                panel.addView(r, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+                continue
+            }
+            val line = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(r, lp(0, WRAP) { weight = 1f })
+            val add = icon(R.drawable.ic_calendar_add, 24, textColor()).apply {
+                setPadding(sz(11), sz(11), sz(11), sz(11))
+                background = interactiveBg(surfaceColor(), 999)
+                contentDescription = AppI18n.t("Add to your calendar")
+            }
+            clickable(add) {
+                addToOwnCalendar(e, calendarTitle(e))
+            }
+            line.addView(add, lp(sz(46), sz(46)) { marginStart = dp(8) })
+            panel.addView(line, lp(MATCH, WRAP) { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun calendarEpisodeName(e: CalendarEpisode): String? =
+        e.title.takeIf { !AppI18n.isGenericEpisode(it) && !it.equals("TBA", ignoreCase = true) }
+
+    /** An episode's name in the user's own calendar. */
+    private fun calendarTitle(e: CalendarEpisode): String =
+        listOfNotNull(shownTitle(e.showId, e.showTitle) + " S${e.season} E${e.episode}", calendarEpisodeName(e)).joinToString(" · ")
+
+    /** Every episode to come as one calendar file: for the calendar app here, or for the phone that scans the TV's code. */
+    private fun addAllToOwnCalendar(episodes: List<CalendarEpisode>) {
+        val ics = CalendarCore.ics(episodes.map { it to calendarTitle(it) }, java.time.Instant.now())
+        if (isAndroidTv()) {
+            val share = CalendarShare.start(ics)
+            if (share == null) { toast("Connect this TV to your home network first."); return }
+            showLinkAsQr(share.url, "Add all upcoming episodes to your calendar",
+                "Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.", onClose = { share.close() })
+            return
+        }
+        val uri = runCatching {
+            val file = File(cacheDir, "calendar/CosmiStream.ics").apply { parentFile?.mkdirs(); writeText(ics) }
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
+        }.getOrNull()
+        if (uri == null) { toast("No calendar app could be opened."); return }
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/calendar").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (runCatching { startActivity(view) }.isSuccess) return
+        // No app opens calendar files here: it can still be sent or saved.
+        val send = Intent(Intent.ACTION_SEND).setType("text/calendar").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uri)
+        if (runCatching { startActivity(Intent.createChooser(send, null)) }.isFailure) toast("No calendar app could be opened.")
+    }
+
+    /** The calendar app's new event, filled in; Google Calendar's page without one, as a QR code for the phone on a TV. */
+    private fun addToOwnCalendar(e: CalendarEpisode, title: String) {
+        val url = e.googleCalendarUrl(title)
+        if (isAndroidTv()) {
+            showLinkAsQr(url, "Add to your calendar", "Scan with your phone to add this episode to Google Calendar.")
+            return
+        }
+        val begin = e.at.toEpochMilli()
+        val insert = Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+            .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, begin + if (e.timeKnown) 3_600_000L else 86_400_000L)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, !e.timeKnown)
+        if (runCatching { startActivity(insert) }.isFailure) openUrl(url)
+    }
+
+    // endregion
+
     private fun buildLibrary(body: LinearLayout) {
         pageHeader(body, "Library", showBack = false)
         buildLocalSection(body)
@@ -7140,7 +7519,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, "${item.title}$yearPart · cosmistream://media/${item.id}")
             }
-            runCatching { startActivity(Intent.createChooser(share, "Share ${item.title}")) }
+            runCatching { startActivity(Intent.createChooser(share, AppI18n.fill("Share {0}", item.title))) }
         }, actionLp())
         val traktSlot = traktDetailsSlot(actions)
 
@@ -8105,7 +8484,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 // source when it isn't its name (Turkish plugins write "Dublaj" / "Altyazı" there).
                                 val subLangs = subLangsOf[l].orEmpty()
                                 val subsText = when {
-                                    subLangs.isNotEmpty() -> subLangs.joinToString(" · ") { "$it subs" }
+                                    subLangs.isNotEmpty() -> subLangs.joinToString(" · ") { AppI18n.t("$it subs") }
                                     l.subtitles.isNotEmpty() -> "${l.subtitles.size} subs"
                                     else -> null
                                 }
@@ -8335,7 +8714,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     chip.setOnLongClickListener {
                         val allDone = seasonVids.isNotEmpty() && watchedCount >= seasonVids.size
                         setSeasonWatchedState(item, sn, !allDone)
-                        Toast.makeText(this, "$base marked ${if (!allDone) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.fill(if (!allDone) "{0} marked watched" else "{0} marked unwatched", AppI18n.t(base)), Toast.LENGTH_SHORT).show()
                         refreshHeader()
                         renderEpisodes(false)
                         true
@@ -8363,7 +8742,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         onToggleWatched = {
                             val nowWatched = !isWatchedLocallyOrTrakt(item, v.season, v.episode)
                             setWatchedState(item, v.season, v.episode, nowWatched)
-                            Toast.makeText(this, "S${v.season} E${v.episode} marked ${if (nowWatched) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, AppI18n.fill(if (nowWatched) "{0} marked watched" else "{0} marked unwatched", AppI18n.t("S${v.season} E${v.episode}")), Toast.LENGTH_SHORT).show()
                             refreshHeader()
                             renderEpisodes(false)
                         }) {
@@ -8402,7 +8781,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     onToggleWatched = {
                         val nowWatched = !isWatchedLocallyOrTrakt(item, v.season, v.episode)
                         setWatchedState(item, v.season, v.episode, nowWatched)
-                        Toast.makeText(this, "S${v.season} E${v.episode} marked ${if (nowWatched) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppI18n.fill(if (nowWatched) "{0} marked watched" else "{0} marked unwatched", AppI18n.t("S${v.season} E${v.episode}")), Toast.LENGTH_SHORT).show()
                         refreshHeader()
                         renderEpisodes(false)
                     }
@@ -8850,7 +9229,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             background = interactiveBg(withAlpha(blend(bgColor(), surfaceColor(), 0.9f), 235), 999)
             elevation = dpf(3f)
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            contentDescription = "Back"
+            contentDescription = AppI18n.t("Back")
         }
         // Opened from a Documentaries / Cartoons title: Back returns to that screen.
         val siteBack = freeSiteDetailsBack?.takeIf { it.first == item.id }?.second
@@ -9000,7 +9379,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
         }
         col.addView(avatarBox, lp(avatarSize, avatarSize))
-        col.addView(text(cm.name, if (tv) 13.5f else 13f, textColor(), tfMedium).apply {
+        col.addView(rawText(cm.name, if (tv) 13.5f else 13f, textColor(), tfMedium).apply {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -9199,7 +9578,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             topRow.addView(portraitBox, lp(pW, pH))
 
             val metaCol = vbox().apply { setPadding(dp(16), dp(2), 0, 0) }
-            metaCol.addView(text(info.name, if (tv) 32f else 24f, textColor(), tfBlack).apply {
+            metaCol.addView(rawText(info.name, if (tv) 32f else 24f, textColor(), tfBlack).apply {
                 setLineSpacing(0f, 1.05f)
             })
             val facts = buildList {
@@ -9285,7 +9664,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     setMargins(dp(7), dp(7), 0, 0)
                 })
                 card.addView(posterFrame, lp(MATCH, posterH))
-                card.addView(text(cr.title, 13f, textColor(), tfBold).apply {
+                card.addView(rawText(cr.title, 13f, textColor(), tfBold).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(dp(2), dp(7), dp(2), 0)
@@ -9477,7 +9856,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val back = FrameLayout(this).apply {
             background = interactiveBg(Color.argb(135, 0, 0, 0), 999)
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            contentDescription = "Back"
+            contentDescription = AppI18n.t("Back")
         }
         clickable(back) { onBack() }
         root.addView(back, FrameLayout.LayoutParams(dp(46), dp(46)).apply { setMargins(dp(16), topInset + dp(10), 0, 0) })
@@ -9709,7 +10088,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 60))
             }, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM))
         }
-        card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
+        card.contentDescription = AppI18n.t("Episode ${ep.episode}") + ", ${ep.title}" + if (watched) ", " + AppI18n.t("Watched") else ""
         clickable(card, onClick)
         applyTvFocusScale(card, 1.06f) // pops, no ring or glow
         card.setOnLongClickListener { onToggleWatched(); true }
@@ -9750,7 +10129,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             thumb.addView(FrameLayout(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22C55E")) }
                 addView(icon(R.drawable.ic_check, 13, Color.WHITE), FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER))
-                contentDescription = "Watched"
+                contentDescription = AppI18n.t("Watched")
             }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) })
         } else if (epPct in 1..99) {
             thumb.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -9794,11 +10173,11 @@ class CosmiStreamActivity : AppCompatActivity() {
                 icon(R.drawable.ic_check, 18, if (watched) Color.parseColor("#4ADE80") else mutedColor()),
                 FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
             )
-            contentDescription = if (watched) "Watched. Mark episode ${ep.episode} unwatched" else "Mark episode ${ep.episode} watched"
+            contentDescription = AppI18n.t(if (watched) "Watched. Mark episode ${ep.episode} unwatched" else "Mark episode ${ep.episode} watched")
         }
         clickable(watchBtn) { onToggleWatched() }
         card.addView(watchBtn, lp(dp(38), dp(38)) { marginStart = dp(6) })
-        card.contentDescription = "Episode ${ep.episode}, ${ep.title}" + if (watched) ", watched" else ""
+        card.contentDescription = AppI18n.t("Episode ${ep.episode}") + ", ${ep.title}" + if (watched) ", " + AppI18n.t("Watched") else ""
         clickable(card, onClick)
         applyTvFocusScale(card, 1.03f) // TV: the focused episode pops (grows, a little lighter), no ring or glow
         card.setOnLongClickListener { onToggleWatched(); true }
@@ -10060,7 +10439,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val dl = FrameLayout(this).apply {
             background = if (rowTv) popBg(surfaceColor(), 18) else interactiveBg(surfaceColor(), 18)
             addView(icon(R.drawable.ic_download, 22, textColor()), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            contentDescription = "Download"
+            contentDescription = AppI18n.t("Download")
         }
         clickable(dl, onDownload)
         applyTvFocusScale(dl, 1.04f)
@@ -10122,7 +10501,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             return
         }
         val waiting = Downloads.list().firstOrNull()?.state == DlState.WAITING_NETWORK
-        Toast.makeText(this, if (waiting) "Added to Downloads · ${Downloads.waitingReason().lowercase()}" else "Added to Downloads",
+        Toast.makeText(this, if (waiting) AppI18n.join(listOf("Added to Downloads", Downloads.waitingReason())) else "Added to Downloads",
             Toast.LENGTH_SHORT).show()
         askToNotify("dl_notify_asked")
     }
@@ -10716,7 +11095,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         when {
             ud.played -> card.addView(FrameLayout(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accentColor()) }
-                contentDescription = "Watched"
+                contentDescription = AppI18n.t("Watched")
                 addView(icon(R.drawable.ic_check, 14, onAccentColor()), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
             }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
             item.isSeries && ud.unplayedCount > 0 -> card.addView(text(if (ud.unplayedCount > 99) "99+" else ud.unplayedCount.toString(),
@@ -11179,7 +11558,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             seasons.firstOrNull { s -> s.id == seasonId }?.let { season ->
                 val label = if (season.userData.played) "Mark season unwatched" else "Mark season watched"
                 val seasonToggle = pill(label, primary = false) { togglePlayed(season) { toggleViews["season"]?.requestFocus() } }
-                seasonToggle.contentDescription = label
+                seasonToggle.contentDescription = AppI18n.t(label)
                 toggleViews["season"] = seasonToggle
                 episodesSection.addView(seasonToggle, lp(WRAP, WRAP) { setMargins(dp(20), 0, 0, dp(12)) })
             }
@@ -11310,7 +11689,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     togglePlayed(it) { toggleViews["item"]?.requestFocus() }
                 }
                 val circle = (action as LinearLayout).getChildAt(0)
-                circle.contentDescription = if (played) "Watched. Mark as unwatched" else "Mark as watched"
+                circle.contentDescription = AppI18n.t(if (played) "Watched. Mark as unwatched" else "Mark as watched")
                 toggleViews["item"] = circle
                 actionsRow.addView(action, lp(dp(96), WRAP))
                 if (focus) circle.requestFocus()
@@ -11353,7 +11732,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val back = FrameLayout(this).apply {
             background = interactiveBg(Color.argb(120, 0, 0, 0), 999)
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            contentDescription = "Back"
+            contentDescription = AppI18n.t("Back")
         }
         clickable(back) { onBack() }
         root.addView(back, FrameLayout.LayoutParams(dp(46), dp(46)).apply { setMargins(dp(16), topInset + dp(10), 0, 0) })
@@ -11423,13 +11802,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         if (metaRow.childCount > 0) info.addView(metaRow)
         if (ep.overview.isNotBlank()) {
-            info.addView(text(ep.overview, 13f, mutedColor(), tfRegular).apply {
+            info.addView(rawText(ep.overview, 13f, mutedColor(), tfRegular).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             })
         }
         card.addView(info, lp(0, WRAP) { weight = 1f })
-        card.contentDescription = listOfNotNull("Episode ${ep.indexNumber}", ep.name, badge).joinToString(", ")
+        card.contentDescription = listOfNotNull(AppI18n.t("Episode ${ep.indexNumber}"), ep.name, badge).joinToString(", ")
         clickable(card, onClick)
         if (onToggleWatched != null) {
             val played = ep.userData.played
@@ -11437,7 +11816,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = interactiveBg(if (played) withAlpha(accentColor(), 60) else Color.TRANSPARENT, 999,
                     if (played) null else outlineColor())
                 addView(icon(R.drawable.ic_check, 20, if (played) accentColor() else mutedColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-                contentDescription = if (played) "Watched. Mark episode ${ep.indexNumber} unwatched" else "Mark episode ${ep.indexNumber} watched"
+                contentDescription = AppI18n.t(if (played) "Watched. Mark episode ${ep.indexNumber} unwatched" else "Mark episode ${ep.indexNumber} watched")
             }
             clickable(toggle) { onToggleWatched() }
             card.addView(toggle, lp(dp(40), dp(40)) { marginStart = dp(8); gravity = Gravity.CENTER_VERTICAL })
@@ -11481,7 +11860,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             unplayedCount = if (played && item.isSeries) 0 else ud.unplayedCount
         ))
         apply?.invoke(updated)
-        Toast.makeText(this, "${jfDisplayTitle(item)}: marked ${if (played) "watched" else "unwatched"}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppI18n.fill(if (played) "{0} marked watched" else "{0} marked unwatched", jfDisplayTitle(item)), Toast.LENGTH_SHORT).show()
         jfHomeStale = true
         runJf {
             val r = runCatching { c.setPlayed(item.id, played) }
@@ -11737,7 +12116,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         head.addView(cover, lp(coverW, coverW))
         val info = vbox().apply { setPadding(dp(18), dp(4), 0, 0) }
         info.addView(text("ALBUM · JELLYFIN", 12f, highlightColor(), tfBold).apply { letterSpacing = 0.12f })
-        val titleView = text(seed.name, 24f, textColor(), tfBlack).apply { setPadding(0, dp(8), 0, 0); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        val titleView = rawText(seed.name, 24f, textColor(), tfBlack).apply { setPadding(0, dp(8), 0, 0); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
         info.addView(titleView)
         val artistView = text("", 15f, blend(mutedColor(), textColor(), 0.4f), tfMedium).apply { setPadding(0, dp(6), 0, 0) }
         info.addView(artistView)
@@ -11835,7 +12214,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         row.addView(text(number, 14f, mutedColor(), tfMedium).apply { gravity = Gravity.END }, lp(dp(34), WRAP) { marginEnd = dp(14) })
         val col = vbox()
-        col.addView(text(track.name, 15.5f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        col.addView(rawText(track.name, 15.5f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         val artists = track.artists.joinToString(", ")
         if (artists.isNotBlank() && !artists.equals(albumArtist, ignoreCase = true)) {
             col.addView(text(artists, 13f, mutedColor(), tfRegular).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
@@ -11928,7 +12307,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             progressTintList = ColorStateList.valueOf(accentColor())
             thumbTintList = ColorStateList.valueOf(accentColor())
             progressBackgroundTintList = ColorStateList.valueOf(withAlpha(textColor(), 50))
-            contentDescription = "Seek"
+            contentDescription = AppI18n.t("Seek")
         }
         val seekRow = hbox().apply { setPadding(dp(16), dp(14), dp(16), 0) }
         seekRow.addView(posText, lp(dp(52), WRAP))
@@ -11941,7 +12320,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = interactiveBg(if (primary) accentColor() else surfaceColor(), 999)
                 addView(icon(res, iconDp, if (primary) onAccentColor() else textColor()).apply { if (mirror) scaleX = -1f },
                     FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
-                contentDescription = desc
+                contentDescription = AppI18n.t(desc)
             }
         val controlsRow = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)) }
         val prevBtn = circleButton(R.drawable.ic_skip_next, 52, 26, "Previous track", primary = false, mirror = true)
@@ -12201,7 +12580,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val back = FrameLayout(this).apply {
             background = interactiveBg(Color.argb(120, 0, 0, 0), 999)
             addView(icon(R.drawable.ic_back, 24, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            contentDescription = "Back"
+            contentDescription = AppI18n.t("Back")
         }
         clickable(back) { onExit() }
         topBar.addView(back, lp(dp(46), dp(46)))
@@ -12213,7 +12592,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun arrow(res: Int, desc: String, gravity: Int): FrameLayout = FrameLayout(this).apply {
             background = interactiveBg(Color.argb(110, 0, 0, 0), 999)
             addView(icon(res, 28, Color.WHITE), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
-            contentDescription = desc
+            contentDescription = AppI18n.t(desc)
             overlay.addView(this, FrameLayout.LayoutParams(dp(52), dp(52), gravity or Gravity.CENTER_VERTICAL).apply { setMargins(dp(14), 0, dp(14), 0) })
         }
         val prev = arrow(R.drawable.ic_chevron_left, "Previous photo", Gravity.START)
@@ -12740,20 +13119,20 @@ class CosmiStreamActivity : AppCompatActivity() {
                 libSeries -> {
                     ReleaseNotifications.setMuted(this, item.id, !muted)
                     if (muted) ensureNotificationsOn()
-                    Toast.makeText(this, if (muted) "You'll be notified about new episodes of ${item.title}"
-                        else "Muted ${item.title}. It stays in your Library.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, if (muted) AppI18n.fill("You'll be notified about new episodes of {0}", item.title)
+                        else AppI18n.fill("Muted {0}. It stays in your Library.", item.title), Toast.LENGTH_SHORT).show()
                 }
                 explicit -> {
                     ReleaseNotifications.unfollow(this, item.id)
-                    Toast.makeText(this, AppI18n.t("Unfollowed ${item.title}"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppI18n.fill("Unfollowed {0}", item.title), Toast.LENGTH_SHORT).show()
                 }
                 else -> {
                     ReleaseNotifications.follow(this, Follow(item.id, item.stremioType, item.title, item.poster))
                     ensureNotificationsOn()
                     Toast.makeText(this, when {
-                        item.isSeries -> "You'll be notified about new episodes of ${item.title}"
-                        upcoming -> "You'll be notified when ${item.title} comes out"
-                        else -> "Following ${item.title}"
+                        item.isSeries -> AppI18n.fill("You'll be notified about new episodes of {0}", item.title)
+                        upcoming -> AppI18n.fill("You'll be notified when {0} comes out", item.title)
+                        else -> AppI18n.fill("Following {0}", item.title)
                     }, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -12909,10 +13288,10 @@ class CosmiStreamActivity : AppCompatActivity() {
             ReleaseNotifications.Mode.PUSH -> "Your CosmiStream notifier pushes alerts through ${dist?.let { distributorLabel(it) } ?: "your distributor"}, usually within minutes of a release."
             ReleaseNotifications.Mode.LOCAL -> {
                 val last = ReleaseNotifications.localLastRun(ctx)
-                val lastText = if (last > 0) "Last check " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() +
-                    (ReleaseNotifications.localLastResult(ctx)?.let { " · $it" } ?: "") else "First check within the hour"
+                val lastText = if (last > 0) AppI18n.fill("Last check {0}", AppI18n.ago(last)) +
+                    (ReleaseNotifications.localLastResult(ctx)?.let { " · " + AppI18n.join(it.split(" · ")) } ?: "") else AppI18n.t("First check within the hour")
                 val why = if (ReleaseNotifications.isPushConfigured(ctx)) "Push isn't working yet, so" else "No notifier connected:"
-                "$why CosmiStream checks Cinemeta itself about every 6 hours. $lastText."
+                AppI18n.t("$why CosmiStream checks Cinemeta itself about every 6 hours.") + " $lastText."
             }
         }
         rows += row("Mode", modeSub, trailing = valueText(when (mode) {
@@ -13002,7 +13381,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val server = ReleaseNotifications.server(ctx)
             val last = ReleaseNotifications.lastSync(ctx)
             body.addView(group(listOf(
-                row("Notifier", server + if (last > 0) "\nFollows sent " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "",
+                row("Notifier", server + if (last > 0) "\n" + AppI18n.fill("Follows sent {0}", AppI18n.ago(last)) else "",
                     R.drawable.ic_globe),
                 notifyDistributorRow(distributors, configured = true, chosen = data.chosen),
                 row("Reconnect", "Fetch the server key again and re-register this device", R.drawable.ic_sync) {
@@ -13189,15 +13568,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         val registered = ReleaseNotifications.isDistributorRegistered(this)
         val lines = distributors.map { pkg ->
             val tag = when {
-                pkg == chosen && registered -> " ✓ registered"
-                distributors.size > 1 && pkg == chosen -> " ✓ selected"
-                else -> " · detected"
+                pkg == chosen && registered -> " ✓ " + AppI18n.t("registered")
+                distributors.size > 1 && pkg == chosen -> " ✓ " + AppI18n.t("selected")
+                else -> " · " + AppI18n.t("detected")
             }
             distributorLabel(pkg) + tag
         }
-        val hint = if (distributors.size > 1) "\nTap to choose and register a distributor"
-        else if (registered) "\nTap to refresh registration with ${chosen?.let { distributorLabel(it) } ?: "distributor"}"
-        else "\nTap to register CosmiStream with ${chosen?.let { distributorLabel(it) } ?: "distributor"}"
+        val hint = if (distributors.size > 1) "\n" + AppI18n.t("Tap to choose and register a distributor")
+        else if (registered) "\n" + AppI18n.fill("Tap to refresh registration with {0}", chosen?.let { distributorLabel(it) } ?: AppI18n.t("Distributor"))
+        else "\n" + AppI18n.fill("Tap to register CosmiStream with {0}", chosen?.let { distributorLabel(it) } ?: AppI18n.t("Distributor"))
         return row("Distributor", lines.joinToString("\n") + hint, R.drawable.ic_notifications,
             trailing = valueText(chosen?.let { distributorLabel(it) } ?: "")) {
             notifyFormStatus = null
@@ -13374,7 +13753,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             SettingsNavItem(PAGE_PLAYER, R.drawable.ic_play, "playback engine mpv vlc libvlc surround sound hardware accelerated decoding hwdec minimize skip intro recap credits next episode autoplay countdown hdr tone map upscaling glsl shaders nvidia nis artcnn sony reality creation xr clear image anime4k cas fsrcnnx") {
                 val eng = when (prefs.getString("player_engine", "mpv")) { "vlc" -> "VLC"; "justplayer" -> "Just Player"; else -> "mpv" }
                 val shader = MpvShaders.byId(prefs.getString("player_shader_preset", "off"))
-                if (shader.isBypass) "Engine: $eng · skip segments & HDR" else "Engine: $eng · Shader: ${shader.title}"
+                AppI18n.t("Engine") + ": $eng · " + if (shader.isBypass) AppI18n.t("skip segments & HDR") else AppI18n.t("Shader") + ": " + AppI18n.t(shader.title)
             },
             SettingsNavItem(PAGE_STREAMING, R.drawable.ic_globe, "streaming server url online cache size torrent profile soft fast ultra custom transcode mediacodec") {
                 val prof = prefs.getString("streaming_torrent_profile", DEFAULT_TORRENT_PROFILE) ?: DEFAULT_TORRENT_PROFILE
@@ -13479,6 +13858,51 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         settingsPage = page
         if (!swapSettingsPane(page)) renderShell()
+    }
+
+    /** Opens [page] and points at the setting called [title] on it (a result of the settings search). */
+    private fun openSetting(page: String, title: String) {
+        openSettings(page)
+        revealSetting(page, AppI18n.t(title), 15)
+    }
+
+    private fun revealSetting(page: String, shown: String, tries: Int) {
+        val scroll = activeShellScroll ?: return
+        scroll.postDelayed({
+            if (settingsPage != page || activeTab != Tab.SETTINGS || activeShellScroll !== scroll || !scroll.isAttachedToWindow) return@postDelayed
+            val label = findLabel(scroll, shown)
+            // Some pages (Notifications) fill in a moment later.
+            if (label == null) { if (tries > 0) revealSetting(page, shown, tries - 1); return@postDelayed }
+            var target: View = label
+            while (!target.isClickable && target.parent is View && (target.parent as View) !== scroll) target = target.parent as View
+            // A heading or a card that isn't pressed itself: the words with what stands around them.
+            if (!target.isClickable) target = label.parent as? View ?: label
+            if (target.height > scroll.height) target = label
+            val at = android.graphics.Rect()
+            target.getDrawingRect(at)
+            scroll.offsetDescendantRectToMyCoords(target, at)
+            scroll.scrollTo(0, (at.top - scroll.height / 4).coerceAtLeast(0))
+            if (isAndroidTv()) (if (target.isFocusable) target else target.focusSearch(View.FOCUS_DOWN))?.requestFocus()
+            val mark = rounded(withAlpha(accentColor(), 70), 16)
+            mark.setBounds(0, 0, target.width, target.height)
+            val on = target
+            on.overlay.add(mark)
+            android.animation.ValueAnimator.ofInt(255, 0).apply {
+                startDelay = 500L
+                duration = 1_100L
+                addUpdateListener { mark.alpha = it.animatedValue as Int; on.invalidate() }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) { on.overlay.remove(mark) }
+                })
+            }.start()
+        }, 60L)
+    }
+
+    /** The words [shown] on a page, not its large title or a text field. */
+    private fun findLabel(v: View, shown: String): TextView? {
+        if (v is TextView) return v.takeIf { it !is EditText && it.textSize < dp(20) && it.text.toString() == shown && it.isShown }
+        if (v is ViewGroup) for (i in 0 until v.childCount) findLabel(v.getChildAt(i), shown)?.let { return it }
+        return null
     }
 
     private class SettingsPanes(val nav: LinearLayout, val content: LinearLayout, val scroll: ScrollView, var page: String)
@@ -13700,16 +14124,21 @@ class CosmiStreamActivity : AppCompatActivity() {
         container.addView(searchPill, lp(MATCH, dp(44)) { setMargins(hMargin, 0, hMargin, dp(10)) })
 
         fun matchingPages(q: String): List<String> {
-            val words = q.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val words = SettingsIndex.words(q)
             val out = mutableListOf<String>()
             for ((groupName, items) in settingsGroups()) {
                 for (it in items) {
-                    val hay = "${it.page} ${AppI18n.t(it.page)} $groupName ${AppI18n.t(groupName)} ${it.keywords}".lowercase()
-                    if (words.all { w -> w in hay }) out += it.page
+                    val hay = SettingsIndex.fold("${it.page} ${AppI18n.t(it.page)} $groupName ${AppI18n.t(groupName)} ${it.keywords}")
+                    if (words.all { w -> w in hay } || SettingsIndex.matches(it.page, words, AppI18n::t).isNotEmpty()) out += it.page
                 }
             }
             return out
         }
+
+        /** Single settings on [page] the search names, without the ones this build doesn't show. */
+        fun matchingSettings(page: String): List<String> =
+            SettingsIndex.matches(page, SettingsIndex.words(settingsSearchQuery), AppI18n::t)
+                .filter { it != if (BuildConfig.TV_BUILD) "Interface layout" else "TV rendering" }
 
         fun refillNav() {
             navList.removeAllViews()
@@ -13740,11 +14169,22 @@ class CosmiStreamActivity : AppCompatActivity() {
                         styleSettingsNavRow(navRow, item.page == (settingsPage ?: activePage))
                         clickable(navRow) { openSettings(item.page) }
                         navList.addView(navRow, lp(MATCH, WRAP) { setMargins(dp(4), dp(2), dp(4), dp(2)) })
+                        for (title in matchingSettings(item.page)) {
+                            val hit = text(title, 13.5f, textColor(), tfRegular).apply {
+                                setPadding(dp(46), dp(8), dp(14), dp(8))
+                                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                                background = interactiveBg(Color.TRANSPARENT, 999)
+                            }
+                            clickable(hit) { openSetting(item.page, title) }
+                            navList.addView(hit, lp(MATCH, WRAP) { setMargins(dp(4), 0, dp(4), dp(2)) })
+                        }
                     }
                 } else {
-                    val rows = shown.map { item ->
-                        row(item.page, item.subtitle(), item.iconRes, trailing = chevron()) {
+                    val rows = shown.flatMap { item ->
+                        listOf<View>(row(item.page, item.subtitle(), item.iconRes, trailing = chevron()) {
                             openSettings(item.page)
+                        }) + matchingSettings(item.page).map { title ->
+                            row(title) { openSetting(item.page, title) }.apply { setPadding(dp(56), paddingTop, paddingRight, paddingBottom) }
                         }
                     }
                     navList.addView(group(rows, hasIcons = true))
@@ -13768,7 +14208,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         })
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                matchingPages(settingsSearchQuery).firstOrNull()?.let { openSettings(it) }
+                matchingPages(settingsSearchQuery).firstOrNull()?.let { page ->
+                    matchingSettings(page).firstOrNull()?.let { openSetting(page, it) } ?: openSettings(page)
+                }
                 true
             } else false
         }
@@ -14061,7 +14503,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             setPadding(0, dp(6), 0, dp(10))
         }
         header.addView(avatar(activeProfile, 96, ring = true).apply {
-            contentDescription = "Edit profile"
+            contentDescription = AppI18n.t("Edit profile")
             clickable(this) { openProfileEditor(activeProfile) { renderShell() } }
         })
         header.addView(text(activeProfile, 24f, textColor(), tfBold).apply { setPadding(0, dp(14), 0, dp(4)) })
@@ -14907,7 +15349,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 card.addView(thumb, lp(dp(52), dp(52)) { marginEnd = dp(12) })
 
                                 val col = vbox()
-                                col.addView(text(ra.name, 15f, textColor(), tfBold).apply {
+                                col.addView(rawText(ra.name, 15f, textColor(), tfBold).apply {
                                     maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                                 })
                                 val meta = listOfNotNull(
@@ -15208,7 +15650,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                             card.addView(thumb, lp(thumbPx, thumbPx) { marginEnd = dp(12) })
 
                             val col = vbox()
-                            col.addView(text(pi.label, 15f, textColor(), tfBold).apply {
+                            col.addView(rawText(pi.label, 15f, textColor(), tfBold).apply {
                                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                             })
                             val sub = listOfNotNull(
@@ -16012,7 +16454,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         val titleCol = vbox().apply { setPadding(dp(12), 0, dp(6), 0) }
         val headRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        headRow.addView(text(entry.name, 15.5f, textColor(), tfBold).apply {
+        headRow.addView(rawText(entry.name, 15.5f, textColor(), tfBold).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, lp(0, WRAP) { weight = 1f })
         if (entry.version.isNotEmpty()) {
@@ -16181,7 +16623,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(icon(R.drawable.ic_extension, 28, accentColor()), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         }, lp(dp(56), dp(56)))
         val info = vbox().apply { setPadding(dp(14), 0, dp(10), 0) }
-        info.addView(text(addon.name, 17f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        info.addView(rawText(addon.name, 17f, textColor(), tfBold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         val tags = hbox().apply { setPadding(0, dp(6), 0, dp(6)) }
         addon.tags.forEachIndexed { i, t ->
             tags.addView(text(t, 12f, textColor(), tfBold).apply {
@@ -16925,6 +17367,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     .setPositiveButton("Clear") { _, _ ->
                         libraryIds.clear()
                         saveLibrary()
+                        Trakt.forgetWatchlistBase(this, listOf(ProfileData.accountSuffix(this)))
                         ReleaseNotifications.followsChanged(this)
                         renderShell()
                     }
@@ -17859,7 +18302,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val country = iptvCountries.firstOrNull { it.code == code }
         val favs = iptvFavourites().size
         return group(listOf(
-            row("Channels by country", country?.let { "${it.flag} ${it.name} · all countries (iptv-org)" } ?: "All countries (iptv-org)", R.drawable.ic_globe, trailing = chevron()) {
+            row("Channels by country", country?.let { "${it.flag} ${it.name} · " + AppI18n.t("All countries (iptv-org)") } ?: "All countries (iptv-org)", R.drawable.ic_globe, trailing = chevron()) {
                 renderIptvCountries(onBack)
             },
             row("Channels by category", "News, movies, kids, music, sports…", R.drawable.ic_explore, trailing = chevron()) { renderIptvCategories(onBack) },
@@ -18108,7 +18551,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             val star = icon(R.drawable.ic_star, 24, if (on) accentColor() else outlineColor()).apply {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 background = interactiveBg(Color.TRANSPARENT, 999)
-                contentDescription = "Favourite"
+                contentDescription = AppI18n.t("Favourite")
             }
             clickable(star) {
                 on = !on
@@ -18146,7 +18589,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                 status.text = when {
                     all.isEmpty() && url == null -> "No favourites yet: tap the star next to a channel."
                     all.isEmpty() -> status.text
-                    else -> "${shown.size} of ${all.size} channels" + if (url != null && hideFlaky && visible.size < all.size) " · ${all.size - visible.size} geo-blocked / not 24/7 hidden" else ""
+                    else -> AppI18n.join(listOfNotNull("${shown.size} of ${all.size} channels",
+                    if (url != null && hideFlaky && visible.size < all.size) "${all.size - visible.size} geo-blocked / not 24/7 hidden" else null))
                 }
                 val visibleList = shown.take(400)
                 val liveEntries = visibleList.map { c ->
@@ -18299,7 +18743,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun barButton(res: Int, desc: String, onClick: () -> Unit): ImageView = icon(res, 22, textColor()).apply {
             setPadding(dp(9), dp(9), dp(9), dp(9))
             background = interactiveBg(Color.TRANSPARENT, 999)
-            contentDescription = desc
+            contentDescription = AppI18n.t(desc)
             clickable(this, onClick)
         }
         radioBar.addView(barButton(R.drawable.ic_chevron_left, "Previous station") { RadioPlayer.step(-1) }, lp(dp(40), dp(40)))
@@ -18634,7 +19078,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val logoHost = FrameLayout(this)
         logoHost.addView(radioLogo(s0, logoSize, 24), FrameLayout.LayoutParams(MATCH, MATCH))
         body.addView(logoHost, lp(logoSize, logoSize) { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(12) })
-        val name = text(s0.name, 22f, textColor(), tfBold).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(18), dp(24), 0) }
+        val name = rawText(s0.name, 22f, textColor(), tfBold).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(18), dp(24), 0) }
         val now = text("", 15f, mutedColor(), tfRegular).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(8), dp(24), 0) }
         body.addView(name, lp(MATCH, WRAP))
         body.addView(now, lp(MATCH, WRAP))
@@ -18642,7 +19086,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun control(res: Int, desc: String, size: Int, onClick: () -> Unit): ImageView = icon(res, size, textColor()).apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = interactiveBg(raisedColor(), 999)
-            contentDescription = desc
+            contentDescription = AppI18n.t(desc)
             clickable(this, onClick)
         }
         val playBtn = control(R.drawable.ic_pause, "Play / pause", 30) { RadioPlayer.toggle() }
@@ -18879,7 +19323,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val ch = visiblePluto[idx]
                     val (cur, next) = PlutoTv.nowNext(guide[ch.id], now)
                     val sub = listOfNotNull(
-                        cur?.let { "Now: " + it.title + (it.episode?.let { e -> " · $e" } ?: "") },
+                        cur?.let { AppI18n.t("Now") + ": " + it.title + (it.episode?.let { e -> " · $e" } ?: "") },
                         next?.let { "Next: " + it.title }
                     ).joinToString("\n").ifBlank { ch.summary.take(90) }
                     channelRow("${ch.number}  ${ch.name}", sub, ch.logo, null, null) {
@@ -19122,7 +19566,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 // Productions without an IMDb page (Axanar, the Roddenberry Archive), played from where their makers publish them.
                 for (wg in Franchises.watchGroups(fr)) {
                     val watch = wg.hits()
-                    content.addView(sectionTitle(wg.name + " (" + watch.size + ")", "See All") {
+                    content.addView(sectionTitle(AppI18n.t(wg.name) + " (" + watch.size + ")", "See All") {
                         renderFranchiseRow(fr, wg.name, null, watch) { renderFranchise(fr, onExit) }
                     })
                     val cw = dp(if (tv) 260 else 210)
@@ -20255,8 +20699,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         val checking = unknown.any { it.id in metaInFlight }
         if (sorted.isNotEmpty()) {
-            body.addView(sectionTitle((if (theater) "Stage productions" else if (docs) "Documentaries" else "Animation") +
-                " in your Library & history · " + sorted.size))
+            body.addView(sectionTitle(AppI18n.t((if (theater) "Stage productions" else if (docs) "Documentaries" else "Animation") +
+                " in your Library & history") + " · " + sorted.size))
             body.addView(posterGrid(sorted))
         } else if (checking) {
             body.addView(text("Checking your Library & history for genres…", 14f, mutedColor(), tfRegular).apply {
@@ -21133,6 +21577,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     restored.getOrThrow()
                     avatarCache.clear() // restored profile photos
                     loadSavedState()
+                    Trakt.forgetWatchlistBase(this, listOf("") + profiles.map { ProfileData.suffixFor(prefs, it) })
                     csCatalog = null
                     ReleaseNotifications.followsChanged(this)
                     if (kodiToDownload.isNotEmpty()) {
@@ -21359,7 +21804,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 playlistStatus?.takeIf { it.isNotBlank() },
                 liveEpgStatus?.takeIf { it.isNotBlank() }
             )
-            statusLine.text = AppI18n.t(parts.joinToString("  ·  "))
+            statusLine.text = AppI18n.join(parts, "  ·  ")
             statusLine.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
         }
         showStatus()
@@ -21549,7 +21994,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                                 )
                                 setPadding(dp(10), dp(8), dp(10), dp(8))
                                 addView(text(
-                                    XmltvEpg.formatTimeRange(p) + if (airing) "  ·  LIVE" else "",
+                                    XmltvEpg.formatTimeRange(p) + if (airing) "  ·  " + AppI18n.t("LIVE") else "",
                                     11f,
                                     if (airing) accentColor() else mutedColor(),
                                     tfBold
@@ -21593,7 +22038,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     titleRow.addView(rawText(ch.name, 15f, textColor(), tfBold).apply {
                         maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                     }, lp(0, WRAP) { weight = 1f })
-                    titleRow.addView(text("● LIVE", 10f, onAccentColor(), tfBold).apply {
+                    titleRow.addView(rawText("● " + AppI18n.t("LIVE"), 10f, onAccentColor(), tfBold).apply {
                         background = rounded(accentColor(), 6)
                         setPadding(dp(6), dp(2), dp(6), dp(2))
                     }, lp(WRAP, WRAP) { marginStart = dp(8) })
@@ -21607,7 +22052,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                         })
                         info.addView(buildEpgProgressBar(nn.progressPercent), lp(MATCH, dp(4)) { topMargin = dp(5); bottomMargin = dp(4) })
                         nn.next?.let { nxt ->
-                            info.addView(text("Next ${XmltvEpg.formatTime(nxt.startMs)}: ${nxt.title}", 11.5f, mutedColor(), tfRegular).apply {
+                            info.addView(rawText(AppI18n.t("Next") + " ${XmltvEpg.formatTime(nxt.startMs)}: ${nxt.title}", 11.5f, mutedColor(), tfRegular).apply {
                                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                             })
                         }
@@ -22063,7 +22508,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     background = rounded(if (airing) withAlpha(accentColor(), 32) else surfaceColor(), 12, outlineColor(), 1)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     val hdr = XmltvEpg.formatTimeRange(p) +
-                        (if (airing) " · ON NOW (${p.progressPercent(nowMs)}%)" else "") +
+                        (if (airing) " · " + AppI18n.t("ON NOW") + " (${p.progressPercent(nowMs)}%)" else "") +
                         (if (p.category.isNotBlank()) " · ${p.category}" else "")
                     addView(text(hdr, 11.5f, if (airing) textColor() else mutedColor(), tfBold))
                     val fullTitle = if (p.subTitle.isNotBlank()) "${p.title} — ${p.subTitle}" else p.title
@@ -22258,7 +22703,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     playlistChannels = parsed
                     playlistStatus = if (parsed.isEmpty()) "No channels found in $name." else "${parsed.size} channels from $name"
                     if (parsed.size >= M3U_MAX_CHANNELS) {
-                        playlistStatus = playlistStatus.orEmpty() + " (playlist truncated to the first $M3U_MAX_CHANNELS)"
+                        playlistStatus = playlistStatus.orEmpty() + " " + AppI18n.t("(playlist truncated to the first $M3U_MAX_CHANNELS)")
                         toast("Playlist has more than $M3U_MAX_CHANNELS channels; only the first $M3U_MAX_CHANNELS were loaded.")
                     }
                     maybeAutoLoadM3uEpg(text, onDone)
@@ -22434,7 +22879,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     background = interactiveBg(surfaceColor(), 12, outlineColor())
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     addView(vbox().apply {
-                        addView(text(j.title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                        addView(rawText(j.title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                         addView(text(state, 12.5f, if (j.state == Recorder.State.FAILED) Color.rgb(0xE5, 0x48, 0x4D) else mutedColor(), tfRegular))
                     }, lp(0, WRAP) { weight = 1f })
                     if (action.isNotEmpty()) addView(text(AppI18n.t(action), 13.5f, accentColor(), tfBold).apply { setPadding(dp(10), 0, 0, 0) })
@@ -22468,7 +22913,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     background = interactiveBg(surfaceColor(), 12, outlineColor())
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     addView(vbox().apply {
-                        addView(text(title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                        addView(rawText(title, 14f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                         addView(text("${r.bytes / (1024 * 1024)} MB", 12.5f, mutedColor(), tfRegular))
                     }, lp(0, WRAP) { weight = 1f })
                     addView(text(AppI18n.t("Play"), 13.5f, accentColor(), tfBold).apply { setPadding(dp(10), 0, 0, 0) })
@@ -22661,7 +23106,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     playlistLoadedFrom = url
                     playlistStatus = if (parsed.isEmpty()) "No channels found in that playlist." else "${parsed.size} channels loaded"
                     if (parsed.size >= M3U_MAX_CHANNELS) {
-                        playlistStatus = playlistStatus.orEmpty() + " (playlist truncated to the first $M3U_MAX_CHANNELS)"
+                        playlistStatus = playlistStatus.orEmpty() + " " + AppI18n.t("(playlist truncated to the first $M3U_MAX_CHANNELS)")
                         toast("Playlist has more than $M3U_MAX_CHANNELS channels; only the first $M3U_MAX_CHANNELS were loaded.")
                     }
                     maybeAutoLoadM3uEpg(rawText, onDone)
@@ -23658,7 +24103,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         letterSpacing = 0.05f
         background = interactiveBg(accentColor(), 999)
         setPadding(dp(11), dp(5), dp(11), dp(5))
-        contentDescription = "Jump to live"
+        contentDescription = AppI18n.t("Jump to live")
     }
 
     private fun playerBadge(label: String, color: Int, fill: Int, spacing: Float, shown: Boolean): TextView =
@@ -23956,7 +24401,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val back = FrameLayout(this).apply {
             background = interactiveBg(dimBg, 999, if (tvPlayer) withAlpha(white, 36) else null)
             addView(icon(R.drawable.ic_back, 22, white), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            contentDescription = "Back"
+            contentDescription = AppI18n.t("Back")
         }
         clickable(back) { onExit() }
         applyTvFocusScale(back, 1.08f)
@@ -23998,7 +24443,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     icon(res, iconDp, if (primary) onAccentColor() else white).apply { if (mirror) scaleX = -1f },
                     FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER)
                 )
-                contentDescription = desc
+                contentDescription = AppI18n.t(desc)
                 layoutParams = lp(dp(sizeDp), dp(sizeDp))
                 applyTvFocusScale(this, 1.08f)
             }
@@ -24047,7 +24492,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             secondaryProgressTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 120))
             progressBackgroundTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 56))
             isFocusable = true
-            contentDescription = "Seek"
+            contentDescription = AppI18n.t("Seek")
             if (tvPlayer) {
                 setOnFocusChangeListener { _, hasFocus ->
                     seekRow.background = if (hasFocus) seekRowFocusedBg else seekRowIdleBg
@@ -24069,7 +24514,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(text(label, 13.5f, white, tfBold))
             isFocusable = true
             isClickable = true
-            contentDescription = label
+            contentDescription = AppI18n.t(label)
             applyTvFocusScale(this, 1.04f)
         }
 
@@ -24111,19 +24556,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         val hasLiveList = liveChannels != null && liveChannels.size > 1 && liveIndex in liveChannels.indices
         val prevChChip = chip("‹ Prev CH").apply {
             visibility = if (hasLiveList) View.VISIBLE else View.GONE
-            contentDescription = "Previous channel"
+            contentDescription = AppI18n.t("Previous channel")
         }
         val channelsChip = chip("Channels").apply {
             visibility = if (liveChannels != null && liveChannels.isNotEmpty()) View.VISIBLE else View.GONE
-            contentDescription = "Browse and switch channels"
+            contentDescription = AppI18n.t("Browse and switch channels")
         }
         val nextChChip = chip("Next CH ›").apply {
             visibility = if (hasLiveList) View.VISIBLE else View.GONE
-            contentDescription = "Next channel"
+            contentDescription = AppI18n.t("Next channel")
         }
         val qualityChip = chip("Quality").apply {
             visibility = if (jellyfin != null) View.VISIBLE else View.GONE
-            contentDescription = "Streaming quality"
+            contentDescription = AppI18n.t("Streaming quality")
         }
         val peersBars = SignalBarsView(this).apply { activeColor = white }
         val peersText = text("Connecting…", 13.5f, white, tfBold)
@@ -24134,7 +24579,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             addView(peersText)
             isFocusable = true
             isClickable = true
-            contentDescription = "Torrent health"
+            contentDescription = AppI18n.t("Torrent health")
             visibility = if (torrent?.infoHash != null) View.VISIBLE else View.GONE
         }
         // Another episode, or the same one from another source, without leaving the player.
@@ -24268,14 +24713,14 @@ class CosmiStreamActivity : AppCompatActivity() {
             healthProgress.progress = ((st?.progress ?: 0f) * 1000).toInt()
             val rows = ArrayList<Pair<String, String>>()
             if (st != null) {
-                rows += "Connected" to "${st.peers} peers · ${st.seeds} seeds"
-                rows += "Swarm" to if (st.swarmSeeds < 0) "? seeds · ? leechers"
-                    else "${st.swarmSeeds} seeds · ${(st.swarmPeers - st.swarmSeeds).coerceAtLeast(0)} leechers"
+                rows += "Connected" to AppI18n.join(listOf("${st.peers} peers", "${st.seeds} seeds"))
+                rows += "Swarm" to if (st.swarmSeeds < 0) AppI18n.join(listOf("? seeds", "? leechers"))
+                    else AppI18n.join(listOf("${st.swarmSeeds} seeds", "${(st.swarmPeers - st.swarmSeeds).coerceAtLeast(0)} leechers"))
                 rows += "Download" to formatRate(st.downloadBytesPerSec)
                 rows += "Upload" to formatRate(st.uploadBytesPerSec)
                 if (st.totalBytes > 0L) rows += "Downloaded" to "${AppI18n.num(st.progress * 100.0, 1)}% of ${formatBytes(st.totalBytes)}"
                 rows += "Start buffer" to "${if (st.stage == "Streaming") 100 else st.bufferedPercent}%"
-                rows += "Availability" to if (st.availability >= 0f) AppI18n.num(st.availability.toDouble(), 2) + " copies" else "unknown"
+                rows += "Availability" to if (st.availability >= 0f) AppI18n.t(AppI18n.num(st.availability.toDouble(), 2) + " copies") else "unknown"
                 rows += "State" to AppI18n.t(if (st.state.isEmpty()) st.stage else TorrentHealth.state(st.state))
             }
             torrentFile?.let { rows += "File" to it }
@@ -24284,7 +24729,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             rows += "Seekable" to if (!player.fileLoaded) "—" else if (player.durationMs > 0L) "yes" else "no"
             val v = player.tracks.firstOrNull { it.type == "video" && it.selected }
             v?.detail()?.takeIf { it.isNotEmpty() }?.let { rows += "Video" to it }
-            v?.dolbyVision?.let { (profile, level) -> rows += "Dolby Vision" to "Profile $profile" + if (level > 0) " · level $level" else "" }
+            v?.dolbyVision?.let { (profile, level) -> rows += "Dolby Vision" to AppI18n.join(listOfNotNull("Profile $profile", if (level > 0) "level $level" else null)) }
             if (v != null) TorrentHealth.hdr(player.picture, v.dolbyVision != null)?.let { rows += "HDR" to it }
             player.tracks.firstOrNull { it.type == "audio" && it.selected }?.let { a ->
                 rows += "Audio" to listOfNotNull(StreamLanguages.languageName(a.lang), a.detail().ifEmpty { null }).ifEmpty { listOf(a.label()) }.joinToString(" · ")
@@ -24457,15 +24902,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             renderSheet(-1)
         }
 
+        /** A subtitle (or Off) picked by hand: auto-load keeps out of it. Set below. */
+        var onSubtitlePicked: () -> Unit = {}
         fun trackRows(type: String, allowOff: Boolean): List<SheetRow> {
             val list = player.tracks.filter { it.type == type }
             val rows = ArrayList<SheetRow>()
             if (allowOff) rows += SheetRow("Off", selected = list.none { it.selected }) {
+                if (type == "sub") onSubtitlePicked()
                 player.selectTrack(type, null)
                 if (memoryId != null) TrackMemory.put(LastSources.open(this), activeProfile, memoryId, type, TrackPick(off = true))
             }
             list.forEach { t ->
                 rows += SheetRow(t.label(), t.detail(), t.selected) {
+                    if (type == "sub") onSubtitlePicked()
                     player.selectTrack(type, t.id)
                     if (memoryId != null && type != "video") TrackMemory.put(LastSources.open(this), activeProfile, memoryId, type, TrackMemory.of(t))
                 }
@@ -24482,6 +24931,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
         var extras = newExtras()
         playerExtrasRelease = { extras.onRelease() }
+        onSubtitlePicked = { extras.viewerPicked() }
         clickable(subsChip) {
             openSheet("Subtitles", subsChip) {
                 trackRows("sub", allowOff = true) + extras.rows() + SheetRow("Add subtitle file…", "SRT, ASS or VTT from this device") {
@@ -24839,6 +25289,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         var upNextTitle: TextView? = null
         var upNextSub: TextView? = null
         var playNextPill: View? = null
+        var upNextTakesFocus = false
         var dock: LinearLayout? = null
 
         // Next / previous (remote keys and the MediaSession): the channel, else the episode. Set further down.
@@ -24879,8 +25330,28 @@ class CosmiStreamActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_MEDIA_REWIND -> { remoteSeek(-1, e.repeatCount, LONG_SEEK_MS); showControls(null); return@handler true }
             }
             if (sheet.visibility == View.VISIBLE || errorBox.visibility == View.VISIBLE) return@handler false
-            // The up-next card has its own buttons: plain focus navigation.
-            if (!controlsVisible && upNextCard?.visibility == View.VISIBLE) return@handler false
+            // The up-next card has its own buttons: plain focus navigation once one of them has the focus.
+            val nextUp = upNextCard
+            if (!controlsVisible && nextUp != null && nextUp.visibility == View.VISIBLE) {
+                if (!tvPlayer || nextUp.hasFocus()) return@handler false
+                if (!upNextTakesFocus) {
+                    // Auto-play is off and the episode still runs: the remote keeps driving playback, Up / Down go to the card.
+                    if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP || e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        playNextPill?.requestFocus()
+                        return@handler true
+                    }
+                } else when (e.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        if (e.repeatCount == 0) playNextPill?.performClick()
+                        return@handler true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        playNextPill?.requestFocus()
+                        return@handler true
+                    }
+                    else -> return@handler false
+                }
+            }
             if (controlsVisible) {
                 // Normal focus navigation; just keep the controls up.
                 if (e.keyCode != KeyEvent.KEYCODE_BACK) {
@@ -24930,7 +25401,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         fun jfRefreshBadge() {
             val jf = jellyfin ?: return
             jfBadge.visibility = if (jf.transcoding) View.VISIBLE else View.GONE
-            jfBadge.text = if (jf.maxBitrate != null) "TRANSCODING · ${jfQualityLabel(jf.maxBitrate)}" else "TRANSCODING"
+            jfBadge.text = if (jf.maxBitrate != null) AppI18n.join(listOf("TRANSCODING", jfQualityLabel(jf.maxBitrate))) else AppI18n.t("TRANSCODING")
             (qualityChip.getChildAt(0) as TextView).text = if (jf.maxBitrate == null) "Quality" else jfQualityLabel(jf.maxBitrate)
         }
 
@@ -25281,6 +25752,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         var skipCtrl: SkipController? = null
         var nextCtrl: NextEpisodeController? = null
         var segmentsLoaded = false
+        // The controls made way for the up-next card once at the end; opened again after that, they stay.
+        var endHandled = false
         // Jellyfin episodes: the next episode (fetched below) and how to start it.
         var jfNextEp: JfItem? = null
         var jfNextStarting = false
@@ -25393,7 +25866,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     jfNextStarting = true
                     nc.cancel()
                     card.visibility = View.GONE
-                    Toast.makeText(this, "Starting ${listOf(jfEpLabel(next), next.name).filter { it.isNotBlank() }.joinToString(" · ")}…",
+                    Toast.makeText(this, AppI18n.fill("Starting {0}…", listOf(jfEpLabel(next), next.name).filter { it.isNotBlank() }.joinToString(" · ")),
                         Toast.LENGTH_SHORT).show()
                     val resume = if (!next.userData.played && next.userData.positionMs >= 5_000L) next.userData.positionMs else 0L
                     // The old episode is reported stopped when the new player replaces this one (releasePlayer).
@@ -25675,7 +26148,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                     val cacheEnd = player.bufferedToMs.coerceAtLeast(pos)
                     val behindMs = (cacheEnd - pos).coerceAtLeast(0L)
                     if (isLiveNow) {
-                        showText(liveBadge, if (player.paused || behindMs >= 5_000L) "● GO LIVE (−${formatTime(behindMs)})" else "● LIVE")
+                        showText(liveBadge, if (player.paused || behindMs >= 5_000L) "● " + AppI18n.t("GO LIVE") + " (−${formatTime(behindMs)})" else "● " + AppI18n.t("LIVE"))
                     }
                     if (player.fileLoaded && cacheEnd > 2_000L) {
                         seekBar.isEnabled = true
@@ -25736,12 +26209,26 @@ class CosmiStreamActivity : AppCompatActivity() {
                         skipView.visibility = View.GONE
                     }
                     if (player.fileLoaded && dur > 0L) {
-                        when (val n = nc.evaluate(pos, dur, sc.creditsStartMs(), pos)) {
+                        // The last position reported is often a little before the end: a finished file counts as the end.
+                        // Far from the end it is a stream that broke off, not a finished episode.
+                        val finished = player.eofReached && (dur - pos < 60_000L || pos >= dur * 9 / 10)
+                        val at = if (finished) maxOf(pos, dur) else pos
+                        if (!player.eofReached) endHandled = false
+                        when (val n = nc.evaluate(at, dur, sc.creditsStartMs(), at)) {
                             is NextEpisodeOverlayState.UpNext -> {
                                 showText(upNextTitle!!, n.next.displayTitle())
                                 showText(upNextSub!!, if (jfNextStarting) "Starting…" else n.secondsRemaining?.let { "Playing in ${it}s" } ?: "Ready")
-                                if (card.visibility != View.VISIBLE && !controlsVisible) playNextPill?.requestFocus()
                                 card.visibility = View.VISIBLE
+                                upNextTakesFocus = player.eofReached || n.secondsRemaining != null
+                                if (tvPlayer && sheet.visibility != View.VISIBLE && errorBox.visibility != View.VISIBLE) {
+                                    // mpv pauses at the end, and paused controls stay up: they would keep the remote off the card.
+                                    if (player.eofReached && controlsVisible && !endHandled) hideNow()
+                                    if (player.eofReached) endHandled = true
+                                    // After the layout pass: a button without a size yet can't take the focus.
+                                    if (upNextTakesFocus && !controlsVisible && !card.hasFocus()) card.post {
+                                        if (card.visibility == View.VISIBLE && !controlsVisible) playNextPill?.requestFocus()
+                                    }
+                                }
                                 skipView.visibility = View.GONE
                             }
                             is NextEpisodeOverlayState.TriggerPlay -> {
@@ -25794,6 +26281,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         rootContainer.removeAllViews()
         rootContainer.addView(stage)
         showControls(playBtn)
+        if (inPipMode()) playerPipChanged?.invoke(true) // the next episode started in the small window: no controls over it
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -26131,10 +26619,10 @@ class CosmiStreamActivity : AppCompatActivity() {
                 }, lp(dp(40), dp(40)) { marginEnd = dp(12) })
                 addView(vbox().apply {
                     addView(text("Watch Together · ${active.room}", 18f, textColor(), tfBold))
-                    addView(text("Server: ${active.serverDisplay}", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
+                    addView(text(AppI18n.t("Server") + ": ${active.serverDisplay}", 12.5f, mutedColor(), tfRegular).apply { setPadding(0, dp(2), 0, 0) })
                 }, lp(0, WRAP) { weight = 1f })
             })
-            body.addView(text("Watching (${mems.size}): ${mems.joinToString(", ")}", 14f, textColor(), tfMedium).apply {
+            body.addView(text(AppI18n.t("Watching") + " (${mems.size}): ${mems.joinToString(", ")}", 14f, textColor(), tfMedium).apply {
                 background = rounded(raisedColor(), 14, pal.divider, 1)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
             }, lp(MATCH, WRAP) { topMargin = dp(14) })
@@ -26621,6 +27109,8 @@ class CosmiStreamActivity : AppCompatActivity() {
                         if (castSession === s) {
                             Toast.makeText(this, msg ?: AppI18n.t("Casting finished"), Toast.LENGTH_SHORT).show()
                             stopCasting(sendStop = false)
+                            // onStop kept the player for the cast; nobody is looking at it now.
+                            if (stoppedByLifecycle && !isDestroyed) leavePlayerInBackground()
                         }
                     }
                 }
@@ -26958,9 +27448,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Play this link?")
             .setMessage(
-                "Another app asked CosmiStream to play a video from:\n\n$host\n\n" +
-                    (if (insecure) "This link is not encrypted (http).\n\n" else "") +
-                    "Only continue if you trust this source. The server will see your IP address."
+                AppI18n.t("Another app asked CosmiStream to play a video from:") + "\n\n$host\n\n" +
+                    (if (insecure) AppI18n.t("This link is not encrypted (http).") + "\n\n" else "") +
+                    AppI18n.t("Only continue if you trust this source. The server will see your IP address.")
             )
             .setPositiveButton("Play") { _, _ -> openLocalMedia(uri, false) }
             .setNegativeButton("Cancel", null)
@@ -27065,7 +27555,7 @@ class CosmiStreamActivity : AppCompatActivity() {
     /** Library: Open file / Downloads actions and the Recent files list. */
     private fun buildLocalSection(body: LinearLayout) {
         val actions = hbox().apply { setPadding(dp(20), dp(2), dp(20), dp(6)) }
-        actions.addView(pill("Open file", primary = false) { pickVideoFile() }.apply { contentDescription = "Open a video file" })
+        actions.addView(pill("Open file", primary = false) { pickVideoFile() }.apply { contentDescription = AppI18n.t("Open a video file") })
         val active = Downloads.list().count { it.state.isActive }
         if (downloadsAvailable()) actions.addView(pill(if (active > 0) "Downloads · $active" else "Downloads", primary = false) {
             renderDownloads { renderShell() }
@@ -27091,17 +27581,17 @@ class CosmiStreamActivity : AppCompatActivity() {
             }
             row.addView(iconTile(R.drawable.ic_movie, 40))
             val col = vbox().apply { setPadding(dp(14), 0, dp(8), 0) }
-            col.addView(text(rf.name, 15.5f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE })
+            col.addView(rawText(rf.name, 15.5f, textColor(), tfMedium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE })
             val where = if (rf.uri.startsWith("http")) (Uri.parse(rf.uri).host ?: "Link") else "Local file"
             val detail = if (rf.resumeMs > 0L) "Resume at ${formatTime(rf.resumeMs)} · ${rf.percent}% · $where" else where
             col.addView(text(detail, 13f, mutedColor(), tfRegular).apply { setPadding(0, dp(3), 0, 0) })
             row.addView(col, lp(0, WRAP) { weight = 1f })
             clickable(row) { openLocalMedia(Uri.parse(rf.uri), rf.persisted) }
-            row.contentDescription = "Play ${rf.name}"
+            row.contentDescription = AppI18n.t("Play") + " " + rf.name
             val remove = FrameLayout(this).apply {
                 background = interactiveBg(Color.TRANSPARENT, 999)
                 addView(icon(R.drawable.ic_close, 20, mutedColor()), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-                contentDescription = "Remove ${rf.name} from recent files"
+                contentDescription = AppI18n.fill("Remove {0} from recent files", rf.name)
             }
             clickable(remove) {
                 saveRecent(RecentFiles.remove(recentFiles, rf.uri))
@@ -27120,7 +27610,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val active = all.count { it.state.isActive }
         val done = all.count { it.state == DlState.COMPLETED }
         return when {
-            active > 0 -> "$active in progress" + if (done > 0) " · $done downloaded" else ""
+            active > 0 -> AppI18n.join(listOfNotNull("$active in progress", if (done > 0) "$done downloaded" else null))
             done > 0 -> "$done downloaded"
             else -> if (Downloads.wifiOnly()) "Wi-Fi only" else "Any network"
         }
@@ -27174,7 +27664,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 if (r.exportedUri != null) parts += "in Movies"
             }
         }
-        return parts.joinToString(" · ")
+        return AppI18n.join(parts)
     }
 
     /**
@@ -27220,7 +27710,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 background = rounded(surfaceColor(), 18)
                 setPadding(dp(16), dp(14), dp(16), dp(12))
             }
-            card.addView(text(r.title, 16f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            card.addView(rawText(r.title, 16f, textColor(), tfBold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
             val meta = listOf(r.subtitle, r.source, if (r.isTorrent) "Torrent" else (r.fileName ?: "")).filter { it.isNotBlank() }.joinToString(" · ")
             if (meta.isNotEmpty()) card.addView(text(meta, 13f, mutedColor(), tfRegular).apply {
                 setPadding(0, dp(3), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
@@ -27313,7 +27803,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         val finished = r.state == DlState.COMPLETED
         val (title, message, button) = when {
             r.exportedUri != null -> Triple("Remove from Downloads?", "The file stays in your Movies folder.", "Remove")
-            finished -> Triple("Delete download?", "\"${r.title}\" is deleted from this device.", "Delete")
+            finished -> Triple("Delete download?", AppI18n.fill("\"{0}\" is deleted from this device.", r.title), "Delete")
             else -> Triple("Cancel download?", "What has been downloaded so far is deleted.", "Cancel download")
         }
         AlertDialog.Builder(this)
@@ -27326,7 +27816,7 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     /** Moves a finished file to the shared Movies collection (MediaStore) in the background. */
     private fun exportDownload(r: DownloadRecord) {
-        Toast.makeText(this, AppI18n.t("Moving \"${r.title}\" to Movies…"), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppI18n.fill("Moving \"{0}\" to Movies…", r.title), Toast.LENGTH_SHORT).show()
         Thread({
             val err = runCatching { Downloads.exportToMovies(r.id) }.getOrElse { it.message ?: "Couldn't move the file" }
             mainHandler.post {
@@ -27574,7 +28064,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 val last = Trakt.lastSync(ctx)
                 val pending = Trakt.pendingChanges(ctx)
                 val syncSub = listOfNotNull(
-                    if (traktSyncing) "Syncing…" else if (last > 0) "Last synced " + android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase() else "Not synced yet",
+                    if (traktSyncing) "Syncing…" else if (last > 0) AppI18n.fill("Last synced {0}", AppI18n.ago(last)) else "Not synced yet",
                     if (pending > 0) "$pending change${if (pending == 1) "" else "s"} waiting to upload" else null
                 ).joinToString(" · ")
                 val scrobble = toggle(Trakt.option(ctx, Trakt.KEY_SCROBBLE)) {}
@@ -27626,7 +28116,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 traktQrBitmap(code.scanUrl)?.let { bmp ->
                     card.addView(ImageView(this).apply {
                         setImageBitmap(bmp)
-                        contentDescription = "QR code of the Trakt sign-in link"
+                        contentDescription = AppI18n.t("QR code of the Trakt sign-in link")
                     }, lp(dp(220), dp(220)) { topMargin = dp(14); bottomMargin = dp(14) })
                 }
                 card.addView(line("Or open ${code.verifyUrl.removePrefix("https://")} and enter this code:", 14f, mutedColor()))
@@ -27660,7 +28150,7 @@ class CosmiStreamActivity : AppCompatActivity() {
                 traktQrBitmap(url)?.let { bmp ->
                     card.addView(ImageView(this).apply {
                         setImageBitmap(bmp)
-                        contentDescription = "QR code of the Trakt sign-in link"
+                        contentDescription = AppI18n.t("QR code of the Trakt sign-in link")
                     }, lp(dp(220), dp(220)) { topMargin = dp(14); bottomMargin = dp(10) })
                 }
                 card.addView(text(url, 12f, textColor(), tfRegular).apply {
@@ -27734,9 +28224,8 @@ class CosmiStreamActivity : AppCompatActivity() {
         val syncSub = when {
             trackersSyncing || traktSyncing -> "Syncing…"
             connected.isEmpty() -> "Connect Trakt or any FOSS self-hosted / cloud tracker below"
-            last > 0 -> "Connected: ${connected.joinToString(", ")} · Last synced " +
-                android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase()
-            else -> "Connected: ${connected.joinToString(", ")} · Not synced yet"
+            last > 0 -> AppI18n.t("Connected") + ": ${connected.joinToString(", ")} · " + AppI18n.fill("Last synced {0}", AppI18n.ago(last))
+            else -> AppI18n.t("Connected") + ": ${connected.joinToString(", ")} · " + AppI18n.t("Not synced yet")
         }
 
         body.addView(groupLabel("Sync Status"))
@@ -28442,7 +28931,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         card.addView(FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22C55E")) }
             addView(icon(R.drawable.ic_check, 14, Color.WHITE), FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
-            contentDescription = "Watched"
+            contentDescription = AppI18n.t("Watched")
         }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
     }
 
@@ -28508,7 +28997,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             onChanged()
         }
         val circle = (view as ViewGroup).getChildAt(0)
-        circle.contentDescription = if (traktSignedIn()) "$label. Long-press to rate on Trakt" else label
+        circle.contentDescription = AppI18n.t(label) + if (traktSignedIn()) ". " + AppI18n.t("Long-press to rate on Trakt") else ""
         if (traktSignedIn()) {
             val ref = if (item.isSeries) traktRefOf(item, season, episode) else traktRefOf(item)
             if (ref != null) circle.setOnLongClickListener { showTraktRating(ref, item.title); true }
@@ -28519,10 +29008,10 @@ class CosmiStreamActivity : AppCompatActivity() {
 
     private fun showTraktRating(ref: MediaRef, title: String) {
         val labels = listOf("Remove rating") + (10 downTo 1).map { r ->
-            "$r · " + when (r) { 10 -> "Totally ninja!"; 9 -> "Superb"; 8 -> "Great"; 7 -> "Good"; 6 -> "Fair"; 5 -> "Meh"; 4 -> "Poor"; 3 -> "Bad"; 2 -> "Terrible"; else -> "Weak sauce :(" }
+            "$r · " + AppI18n.t(when (r) { 10 -> "Totally ninja!"; 9 -> "Superb"; 8 -> "Great"; 7 -> "Good"; 6 -> "Fair"; 5 -> "Meh"; 4 -> "Poor"; 3 -> "Bad"; 2 -> "Terrible"; else -> "Weak sauce :(" })
         }
         AlertDialog.Builder(this)
-            .setTitle("Rate " + (if (ref.isEpisode) "S${ref.season} E${ref.episode} of " else "") + title)
+            .setTitle(AppI18n.fill("Rate {0}", title + if (ref.isEpisode) " " + AppI18n.t("S${ref.season} E${ref.episode}") else ""))
             .setItems(labels.toTypedArray()) { _, which ->
                 val rating = if (which == 0) null else 11 - which
                 Trakt.rate(this, ref, rating)
@@ -28559,6 +29048,9 @@ class CosmiStreamActivity : AppCompatActivity() {
         /** A remembered choice was applied (or "Off"): nothing is loaded on top of it. */
         fun keepSubtitles() { autoDone = true }
 
+        private var viewerChose = false
+        fun viewerPicked() { autoDone = true; viewerChose = true }
+
         fun wantSubtitles(lang: String) {
             wanted = lang
             maybeAutoLoad()
@@ -28582,6 +29074,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         private var seenSerial = 0
         private var autoDone = false
         private var downloading: String? = null
+        private var downloadingAuto = false
         private var scrobbling = false
         private var everScrobbled = false
 
@@ -28678,8 +29171,19 @@ class CosmiStreamActivity : AppCompatActivity() {
             autoDone = true
             val embedded = player.tracks.filter { it.type == "sub" }.map { it.lang }
             val languages = if (want != null) listOf(want) else OnlineSubtitles.preferred(prefs)
-            val pick = SubtitlesCore.pickAuto(subs, languages, embedded, playingName) ?: return
-            selectOnline(pick, announce = true)
+            autoPick = { SubtitlesCore.pickAuto(subs.filter { it.key !in autoRejected }, languages, embedded, playingName) }
+            autoPick()?.let { selectOnline(it, announce = true) }
+        }
+
+        /** Auto-load's next candidate; files that were a message or couldn't be loaded are passed over, without a word. */
+        private var autoPick: () -> OnlineSubtitle? = { null }
+        private val autoRejected = HashSet<String>()
+
+        private fun autoNext(rejected: OnlineSubtitle) {
+            // Something the viewer picked meanwhile stays.
+            if (viewerChose || selectedKey != null || downloading != null) return
+            autoRejected += rejected.key
+            if (autoRejected.size < 5) autoPick()?.let { selectOnline(it, announce = true) }
         }
 
         private fun trackTitle(sub: OnlineSubtitle) = (if (sub.lang == "pob") "Brazil · " else "") + sub.source + " (online)"
@@ -28687,29 +29191,38 @@ class CosmiStreamActivity : AppCompatActivity() {
 
         /** Downloads (once) and selects [sub]. */
         fun selectOnline(sub: OnlineSubtitle, announce: Boolean = false) {
+            if (!announce) viewerPicked()
             trackOf[sub.key]?.let { id ->
                 selectedKey = sub.key
                 player.selectTrack("sub", id)
                 return
             }
-            if (downloading == sub.key) return
+            if (downloading == sub.key && downloadingAuto == announce) return
             downloading = sub.key
+            downloadingAuto = announce
             val app = applicationContext
             if (!announce) Toast.makeText(app, "Loading subtitle…", Toast.LENGTH_SHORT).show()
             try {
                 executor.execute {
                     val r = runCatching { OnlineSubtitles.download(app, sub, USER_AGENT) }
+                    val message = announce && r.getOrNull()?.let { f -> runCatching { SubtitlesCore.isMessageOnly(f.readBytes()) }.getOrDefault(false) } == true
                     mainHandler.post {
-                        if (downloading == sub.key) downloading = null
+                        if (announce && viewerChose) { // picked something meanwhile
+                            if (downloadingAuto) downloading = null
+                            return@post
+                        }
+                        val mine = downloading == sub.key
+                        if (mine) downloading = null
                         if (!current()) return@post
+                        if (announce && (message || r.isFailure)) { if (mine) autoNext(sub); return@post }
                         val file = r.getOrElse { e ->
-                            if (!announce) Toast.makeText(app, "Couldn't load that subtitle: ${e.message ?: "error"}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(app, "Couldn't load that subtitle: ${e.message ?: "error"}", Toast.LENGTH_SHORT).show()
                             return@post
                         }
                         files[sub.key] = sub to file
                         val id = player.addOnlineSubtitle(file.path, trackTitle(sub), trackLang(sub), select = true)
                         if (id == null) {
-                            Toast.makeText(app, "The player couldn't read that subtitle", Toast.LENGTH_SHORT).show()
+                            if (!announce) Toast.makeText(app, "The player couldn't read that subtitle", Toast.LENGTH_SHORT).show()
                             return@post
                         }
                         trackOf[sub.key] = id
@@ -29860,16 +30373,19 @@ class CosmiStreamActivity : AppCompatActivity() {
         }
     }
 
-    private fun showLinkAsQr(url: String) {
+    /** [note] in place of the address, for one too long to type. */
+    private fun showLinkAsQr(url: String, title: String = "Open this page on your phone", note: String? = null,
+                             onClose: () -> Unit = {}) {
         val box = vbox().apply { setPadding(dp(22), dp(8), dp(22), dp(4)); gravity = Gravity.CENTER_HORIZONTAL }
         traktQrBitmap(url)?.let { bmp ->
             box.addView(ImageView(this).apply { setImageBitmap(bmp) }, lp(WRAP, WRAP))
         }
-        box.addView(rawText(url, 14f, textColor(), tfMedium).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) })
+        box.addView(rawText(note?.let { AppI18n.t(it) } ?: url, 14f, textColor(), tfMedium).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) })
         AlertDialog.Builder(this)
-            .setTitle(AppI18n.t("Open this page on your phone"))
+            .setTitle(AppI18n.t(title))
             .setView(box)
             .setPositiveButton(AppI18n.t("Close"), null)
+            .setOnDismissListener { onClose() }
             .show()
     }
 

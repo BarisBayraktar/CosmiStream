@@ -210,6 +210,16 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.9**
+
+- O Calendário agora também está em celulares e TVs: os episódios das séries que você segue, mês a mês
+- Adicione todos os próximos episódios, ou só um, ao seu próprio calendário; a TV mostra um código QR para o celular
+- Centenas de textos que ainda estavam em inglês foram traduzidos, e muitos erros menores foram corrigidos
+- A busca nas Configurações também encontra as opções de cada página
+- Android TV: no fim de um episódio, o próximo pode ser iniciado com o controle, e nenhuma mensagem cobre a imagem
+  quando não há legendas
+- Samsung, LG: A seguir: o próximo episódio começa sozinho ou pergunta antes (Configurações → Reprodução)
+
 **0.7.8**
 
 - As páginas dos títulos mostram onde assistir, com os logotipos dos serviços; produções teatrais levam ao National

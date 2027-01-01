@@ -37,6 +37,7 @@ final class JellyfinMusic {
 
   private final JPanel bar = new JPanel(new BorderLayout(18, 0));
   private final JLabel titleLbl = new JLabel(" ");
+  { titleLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); } // a title, never translated
   private final JLabel artistLbl = new JLabel(" ");
   private final JLabel timeLbl = new JLabel("0:00 / 0:00");
   private final JLabel queueLbl = new JLabel(" ");

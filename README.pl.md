@@ -218,6 +218,17 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.9**
+
+- Kalendarz jest teraz także na telefonach i telewizorach: odcinki obserwowanych seriali, miesiąc po miesiącu
+- Dodaj wszystkie nadchodzące odcinki albo tylko jeden do własnego kalendarza; telewizor pokazuje kod QR dla
+  telefonu
+- Przetłumaczono setki tekstów, które były jeszcze po angielsku, i naprawiono wiele drobnych błędów
+- Wyszukiwanie w Ustawieniach znajduje też opcje na poszczególnych stronach
+- Android TV: na końcu odcinka następny można uruchomić pilotem, a brak napisów nie wyświetla już komunikatu na
+  obrazie
+- Samsung, LG: Następne: kolejny odcinek zaczyna się sam albo najpierw pyta (Ustawienia → Odtwarzanie)
+
 **0.7.8**
 
 - Strony tytułów pokazują, gdzie je obejrzeć, z logo serwisów; spektakle prowadzą do National Theatre at Home, Marquee

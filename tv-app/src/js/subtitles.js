@@ -3,6 +3,8 @@
  * GPL-3.0-or-later.
  */
 (function () {
+  var MESSAGE_ONLY = 'not subtitles';
+
   /** Converts SubRip text to WebVTT (WebVTT input is returned as is). */
   function srtToVtt(text) {
     var s = String(text || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
@@ -18,8 +20,10 @@
    * Fetches a subtitle file and returns a blob: URL with WebVTT, so the <track> needs no CORS headers
    * on the subtitle host. Rejects when the file can't be fetched.
    */
-  async function vttBlobUrl(url) {
+  async function vttBlobUrl(url, skipMessages) {
     var text = await CS.fetchText(url, 20000);
+    // Some add-ons answer "nothing found" with a subtitle of a line or two that says so: not loaded on its own.
+    if (skipMessages && (text.match(/-->/g) || []).length <= 4) throw new Error(MESSAGE_ONLY);
     var blob = new Blob([srtToVtt(text)], { type: 'text/vtt' });
     return URL.createObjectURL(blob);
   }
@@ -136,7 +140,7 @@
   }
 
   CS.subtitles = {
-    srtToVtt: srtToVtt, vttBlobUrl: vttBlobUrl,
+    MESSAGE_ONLY: MESSAGE_ONLY, srtToVtt: srtToVtt, vttBlobUrl: vttBlobUrl,
     SIZES: Object.keys(SIZES), COLORS: Object.keys(COLORS), BACKGROUNDS: ['Outline', 'Shadow box'], POSITIONS: ['Bottom', 'Raised'],
     style: style, applyStyle: applyStyle, placeTrack: placeTrack, setLift: setLift, preview: preview
   };

@@ -1,3 +1,17 @@
+0.7.9: de Kalender overal, ook in je eigen agenda
+
+Android, Android TV, PC, Samsung, LG
+- De Kalender staat nu ook op telefoons en tv’s: de afleveringen van de series die je volgt, maand voor maand
+- Zet alle komende afleveringen, of één, in je eigen agenda; een tv toont een QR-code voor je telefoon
+- Honderden teksten die nog Engels waren zijn vertaald, en veel kleinere fouten zijn opgelost
+
+Android, Android TV
+- Zoeken in Instellingen vindt ook de opties binnen elke pagina
+- Android TV: aan het einde van een aflevering start je de volgende met de afstandsbediening, en geen melding bedekt het beeld als er geen ondertitels zijn
+
+Samsung, LG
+- Hierna: de volgende aflevering start vanzelf of vraagt het eerst (Instellingen → Afspelen)
+
 0.7.8: waar te kijken, een thema per profiel, makkelijker inloggen bij Trakt op tv
 
 Android, Android TV, PC

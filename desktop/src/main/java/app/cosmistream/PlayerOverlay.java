@@ -361,12 +361,14 @@ final class PlayerOverlay extends JPanel {
   private final Theme.ScrollColumn streamColumn = new Theme.ScrollColumn();
   private String sideView;
   private final JLabel titleLabel = new JLabel();
+  { titleLabel.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); } // a title, never translated
   private final JLabel statusLabel = new JLabel(" ");
   private final SignalChip signalChip = new SignalChip();
   private final HdrBadge hdrBadge = new HdrBadge();
   private final Theme.PillButton qualityBtn = new Theme.PillButton("Quality", Theme.PillButton.Style.GLASS);
   private final Card upNextBar = new Card(new BorderLayout(16, 0));
   private final JLabel upNextTitle = new JLabel(" ");
+  { upNextTitle.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); } // a title, never translated
   private final JLabel upNextNote = new JLabel(" ");
   private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 52);
   private final GlyphButton muteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 38);
@@ -517,6 +519,7 @@ final class PlayerOverlay extends JPanel {
   private final Card loadingCard = new Card(new BorderLayout(16, 0));
   private final Spinner spinner = new Spinner();
   private final JLabel loadingTitle = new JLabel(" ");
+  { loadingTitle.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); } // a title, never translated
   private final JLabel loadingStatus = new JLabel(" ");
   /** Full-stage cosmic cinema opening animation shown from play-press until the first frame is ready. */
   private CosmicOpeningStage openingStage;

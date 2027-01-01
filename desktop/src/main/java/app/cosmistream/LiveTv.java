@@ -1475,7 +1475,7 @@ final class LiveTv {
     JPanel titles = new JPanel();
     titles.setOpaque(false);
     titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
-    JLabel nameLbl = new JLabel(Theme.plain(c.name()));
+    JLabel nameLbl = new JLabel(Theme.plain(c.name())); nameLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     nameLbl.setFont(Theme.font(Font.BOLD, 19f));
     nameLbl.setForeground(Theme.TEXT);
     JLabel subLbl = new JLabel(Theme.plain((c.group() == null || c.group().isBlank() ? "Live TV" : c.group())
@@ -1595,7 +1595,7 @@ final class LiveTv {
         tLbl.setForeground(airing ? Theme.GOLD : Theme.TEXT_MUTED);
         tLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel titleLbl = new JLabel(Theme.plain(p.title() + (!p.subTitle().isBlank() ? " — " + p.subTitle() : "")));
+        JLabel titleLbl = new JLabel(Theme.plain(p.title() + (!p.subTitle().isBlank() ? " — " + p.subTitle() : ""))); titleLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
         titleLbl.setFont(Theme.font(Font.BOLD, 15f));
         titleLbl.setForeground(Theme.TEXT);
         titleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2727,6 +2727,8 @@ final class LiveTv {
     playFromList(currentList, idx);
   }
 
+  private int playGen; // goes up with every channel started
+
   private void playFromList(List<Channel> channels, int index) {
     if (channels.isEmpty() || index < 0 || index >= channels.size()) return;
     Channel c = channels.get(index);
@@ -2782,16 +2784,22 @@ final class LiveTv {
       }
       @Override public PlayerOverlay.ChannelGuide channelGuide() { return guide; }
     };
+    // An address that takes a while to arrive is dropped once another channel was picked or the player was left.
+    int gen = ++playGen;
+    PlayerOverlay before = app.activePlayer();
+    java.util.function.BooleanSupplier current = () -> gen == playGen && app.activePlayer() == before;
     if (Stalker.isPlaceholder(c.url())) {
       // Stalker portal: the channel's address is made when it starts (it is short-lived).
       Thread t = new Thread(() -> {
         try {
           String url = Stalker.resolve(c.url());
-          SwingUtilities.invokeLater(() -> app.playInApp(c.name(), c.group() + "  \u00B7  Live",
-              new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Stalker portal"), null, liveCtx));
+          SwingUtilities.invokeLater(() -> {
+            if (current.getAsBoolean()) app.playInApp(c.name(), c.group() + "  \u00B7  Live",
+                new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Stalker portal"), null, liveCtx);
+          });
         } catch (IOException | RuntimeException ex) {
           String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-          SwingUtilities.invokeLater(() -> app.showError("Couldn't start the channel:\n" + msg));
+          SwingUtilities.invokeLater(() -> { if (current.getAsBoolean()) app.showError("Couldn't start the channel:\n" + msg); });
         }
       }, "cosmistream-stalker-play");
       t.setDaemon(true);
@@ -2802,11 +2810,13 @@ final class LiveTv {
       Thread t = new Thread(() -> {
         try {
           String url = pluto.streamUrl(c.plutoId());
-          SwingUtilities.invokeLater(() -> app.playInApp(c.name(), "Pluto TV  \u00B7  Live",
-              new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Pluto TV"), null, liveCtx));
+          SwingUtilities.invokeLater(() -> {
+            if (current.getAsBoolean()) app.playInApp(c.name(), "Pluto TV  \u00B7  Live",
+                new PlayerOverlay.Source(url, Map.of(), List.of(), 0, "Pluto TV"), null, liveCtx);
+          });
         } catch (IOException | RuntimeException ex) {
           String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-          SwingUtilities.invokeLater(() -> app.showError("Couldn't start the Pluto TV channel:\n" + msg));
+          SwingUtilities.invokeLater(() -> { if (current.getAsBoolean()) app.showError("Couldn't start the Pluto TV channel:\n" + msg); });
         }
       }, "cosmistream-pluto-play");
       t.setDaemon(true);

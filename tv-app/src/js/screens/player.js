@@ -72,13 +72,21 @@
     var fwdBtn = CS.ui.focusable(el('div.pbtn', { text: SEEK_STEP + ' ↻' }), function () { seekBy(SEEK_STEP); });
     var audioBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Audio') }), pickAudio);
     var subBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Subtitles') }), pickSubtitles);
+    var nextBtn = CS.ui.focusable(el('div.pbtn.text', { text: CS.t('Next Episode') }), playNext);
+    nextBtn.style.display = 'none'; // until there is one
+    var upTitle = el('div.upnext-title'), upTime = el('div.upnext-time');
+    var upPlay = CS.ui.button(CS.t('Play Next'), playNext, 'primary');
+    var upCancel = CS.ui.button(CS.t('Cancel'), function () { dismissNext(); });
+    var upCard = el('div.upnext', { 'data-group': 'upnext' }, [el('div.upnext-label', { text: CS.t('Up next') }), upTitle, upTime,
+      el('div.upnext-actions', null, [upPlay, upCancel])]);
+    upCard.style.display = 'none';
     var bottomBar;
     var ui = el('div.player-ui', null, [
       el('div.player-top', { 'data-group': 'player-top' }, [topBack, title, subtitleLine ? el('div.player-sub', { text: subtitleLine }) : null,
         params.sourceLabel ? el('div.player-source', { text: params.sourceLabel }) : null]),
       bottomBar = el('div.player-bottom', null, [
         el('div.bar-row', null, [timeCur, bar, timeDur]),
-        el('div.btn-row', { 'data-group': 'player-buttons' }, [backBtn, playBtn, fwdBtn, el('div.spacer'), audioBtn, subBtn])
+        el('div.btn-row', { 'data-group': 'player-buttons' }, [backBtn, playBtn, fwdBtn, nextBtn, el('div.spacer'), audioBtn, subBtn])
       ])
     ]);
     var hdrBadge = el('div.hdr-badge');
@@ -86,7 +94,7 @@
     // What the source is called (params.hdr); an HLS stream says itself what it sends.
     var hdrKind = params.hdr || '';
     CS.display.drawBadge(hdrBadge, hdrKind);
-    var node = el('div.player', null, [video, ui, loading, errorBox]);
+    var node = el('div.player', null, [video, ui, upCard, loading, errorBox]);
 
     var hls = null;
     var alive = true;
@@ -111,6 +119,84 @@
     var SWITCH_CHECK = 500, SWITCH_WAIT = 4000; // for the track list to hold what was set / to appear at all
 
     // ---- controls ------------------------------------------------------------------------------------------
+
+    // ---- up next ---------------------------------------------------------------------------------------------
+
+    var UP_NEXT_LEFT = 30;     // seconds before the end
+    var next = null;           // the episode after this one
+    var over = false;          // played to its end, and the card asks what now
+    var nextDismissed = false;
+    var knownLength = 0, lengthSince = 0;
+
+    if (params.type === 'series' && !params.live && params.metaId && CS.has(params.season) && CS.has(params.episode)) {
+      CS.api.cinemeta.next(params.metaId, params.season, params.episode).then(function (v) {
+        if (!alive || !v) return;
+        next = v;
+        nextBtn.style.display = '';
+        upTitle.textContent = CS.episodeCode(v.season, v.episode) + (CS.titles.generic(v.name) ? '' : ' \u00B7 ' + v.name);
+        drawNext();
+      }).catch(function (e) { CS.log('next episode lookup failed', e && e.message); });
+    }
+
+    function cardShown() { return upCard.style.display !== 'none'; }
+    /** The card takes the remote when something is about to happen; otherwise the keys keep driving the video. */
+    function cardHasRemote() { return cardShown() && (over || settings.autoNext !== false); }
+
+    function drawNext() {
+      var d = duration();
+      // A file the PC is still converting only has the length made so far: wait until that stands still.
+      if (Math.abs(d - knownLength) > 1) { knownLength = d; lengthSince = Date.now(); }
+      var left = d - video.currentTime;
+      var near = started && d > 120 && pendingSeek === null && left <= UP_NEXT_LEFT && Date.now() - lengthSince > 12000;
+      if (!near && !over) nextDismissed = false;
+      var show = !!next && (near || over) && !nextDismissed && errorBox.style.display !== 'block';
+      if (!show) { hideCard(); return; }
+      upTime.textContent = !over && settings.autoNext !== false ? CS.t('Playing in {n}s', { n: Math.max(0, Math.ceil(left)) }) : '';
+      upCard.style.display = '';
+      var cur = CS.nav.current();
+      if (cardHasRemote() && !uiVisible() && !CS.app.modalOpen() && !(cur && upCard.contains(cur))) CS.nav.focus(upPlay);
+    }
+
+    function hideCard() {
+      if (!cardShown()) return;
+      var had = upCard.contains(CS.nav.current());
+      upCard.style.display = 'none';
+      if (had) CS.nav.focus(playBtn);
+    }
+
+    function dismissNext() {
+      if (over) { leave(); return; }
+      nextDismissed = true;
+      hideCard();
+    }
+
+    function playNext() {
+      if (!alive || !next) return;
+      var p = {};
+      ['type', 'metaId', 'name', 'poster', 'background', 'year'].forEach(function (k) { p[k] = params[k]; });
+      p.videoId = next.id;
+      p.season = next.season;
+      p.episode = next.episode;
+      p.episodeName = next.name;
+      p.auto = params.from || {};
+      leave();
+      // In place of this episode's list, so that Back still goes to the series.
+      if (CS.app.topName() === 'sources') CS.app.replace('sources', p); else CS.app.push('sources', p);
+    }
+
+    function onEnded() {
+      if (!alive) return;
+      var d = duration();
+      // Far from the end it is a stream that broke off.
+      var whole = !d || d - video.currentTime < 60;
+      if (!next || nextDismissed || !whole) { leave(); return; }
+      if (settings.autoNext !== false) { playNext(); return; }
+      over = true;
+      clearTimeout(hideTimer);
+      node.classList.remove('ui-on'); // the pause at the end brought the controls up
+      CS.subtitles.setLift(0);
+      drawNext();
+    }
 
     function uiVisible() { return node.classList.contains('ui-on'); }
 
@@ -203,7 +289,7 @@
         season: CS.has(params.season) ? params.season : null, episode: CS.has(params.episode) ? params.episode : null,
         name: params.name || '', episodeName: params.episodeName || '',
         poster: params.poster || '', background: params.background || '',
-        t: Math.floor(video.currentTime), d: Math.floor(d), source: src, hdr: hdrKind
+        t: Math.floor(video.currentTime), d: Math.floor(d), source: src, from: params.from || null, hdr: hdrKind
       });
     }
 
@@ -289,7 +375,7 @@
       externalSubs.forEach(function (s) {
         var sel = !!(s.track && s.track.mode === 'showing');
         any = any || sel;
-        out.push({ label: s.label, sub: s.source, lang: s.lang, selected: sel, apply: function () { showExternal(s); } });
+        out.push({ label: s.label, sub: s.source, lang: s.lang, selected: sel, failed: s.message, apply: function (auto) { showExternal(s, auto === true); } });
       });
       out[0].selected = !any;
       return out;
@@ -305,14 +391,19 @@
     }
 
     var subChoice = 0; // goes up with every subtitle choice: a slow download must not override a later one
-    async function showExternal(s) {
+    async function showExternal(s, auto) {
       disableAllText();
       var choice = subChoice;
       if (!s.track) {
         var src;
         try {
-          src = await CS.subtitles.vttBlobUrl(s.url);
+          src = await CS.subtitles.vttBlobUrl(s.url, auto);
         } catch (e) {
+          if (e.message === CS.subtitles.MESSAGE_ONLY) {
+            s.message = true;
+            if (alive && choice === subChoice) { userPickedSub = false; autoSubtitle(); }
+            return;
+          }
           CS.log('subtitle fetch failed, trying the URL directly', e.message);
           src = s.url;
         }
@@ -326,7 +417,7 @@
         s.el = trackEl;
         s.track = trackEl.track;
         ownTracks.push(s.track);
-        trackEl.addEventListener('error', function () { CS.toast(CS.t('Could not load these subtitles')); });
+        trackEl.addEventListener('error', function () { if (!auto) CS.toast(CS.t('Could not load these subtitles')); });
       }
       disableAllText();
       s.track.mode = 'showing';
@@ -362,7 +453,7 @@
       var opts = subtitleOptions();
       if (opts.some(function (o, i) { return i > 0 && o.selected && CS.languages.matches(o.lang, pref); })) return;
       for (var i = 1; i < opts.length; i++) {
-        if (CS.languages.matches(opts[i].lang, pref)) { opts[i].apply(); userPickedSub = true; return; }
+        if (!opts[i].failed && CS.languages.matches(opts[i].lang, pref)) { opts[i].apply(true); userPickedSub = true; return; }
       }
     }
 
@@ -445,7 +536,9 @@
       errorBox.appendChild(el('p', { text: msg }));
       errorBox.appendChild(CS.ui.button(CS.t('Back'), function () { CS.app.back(); }, 'primary'));
       errorBox.style.display = 'block';
+      hideCard();
       node.classList.remove('ui-on');
+      ui.style.display = 'none'; // its buttons can't take the focus under the message
       CS.subtitles.setLift(0);
       CS.nav.focusFirst(errorBox.querySelector('.focusable'));
     }
@@ -583,13 +676,14 @@
       drawPlayState(); saveProgress(true); CS.platform.setScreenSaver(true); showUI();
     });
     video.addEventListener('play', function () {
+      over = false; // played again from the card
       if (pausedAt && Date.now() - pausedAt > LONG_PAUSE) longPaused = true;
       pausedAt = 0;
       drawPlayState();
     });
-    video.addEventListener('timeupdate', function () { if (pendingSeek === null) drawTime(); saveProgress(false); });
+    video.addEventListener('timeupdate', function () { if (pendingSeek === null) drawTime(); drawNext(); saveProgress(false); });
     video.addEventListener('progress', drawTime);
-    video.addEventListener('ended', leave);
+    video.addEventListener('ended', onEnded);
     video.addEventListener('error', function () {
       if (hls || !alive) return; // hls.js reports its own errors
       if (toSelect && !started) { cannotSwitch(); return; } // the file's own first track may be what it chokes on
@@ -608,8 +702,11 @@
     document.addEventListener('visibilitychange', onVisibility);
 
     function start() {
+      var onError = errorBox.contains(CS.nav.current());
       errorBox.style.display = 'none';
+      ui.style.display = '';
       loading.style.display = '';
+      if (onError) CS.nav.focus(loadingBack); // the message's Back goes away with it
       stream = null; // a new start replaces the old stream on the PC by itself
       var forced = repackage;
       resolve(params.source, function (status) { if (alive) loadingText.textContent = CS.t(status); },
@@ -633,7 +730,10 @@
           var again = {};
           Object.keys(params).forEach(function (k) { if (k !== 'source' && k !== 'sourceLabel' && k !== 'sourceKind' && k !== 'hdr') again[k] = params[k]; });
           CS.toast(CS.t('This source is no longer on the PC. Choose one again.'), 4000);
-          CS.app.replace('sources', again);
+          // In place of the list that named it, not on top of it.
+          CS.app.pop();
+          if (CS.app.topName() === 'sources') CS.app.replace('sources', again);
+          else CS.app.push('sources', again);
           return;
         }
         fail(e.message || String(e));
@@ -658,10 +758,20 @@
         case 'BACK': return false;
         default: break;
       }
+      if (!uiVisible() && cardHasRemote()) {
+        if (name === 'ENTER') return false; // the focused button of the card
+        if (name === 'LEFT' || name === 'RIGHT') { CS.nav.focus(CS.nav.current() === upPlay ? upCancel : upPlay); return true; }
+        if (name === 'UP' || name === 'DOWN') { if (!over) showUI(playBtn); return true; }
+        return false;
+      }
       if (!uiVisible()) {
         if (name === 'LEFT') { seekBy(-SEEK_STEP); CS.nav.focus(bar); return true; }
         if (name === 'RIGHT') { seekBy(SEEK_STEP); CS.nav.focus(bar); return true; }
-        if (name === 'ENTER') { togglePlay(); return true; }
+        if (name === 'ENTER') {
+          if (!started) return false; // still loading: OK is for the Back button on screen
+          togglePlay();
+          return true;
+        }
         if (name === 'UP' || name === 'DOWN') { showUI(playBtn); return true; }
         return false;
       }
@@ -681,6 +791,7 @@
       onKey: onKey,
       onBack: function () {
         if (uiVisible() && started && !video.paused && errorBox.style.display !== 'block') { node.classList.remove('ui-on'); CS.subtitles.setLift(0); return true; }
+        if (cardShown() && !over) { dismissNext(); return true; }
         return false;
       },
       onHide: function () { video.pause(); },

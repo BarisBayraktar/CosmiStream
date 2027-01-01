@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	Cinemeta에서 "{0}"에 대한 결과를 찾�
 No channels or programmes match "{0}".	"{0}"와(과) 일치하는 채널이나 프로그램이 없습니다.
 No settings match "{0}"	“{0}”과(와) 일치하는 설정이 없습니다
 Or open {0} and enter this code:	또는 {0}을(를) 열고 이 코드를 입력하세요:
+"{0}" is deleted from this device.	“{0}”이(가) 이 기기에서 삭제됩니다.
+Follows sent {0}	팔로우 목록 전송: {0}
+Last check {0}	마지막 확인 {0}
+Last synced {0}	마지막 동기화 {0}
+Latest: {0}	최신: {0}
+Moving "{0}" to Movies…	“{0}”을(를) Movies로 옮기는 중…
+Rate {0}	{0} 평점 주기
+Recording {0}	{0} 녹화 중
+Share {0}	{0} 공유
+Starting {0}…	{0} 시작 중…
+Tap to refresh registration with {0}	눌러서 {0} 등록 새로 고침
+Tap to register CosmiStream with {0}	눌러서 CosmiStream을 {0}에 등록
+Tomorrow: {0}	내일: {0}
+{0} MB downloaded	{0} MB 다운로드됨
+{0} episodes	에피소드 {0}개
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	저장소 접근을 허용하기 전까지 Android는 {0}의 파일을 숨깁니다. 위의 “접근 허용”을 누르세요.
+Sign-in was cancelled: {0}	로그인이 취소되었습니다: {0}
+Some add-ons failed: {0}	일부 애드온이 실패했습니다: {0}
+From Jellyfin · {0}	Jellyfin에서 · {0}
+Play {0}	{0} 재생
+Can't play: {0}	재생할 수 없음: {0}
+Downloading… {0} of {1}	다운로드 중… {0} / {1}
+Downloading… {0}	다운로드 중… {0}
+Couldn't open "{0}": {1}	“{0}”을(를) 열 수 없습니다: {1}
+Found {0}. Enter your username and password to connect.	{0}을(를) 찾았습니다. 연결하려면 사용자 이름과 비밀번호를 입력하세요.
+Connected to {0} as {1}	{0}에 {1} 계정으로 연결됨
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	CosmiStream 알리미가 {0}을(를) 통해 알림을 보냅니다. 보통 공개 후 몇 분 안에 도착합니다.
+Uploaded Kodi add-on "{0}"	Kodi 애드온 “{0}” 업로드됨
+Install failed: {0}	설치 실패: {0}
+Couldn't resolve stream: {0}	스트림을 확인할 수 없습니다: {0}
+Shader download failed: {0}	셰이더 다운로드 실패: {0}
+{0} Custom	{0} 사용자 지정
+{0} geo-blocked / not 24/7 hidden	지역 차단 / 24/7 아닌 채널 {0}개 숨김
+Couldn't play this station: {0}	이 방송국을 재생할 수 없습니다: {0}
+Famelack has no {0} for this country.	Famelack에는 이 국가의 {0}이(가) 없습니다.
+Couldn't load Famelack: {0}	Famelack을 불러올 수 없습니다: {0}
+Pluto TV has no channels for your region ({0}).	해당 지역({0})에는 Pluto TV 채널이 없습니다.
+Now: {0}	현재: {0}
+Restored {0}/{1} CloudStream plugin(s)	CloudStream 플러그인 {0}/{1}개 복원됨
+Restored {0}/{1} Kodi add-on(s)	Kodi 애드온 {0}/{1}개 복원됨
+{0} saved	{0}개 저장됨
+{0} peers	피어 {0}개
+{0} seeds	시드 {0}
+{0} leechers	리처 {0}
+{0} copies	사본 {0}
+Profile {0}	프로필 {0}
+level {0}	레벨 {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● {1}의 “{0}” 방에 자동 참가 대기 중입니다. 영화, 에피소드 또는 라이브 TV 채널을 재생하면 자동으로 연결됩니다.
+Server: {0}	서버: {0}
+{0} left	{0} 남음
+Deleted {0} download	다운로드 {0}개 삭제됨
+Deleted {0} downloads	다운로드 {0}개 삭제됨
+{0} change waiting to upload	업로드 대기 중인 변경 {0}개
+{0} changes waiting to upload	업로드 대기 중인 변경 {0}개
+Connected to {0}	{0}에 연결됨
+Connected: {0}	연결됨: {0}
+Connected as @{0} · public diary RSS	@{0} 계정으로 연결됨 · 공개 다이어리 RSS
+Open {0} and enter code {1}, then tap "I approved it".	{0}을(를) 열고 코드 {1}을(를) 입력한 다음 “승인했습니다”를 누르세요.
+{0} sign-in	{0} 로그인
+Rated {0}/10 on Trakt	Trakt에서 {0}/10점을 매김
+Couldn't load that subtitle: {0}	해당 자막을 불러올 수 없습니다: {0}
+Subtitles: {0} ({1})	자막: {0} ({1})
+Couldn't reach: {0}	연결할 수 없습니다: {0}
+{0} found in {1} languages · some add-ons failed	{1}개 언어에서 {0}개 찾음 · 일부 애드온 실패
+Seeding {0} torrent	토런트 {0}개 시딩 중
+Seeding {0} torrents	토런트 {0}개 시딩 중
+{0} recording scheduled	녹화 {0}개 예약됨
+{0} recordings scheduled	녹화 {0}개 예약됨
+The server redirected to {0}; use that address instead	서버가 {0}(으)로 리디렉션했습니다. 그 주소를 사용하세요
+Secure connection failed ({0})	보안 연결 실패 ({0})
+Connected · the notifier watches {0} title for you	연결됨 · 알리미가 작품 {0}개를 지켜봅니다
+Connected · the notifier watches {0} titles for you	연결됨 · 알리미가 작품 {0}개를 지켜봅니다
+Checked {0} title	작품 {0}개 확인함
+Checked {0} titles	작품 {0}개 확인함
+Letterboxd user "{0}" not found (or private)	Letterboxd 사용자 “{0}”을(를) 찾을 수 없습니다 (또는 비공개)
+Sync issues: {0}	동기화 문제: {0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	Odysee 서버가 지금 이 동영상을 거부하고 있습니다(HTTP {0}). 잠시 후 다시 시도하세요.
+{0} couldn't be loaded	{0}을(를) 불러올 수 없습니다
+{0} (dubbed)	{0} (더빙)
+{0} (subtitles)	{0} (자막)
+{0} tracks	트랙 {0}개
+{0} track	트랙 {0}개
+{0} items	{0}개 항목
+{0} item	{0}개 항목
+{0} trailer	{0} 예고편
+{0} featurette	{0} 특집 영상
+{0} behind the scenes	{0} 비하인드
+Couldn't update "{0}": {1}	“{0}”을(를) 업데이트할 수 없습니다: {1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	“{0}”을(를) 다운로드했지만 이 기기에는 {1} 파일({2})을 여는 앱이 없습니다. {3}을(를) 지원하는 전자책 또는 문서 리더(EPUB은 EPUB 리더, PDF는 PDF 뷰어 등)를 설치한 다음 다시 시도하세요.
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	{0}이(가) 로컬 네트워크 밖의 서버({1})에 일반 http://를 사용합니다. 액세스 토큰과 팔로우한 작품이 암호화되지 않은 채 전송되어 중간에서 읽히거나 변조될 수 있습니다.\n\n알리미를 HTTPS 뒤에 두고(예: TLS 리버스 프록시) https:// 주소를 사용하세요.
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	{0}은(는) 로컬 네트워크에 없는데 주소가 일반 http://를 사용합니다. {1} 사용자 이름, 비밀번호, 액세스 토큰이 암호화되지 않은 채 전송되어 중간에서 누구나 읽을 수 있습니다.\n\n서버에 https:// 주소가 있으면 그것을 사용하세요.
+Uploaded Kodi repo "{0}" · opening…	Kodi 저장소 “{0}” 업로드됨 · 여는 중…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	출처: {0} (v{1})\n프로필: {2} · 라이브러리: {3} · 애드온: {4}\n\n현재의 로컬 라이브러리, 프로필, 테마, 애드온, 설정이 대체됩니다.
+(playlist truncated to the first {0})	(재생목록을 처음 {0}개로 잘랐습니다)
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	이 빌드에는 Trakt API 앱이 없습니다. trakt.tv/oauth/applications에서 만들고(리디렉션 URI {0}) 클라이언트 ID를 아래에 입력하세요.
+Anime you watch (80 % or more of an episode) moves your {0} progress on	애니를 시청하면(에피소드의 80% 이상) {0} 진행 상황이 올라갑니다
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	선택 사항입니다. trakt.tv/oauth/applications에서 리디렉션 URI {0}(으)로 API 앱을 만든 다음 클라이언트 ID를 여기에 붙여넣으세요(시크릿 불필요). 비워 두면 CosmiStream의 앱을 사용합니다.
+{0} tracker change waiting to retry	재시도 대기 중인 트래커 변경 {0}개
+{0} tracker changes waiting to retry	재시도 대기 중인 트래커 변경 {0}개
+Active ({0})	활성 ({0})
+Webhook active · {0}…	웹훅 활성 · {0}…
+Embedded ({0})	내장 ({0})

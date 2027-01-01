@@ -188,6 +188,20 @@ internal object SubtitlesCore {
         return null
     }
 
+    private val CUE = Regex("""-->|^Dialogue:|^\{\d+\}\{\d+\}""", RegexOption.MULTILINE)
+
+    /**
+     * True for a file that is a message and not subtitles: some add-ons answer "nothing found" (or "sign in", "limit
+     * reached") with a subtitle of a line or two that says so, which would sit on the picture.
+     */
+    fun isMessageOnly(file: ByteArray): Boolean {
+        // UTF-16 text has a zero in every other byte: dropping them leaves the plain marks looked for here.
+        val text = String(if (file.any { it == 0.toByte() }) file.filter { it != 0.toByte() }.toByteArray() else file, Charsets.ISO_8859_1)
+        return CUE.findAll(text).take(MESSAGE_MAX_CUES + 1).count() <= MESSAGE_MAX_CUES
+    }
+
+    private const val MESSAGE_MAX_CUES = 4
+
     /** Hash matches first, then by how well the release fits [playing] (stable: the add-ons' order breaks ties). */
     fun ranked(subs: List<OnlineSubtitle>, playing: String?): List<OnlineSubtitle> =
         subs.sortedWith(compareBy<OnlineSubtitle> { !it.hashMatch }.thenByDescending { releaseMatch(playing, it.release) })

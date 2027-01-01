@@ -94,6 +94,7 @@ final class RadioUi {
   private int volume = 80;
   private final JPanel bar = new JPanel(new BorderLayout(18, 0));
   private final JLabel nameLbl = new JLabel(" ");
+  { nameLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); } // a title, never translated
   private final JLabel nowLbl = new JLabel(" ");
   private final JLabel sleepLbl = new JLabel(" ");
   private final Theme.CircleIconButton playBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause", 42);

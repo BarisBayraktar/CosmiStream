@@ -1889,3 +1889,223 @@ Where to watch	視聴できるサービス
 In your country · Source: JustWatch	お住まいの国 · 出典: JustWatch
 May not be available in every country	国によっては利用できない場合があります
 Theater streaming services	舞台配信サービス
+Add series to your Library to see their episodes here.	ライブラリにシリーズを追加すると、ここにエピソードが表示されます。
+No episodes on this day.	この日のエピソードはありません。
+Loading more episodes…	さらにエピソードを読み込み中…
+Browse series	シリーズを参照
+Back to this month	今月に戻る
+TBA	未定
+All countries (iptv-org)	すべての国 (iptv-org)
+Another app asked CosmiStream to play a video from:	別のアプリが CosmiStream に次の動画の再生を要求しました：
+Couldn't read XMLTV file (or > 512 MB)	XMLTV ファイルを読み込めませんでした（または 512 MB 超）
+Download progress	ダウンロードの進行状況
+Enable "Install unknown apps" for CosmiStream, then tap Install Now.	CosmiStream の「不明なアプリのインストール」を許可してから、「今すぐインストール」をタップしてください。
+Engine	エンジン
+Enter a valid https:// or stremio:// add-on URL	有効な https:// または stremio:// のアドオン URL を入力してください
+Enter the server address, username and password	サーバーアドレス、ユーザー名、パスワードを入力してください
+GO LIVE	ライブに移動
+Keep the device on	デバイスの電源を入れたままにする
+Live TV recordings	ライブ TV の録画
+Long-press to rate on Trakt	長押しで Trakt の評価を付ける
+Not synced yet	未同期
+Now	現在
+Now released	公開されました
+ON NOW	放送中
+Previous	前へ
+RESUME	再開
+Release coming up	まもなく公開
+Release notifications turned on	リリース通知をオンにしました
+Server	サーバー
+Server URL must start with http:// or https://	サーバー URL は http:// か https:// で始まる必要があります
+Shader	シェーダー
+TRANSCODING	変換中
+Tap to choose and register a distributor	タップしてディストリビューターを選択・登録
+This link is not encrypted (http).	このリンクは暗号化されていません（http）。
+Test	テスト
+WATCHED	視聴済み
+Watching	視聴中
+detected	検出
+registered	登録済み
+selected	選択中
+skip segments & HDR	区間スキップと HDR
+1 episode	1 話
+Allow CosmiStream file access, then press Back to return here	CosmiStream にファイルアクセスを許可してから、戻るキーでここに戻ってください
+MyAnimeList refused the sign-in	MyAnimeList にサインインを拒否されました
+Signed out (the sign-in has expired)	サインアウトしました（サインインの有効期限が切れました）
+Could not encrypt the backup	バックアップを暗号化できませんでした
+This backup was made by a newer CosmiStream. Update the app to restore it.	このバックアップは新しいバージョンの CosmiStream で作成されています。復元するにはアプリを更新してください。
+Could not save the backup	バックアップを保存できませんでした
+Select a profile to change its photo, name or colour	写真、名前、色を変更するプロファイルを選択してください
+Nothing here yet. Add titles with + or connect a tracker in Settings → Trackers.	まだ何もありません。+ で作品を追加するか、設定 → トラッカーでトラッカーを接続してください。
+Auto (Settings Default)	自動（設定の既定値）
+✓ Watched	✓ 視聴済み
+Direct HTTP	ダイレクト HTTP
+Start over	最初から
+Mark season unwatched	シーズンを未視聴にする
+No artists in this library.	このライブラリにアーティストはありません。
+No albums in this library.	このライブラリにアルバムはありません。
+No books in this library.	このライブラリに本はありません。
+Now playing	再生中
+This folder is empty.	このフォルダーは空です。
+Couldn't load this photo	この写真を読み込めませんでした
+Downloading…	ダウンロード中…
+Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.	Jellyfin の列はホームに、ライブラリは「ライブラリ」に表示されます。再生の進行状況はサーバーに報告されます。
+Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies.	まだ何もフォローしていません。ライブラリに追加したシリーズは自動でフォローされます。他のシリーズや公開予定の映画は、詳細ページのベルでフォローできます。
+From Library · muted	ライブラリから · ミュート中
+Connect your media server	メディアサーバーを接続
+Trakt, FOSS & cloud trackers, Letterboxd, webhooks	Trakt、FOSS とクラウドのトラッカー、Letterboxd、Webhook
+App version, updates, backups, the app log and local data	アプリのバージョン、更新、バックアップ、アプリのログ、ローカルデータ
+10-foot Android TV rail with overscan margins and D-pad focus zoom	オーバースキャン余白と D-pad フォーカスズームを備えた 10 フィート Android TV レール
+Delete theme	テーマを削除
+Profile screen background	プロファイル画面の背景
+Preview profile screen	プロファイル画面をプレビュー
+View "Choose a profile" with the selected background	選択した背景で「プロファイルを選択」を表示
+Paste https:// or stremio:// add-on link…	https:// または stremio:// のアドオンリンクを貼り付け…
+Add a CloudStream repository above to see its plugins. Installed plugins search for the title you open and list their streams on the Details screen, like Torrentio.	上で CloudStream リポジトリを追加すると、そのプラグインが表示されます。インストールしたプラグインは、開いた作品を検索し、Torrentio と同じように詳細画面にストリームを表示します。
+No add-ons matched your filter.	フィルターに一致するアドオンはありません。
+This folder returned no items.	このフォルダーには項目がありません。
+●  Checking…	●  確認中…
+●  Online	●  オンライン
+●  Online (Built-in)	●  オンライン（内蔵）
+●  Offline	●  オフライン
+CosmiStream's recent log lines, to share when something goes wrong	問題が起きたときに共有する、CosmiStream の最近のログ
+CosmiStream log	CosmiStream ログ
+CosmiStream theme	CosmiStream テーマ
+Free live TV, radio and webcams by country	国別の無料ライブ TV、ラジオ、ウェブカメラ
+Your country	あなたの国
+No favourites yet: tap the star next to a channel.	お気に入りはまだありません。チャンネルの横の星をタップしてください。
+Not 24/7	24 時間放送でない
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. Region-locked channels only work inside their country.	チャンネルは iptv-org がまとめた公開ストリームで、放送元から直接再生されます。地域限定のチャンネルは、その国の中でのみ視聴できます。
+Previous station	前の局
+Next station	次の局
+Famelack lists publicly available streams; they play directly from the broadcaster.	Famelack は公開ストリームの一覧です。放送元から直接再生されます。
+Pluto TV has no channels for your region.	お住まいの地域には Pluto TV のチャンネルがありません。
+See All	すべて表示
+Invalid backup file	無効なバックアップファイル
+Add-ons run code inside CosmiStream and can access your accounts. Only restore backups you made yourself or fully trust.	アドオンは CosmiStream 内でコードを実行し、アカウントにアクセスできます。自分で作成したか完全に信頼できるバックアップだけを復元してください。
+Kodi add-ons (downloaded again)	Kodi アドオン（再ダウンロード）
+TV, radio, webcams	TV、ラジオ、ウェブカメラ
+Playlist & EPG	プレイリストと EPG
+TV Guide (EPG)	番組表（EPG）
+No channels loaded yet. Tap "Playlist & EPG" to load an M3U playlist or browse Countries above.	チャンネルはまだ読み込まれていません。「プレイリストと EPG」をタップして M3U プレイリストを読み込むか、上の「国」から探してください。
+Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg="..." automatically load their EPG.	XMLTV EPG の URL（.xml または .xml.gz）を追加するか、番組表ファイルをアップロードすると、チャンネルの放送中の番組、進行バー、今後の予定が表示されます。\n\nヒント: url-tvg="..." を含む M3U プレイリストは EPG を自動で読み込みます。
+● LIVE	● ライブ
+EPG loaded (no programmes)	EPG を読み込みました（番組なし）
+Subtitles later (+100 ms)	字幕を遅く (+100 ms)
+Audio earlier (−100 ms)	音声を早く (−100 ms)
+Audio later (+100 ms)	音声を遅く (+100 ms)
+Reset both	両方リセット
+The server has no playable stream for this item.	サーバーにこの項目の再生可能なストリームがありません。
+Direct play failed · switching to server transcoding…	ダイレクトプレイに失敗しました · サーバー変換に切り替えています…
+Starting player…	プレーヤーを開始中…
+UP NEXT	次に見る
+NEXT EPISODE	次のエピソード
+Auto-join armed	自動参加の準備完了
+Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.	Syncplay ルームを設定すると、PC、Android、Android TV の友達と同時視聴できます。プレーヤーの HUD からも参加できます。
+Disarm	解除
+Leave Room	ルームから退出
+No downloads yet	ダウンロードはまだありません
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; your IP address stays visible to peers.	ダウンロード中は完了したトレントの共有を続けます。アップロード帯域を使い、IP アドレスはピアに見えたままになります。
+Downloads are kept in the app's own folder; uninstalling the app deletes them. Use "Move to Movies" to keep a file.	ダウンロードはアプリ専用フォルダーに保存され、アプリをアンインストールすると削除されます。ファイルを残すには「Movies に移動」を使ってください。
+Using CosmiStream's app. Optional.	CosmiStream のアプリを使用します。省略できます。
+Needed to sign in: create a free API app on trakt.tv and enter its client ID	サインインに必要です。trakt.tv で無料の API アプリを作成し、そのクライアント ID を入力してください
+Syncing…	同期中…
+Scan with your phone, or open this link on any device, and approve CosmiStream. Trakt then shows a code: type it below.	スマートフォンで読み取るか、任意のデバイスでこのリンクを開いて CosmiStream を承認してください。Trakt にコードが表示されるので、下に入力してください。
+Scrobbling, watched history, watchlist and Up next. Opens trakt.tv in your browser and comes back here.	スクロブル、視聴履歴、ウォッチリスト、次に見る。ブラウザーで trakt.tv を開き、ここに戻ります。
+Connect Trakt or any FOSS self-hosted / cloud tracker below	Trakt か、下の FOSS セルフホスト／クラウドのトラッカーを接続
+Self-hosted movie & TV tracker with full IMDb history & watchlist sync	IMDb の履歴とウォッチリストを完全に同期できるセルフホストの映画・TV トラッカー
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history	自作トラッカー — Jellyfin sink スクロブル + 任意の GraphQL 履歴
+Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL	セルフホストのトラッカー — Jellyfin Webhook URL によるリアルタイムスクロブル
+Webhook active	Webhook 有効
+Send play/pause/stop & watched events to any self-hosted server or Home Assistant	再生・一時停止・停止と視聴済みのイベントを、任意のセルフホストサーバーや Home Assistant に送信
+Watched history & watchlist sync using your personal MDBList API key	個人用の MDBList API キーを使って視聴履歴とウォッチリストを同期
+Use CosmiStream JSON format (unchecked = Jellyfin Webhook)	CosmiStream の JSON 形式を使う（オフ = Jellyfin Webhook）
+Sign-in failed	サインインに失敗しました
+Client ID	クライアント ID
+Totally ninja!	超絶最高！
+Superb	素晴らしい
+Rating removed	評価を削除しました
+The player couldn't read that subtitle	プレーヤーがその字幕を読み取れませんでした
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide subtitles are asked too.	内蔵の Stremio 字幕アドオン（アカウント不要）。字幕を提供するインストール済みアドオンにも問い合わせます。
+Signed and verified before installing	インストール前に署名を検証
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush (F-Droid or Play Store), then come back here.	UnifiedPush ディストリビューターが見つかりません。Sunup、ntfy、NextPush などを（F-Droid か Play ストアから）インストールして、ここに戻ってください。
+The address must start with http:// or https://	アドレスは http:// か https:// で始まる必要があります
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	安全な接続に失敗しました（証明書の問題？）。LAN 内のサーバーなら http:// を試してください。
+The saved file can't be opened right now	保存したファイルは今は開けません
+File is too large	ファイルが大きすぎます
+File is empty	ファイルが空です
+Radio Browser is unreachable	Radio Browser に接続できません
+Nothing was received	何も受信しませんでした
+Server OK · waiting for the push distributor…	サーバー OK · プッシュディストリビューターを待っています…
+Switching distributor…	ディストリビューターを切り替え中…
+Registering with push distributor…	プッシュディストリビューターに登録中…
+Unregistered from UnifiedPush distributor	UnifiedPush ディストリビューターの登録を解除しました
+The distributor gave no encryption keys; update it and reconnect	ディストリビューターが暗号鍵を返しませんでした。更新して再接続してください
+The distributor dropped CosmiStream's registration; connect again	ディストリビューターが CosmiStream の登録を破棄しました。もう一度接続してください
+Nothing followed yet	まだ何もフォローしていません
+The portal refused this MAC address	ポータルがこの MAC アドレスを拒否しました
+Not a Stalker portal	Stalker ポータルではありません
+The portal has blocked this MAC address	ポータルがこの MAC アドレスをブロックしています
+The portal sent no channels for this MAC address	ポータルはこの MAC アドレスにチャンネルを送りませんでした
+The portal gave no address for this channel	ポータルはこのチャンネルのアドレスを返しませんでした
+Not an Xtream Codes panel	Xtream Codes パネルではありません
+The night is darkest	夜は最も深く
+Another download of this torrent is still running	このトレントは別のダウンロードがまだ実行中です
+sent to the display as HDR	HDR としてディスプレイに出力
+shown with extended range	拡張レンジで表示
+tone mapped to SDR	SDR にトーンマッピング
+Fetching torrent info…	トレント情報を取得中…
+Torrent metadata unavailable	トレントのメタデータを取得できません
+This sign-in link has expired. Start signing in again.	このサインインリンクは期限切れです。もう一度サインインを始めてください。
+This Internet Archive upload has no video file.	この Internet Archive のアップロードには動画ファイルがありません。
+EPG URL must start with https:// or http://	EPG の URL は https:// か http:// で始まる必要があります
+Too many add-ons are running	実行中のアドオンが多すぎます
+The add-on process could not be started	アドオンのプロセスを開始できませんでした
+The add-on process stopped	アドオンのプロセスが停止しました
+The add-on returned too much data	アドオンが返したデータが多すぎます
+Astro & Cinema	宇宙＆シネマ
+Black Hole	ブラックホール
+Milky Way	天の川
+Ringed Planet	環を持つ惑星
+Classic (Original)	クラシック（オリジナル）
+Warp Speed	ワープスピード
+Deep Space Radar	深宇宙レーダー
+Desert Planet	砂漠の惑星
+Neon Rain	ネオンの雨
+Comic Panels	コミックのコマ
+Night Signal	夜のシグナル
+Web Grid	ウェブグリッド
+Midnight Gold	真夜中の黄金
+Sakura Dusk	桜の夕暮れ
+Emerald Forest	エメラルドの森
+Crimson Noir	深紅のノワール
+Nordic Ice	北欧の氷
+OLED Pure	OLED ピュア
+NVIDIA / NEURAL UPSCALING	NVIDIA / ニューラルアップスケーリング
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION（XR スタイル）
+SHARPENING (1:1)	シャープ化（1:1）
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	低解像度の動画（1.3 倍超）を FSRCNNX で拡大し、ネイティブ 1080p/4K は AMD CAS でシャープにします。
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	写真、色、ライブラリ、視聴履歴、「視聴を続ける」、Trakt／トラッカーのサインインがこのデバイスから削除されます。
+This can't be undone.	この操作は元に戻せません。
+Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Jellyfin、Emby、Silo に対応しています。ブラウザーでサーバーを開くときのアドレスを使ってください（Emby は末尾に /emby が必要な場合があります）。http:// の LAN サーバーも使えます。パスワードはお使いのサーバーにのみ送信され、保存されません。CosmiStream はアクセストークンをこのデバイスに保持します。
+Invalid https:// URL	無効な https:// URL
+Stage productions in your Library & history	ライブラリと履歴内の舞台作品
+Documentaries in your Library & history	ライブラリと履歴内のドキュメンタリー
+Animation in your Library & history	ライブラリと履歴内のアニメーション
+The backup file contains your add-on configuration (add-on links can include debrid/API keys), IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. Passwords and account tokens are not included.\n\nStore it somewhere private and don't share it.	バックアップファイルには、アドオンの設定（アドオンのリンクに debrid/API キーが含まれる場合があります）、IPTV のプレイリスト/EPG リンク（Xtream のログイン情報が含まれる場合があります）、インストール済みアドオンが含まれます。パスワードとアカウントのトークンは含まれません。\n\n非公開の場所に保管し、共有しないでください。
+CosmiStream closed unexpectedly	CosmiStream が予期せず終了しました
+Refusing to open private app file	アプリの非公開ファイルは開けません
+Refusing to open internal app provider URI	アプリ内部のプロバイダー URI は開けません
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	即時通知には 2 つ必要です。このデバイス上の UnifiedPush ディストリビューターアプリ（Sunup、ntfy、NextPush など）がプッシュを配信し、自分でホストする小さなサーバーである CosmiStream 通知サービスが送信します。通知サービスを接続するまでは、CosmiStream が数時間ごとにこのデバイスで新着リリースを確認します。
+Push isn't working yet, so CosmiStream checks Cinemeta itself about every 6 hours.	プッシュはまだ動作していないため、CosmiStream が約 6 時間ごとに Cinemeta を直接確認します。
+No notifier connected: CosmiStream checks Cinemeta itself about every 6 hours.	通知サービス未接続: CosmiStream が約 6 時間ごとに Cinemeta を直接確認します。
+Normal (1×)	標準 (1×)
+Political plots and a galaxy-wide journey.	政治的な陰謀と銀河を巡る旅。
+Signed in. Syncing…	サインインしました。同期中…
+libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders	OpenGL ES、MediaCodec hwdec、GLSL シェーダー対応の libmpv
+Add to your calendar	自分のカレンダーに追加
+Scan with your phone to add this episode to Google Calendar.	スマートフォンで読み取って、このエピソードを Google カレンダーに追加します。
+Add all upcoming episodes to your calendar	今後のエピソードをすべて自分のカレンダーに追加
+Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.	同じ Wi-Fi に接続したスマートフォンで読み取り、ファイルをカレンダーアプリで開いてください。それまでこの画面を閉じないでください。
+Connect this TV to your home network first.	先にこのテレビをホームネットワークに接続してください。
+No calendar app could be opened.	カレンダーアプリを開けませんでした。

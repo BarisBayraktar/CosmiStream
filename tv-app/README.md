@@ -31,6 +31,8 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
   through CosmiStream on your PC.
 - **Live TV.** Free channels by country from [iptv-org](https://github.com/iptv-org/iptv); pick the country with the
   Country button.
+- **Calendar.** When the episodes of the series in your Library (and the ones you watch) air, a month at a time;
+  an episode to come can go to your own calendar with a QR code, or all of them at once through CosmiStream on your PC.
 - **Library.** Continue watching, and the titles you saved with *Add to Library* on their page (per profile).
 - **Search.** Searches Cinemeta. You can type on the on-screen keyboard (including ç ğ ı ö ş ü), or press OK on
   the text field to use the TV's own keyboard.
@@ -44,6 +46,8 @@ The one dependency, [hls.js](https://github.com/video-dev/hls.js) 1.5.20, is ven
 - **Player.** Has play/pause, ±10 s seeking (←/→, or ⏪/⏩ for ±30 s), a progress bar, audio and subtitle
   track pickers where the TV exposes the tracks, and an on-screen Back (also under the spinner while a stream
   starts). Stremio add-on subtitles work too (`.srt` files are converted to WebVTT). Resume positions are saved.
+  Near the end of an episode the **Up next** card offers the following one; it starts by itself from a similar source
+  (Settings → Playback → *Auto-play Next Episode*).
 - **Settings.** Pages like the other apps: **Interface** (language: English or Türkçe), **Themes** (palette and
   profile background), **Playback** (preferred audio and subtitle languages, picture), **Streaming** (CosmiStream
   on your PC), **Add-ons** and **About**.

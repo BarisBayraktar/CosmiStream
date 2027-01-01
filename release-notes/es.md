@@ -1,3 +1,17 @@
+0.7.9: el Calendario en todas partes, también en el tuyo
+
+Android, Android TV, PC, Samsung, LG
+- El Calendario ya está también en móviles y TV: los episodios de las series que sigues, mes a mes
+- Añade todos los próximos episodios, o solo uno, a tu propio calendario; la TV muestra un código QR para el teléfono
+- Cientos de textos que seguían en inglés están traducidos y se han corregido muchos errores menores
+
+Android, Android TV
+- La búsqueda de Ajustes también encuentra las opciones de cada página
+- Android TV: al terminar un episodio, el siguiente se puede iniciar con el mando, y ningún mensaje tapa la imagen cuando no hay subtítulos
+
+Samsung, LG
+- A continuación: el siguiente episodio empieza solo o te pregunta antes (Ajustes → Reproducción)
+
 0.7.8: dónde ver, un tema por perfil, inicio de sesión de Trakt más fácil en la TV
 
 Android, Android TV, PC

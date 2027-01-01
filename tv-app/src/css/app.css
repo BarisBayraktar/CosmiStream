@@ -342,6 +342,17 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .player-error h2 { font-size: 2rem; margin-bottom: 1rem; }
 .player-error p { font-size: 1.1rem; color: var(--muted); margin-bottom: 2rem; max-width: 60rem; }
 
+/* The Up next card, above the controls. */
+.upnext {
+  position: absolute; right: 3rem; bottom: 13rem; width: 27rem; padding: 1.5rem 1.7rem; border-radius: 1.1rem;
+  background: rgba(16, 20, 32, 0.94); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.upnext-label { font-size: 0.95rem; color: var(--gold-bright); }
+.upnext-title { font-size: 1.3rem; font-weight: bold; margin-top: 0.4rem; max-height: 3.4rem; overflow: hidden; }
+.upnext-time { font-size: 0.95rem; color: var(--muted); margin-top: 0.4rem; }
+.upnext-actions { display: flex; flex-wrap: wrap; margin-top: 1rem; }
+.upnext-actions .btn { margin-bottom: 0.3rem; }
+
 /* ---- settings ------------------------------------------------------------------------------------------- */
 
 /* Starts below the top bar (4.4rem), so scrolled content is cut there instead of sliding under the tabs. */
@@ -603,8 +614,64 @@ body.theme-light .btn, body.theme-light .chip { background: rgba(14, 22, 41, 0.0
 .live-logo img { min-width: 1px; min-height: 1px; max-width: 100%; max-height: 100%; object-fit: contain; }
 .live-name { font-size: 0.95rem; color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .live-group { font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-/* Seven tabs and the profile chip fit a 1280 px wide TV too. */
-.tab { padding: 0.45rem 1rem; margin-right: 0.25rem; }
+/* Nine tabs and the profile chip fit beside the logo in the longest language too. */
+.tab { padding: 0.45rem 0.75rem; margin-right: 0.15rem; }
+
+/* ---- Calendar -------------------------------------------------------------------------------------------- */
+.calendar { position: absolute; top: 4.4rem; left: 0; right: 0; bottom: 0; display: flex; padding: 1.4rem 3rem 1.5rem; box-sizing: border-box; }
+.cal-main { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; margin-right: 2rem; }
+.cal-head { display: flex; align-items: center; margin-bottom: 0.8rem; }
+.cal-head .btn { margin: 0 0.7rem 0 0; white-space: nowrap; }
+.cal-all-icon { display: inline-block; vertical-align: middle; margin-right: 0.5rem; }
+.cal-all-icon svg { display: block; width: 1.25rem; height: 1.25rem; }
+[dir="rtl"] .cal-all-icon { margin-right: 0; margin-left: 0.5rem; }
+.cal-head .btn:not(.cal-arrow) { font-size: 0.88rem; padding-left: 0.9rem; padding-right: 0.9rem; }
+.btn.cal-arrow { padding: 0.1rem 1.1rem 0.3rem; font-size: 1.7rem; line-height: 1.3; }
+.cal-month { font-size: 1.6rem; font-weight: bold; min-width: 13rem; text-align: center; margin-right: 0.7rem; }
+.cal-weeks { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.cal-week { flex: 1 1 0; display: flex; min-height: 0; margin-bottom: 0.45rem; }
+.cal-week.names { flex: 0 0 auto; }
+.cal-wd { flex: 1 1 0; text-align: center; color: var(--muted); font-size: 0.95rem; margin-right: 0.45rem; }
+.cal-blank { flex: 1 1 0; margin-right: 0.45rem; }
+.cal-cell {
+  flex: 1 1 0; position: relative; margin-right: 0.45rem; border-radius: 0.5rem; background: var(--surface); overflow: hidden;
+  box-sizing: border-box; border: 2px solid transparent; transition: transform 0.12s;
+}
+.cal-cell.today { border-color: var(--muted); }
+.cal-cell.picked { border-color: var(--gold); }
+.cal-cell.focused { transform: scale(1.06); box-shadow: var(--ring); z-index: 2; }
+.cal-art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
+.cal-num { position: absolute; top: 0.3rem; left: 0.5rem; font-size: 1.05rem; color: var(--muted); }
+.cal-cell.has .cal-num, .cal-cell.today .cal-num { color: var(--text); font-weight: bold; }
+.cal-cell.has .cal-num { color: #fff; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+.cal-count { position: absolute; right: 0.35rem; bottom: 0.3rem; padding: 0 0.5rem; border-radius: 1rem; background: var(--gold); color: #000; font-size: 0.85rem; font-weight: bold; }
+.cal-note { flex: 0 0 auto; height: 1.4rem; color: var(--muted); font-size: 0.95rem; }
+.cal-day { flex: 0 0 30rem; overflow: hidden; padding: 0.4rem; box-sizing: border-box; }
+.cal-day-name { font-size: 1.35rem; font-weight: bold; margin-bottom: 0.9rem; }
+.cal-none { color: var(--muted); font-size: 1.05rem; }
+.cal-ep { display: flex; align-items: center; padding: 0.6rem; margin-bottom: 0.7rem; border-radius: 0.6rem; background: var(--surface); transition: transform 0.12s; }
+.cal-ep.focused { transform: scale(1.02); box-shadow: var(--ring); }
+.cal-still { flex: 0 0 9rem; height: 5.1rem; margin-right: 1rem; border-radius: 0.4rem; overflow: hidden; background: rgba(127, 127, 127, 0.15); }
+.cal-still img { width: 100%; height: 100%; object-fit: cover; }
+[dir="rtl"] .cal-still { margin-right: 0; margin-left: 1rem; }
+[dir="rtl"] .cal-main { margin-right: 0; margin-left: 2rem; }
+[dir="rtl"] .cal-cell, [dir="rtl"] .cal-blank, [dir="rtl"] .cal-wd { margin-right: 0; margin-left: 0.45rem; }
+.cal-ep-text { flex: 1 1 auto; min-width: 0; }
+.cal-code { color: var(--gold); font-size: 0.9rem; font-weight: bold; }
+.cal-show { font-size: 1.1rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-name { color: var(--muted); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-row { display: flex; align-items: center; margin-bottom: 0.7rem; }
+.cal-row .cal-ep { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.cal-add { flex: 0 0 3.2rem; height: 3.2rem; margin-left: 0.7rem; padding: 0.8rem; border-radius: 50%; background: var(--surface); transition: transform 0.12s; }
+.cal-add svg { display: block; width: 1.6rem; height: 1.6rem; }
+.cal-add.focused { transform: scale(1.1); background: var(--gold); color: #10131C; }
+[dir="rtl"] .cal-add { margin-left: 0; margin-right: 0.7rem; }
+.picker.qr-modal { width: 32rem; text-align: center; }
+.qr-event { font-size: 1.1rem; font-weight: bold; margin-bottom: 1rem; }
+.qr { display: block; width: 19rem; height: 19rem; margin: 0 auto 1rem; border-radius: 0.5rem; image-rendering: pixelated; }
+.qr-note { color: var(--muted); font-size: 1rem; margin-bottom: 1.2rem; }
+.cal-empty { padding: 2rem 0; }
+.cal-empty .browse-empty { padding: 0 0 1.5rem; }
 .home.is-empty .hero { display: none; }
 .home.is-empty .home-rows { top: 4.4rem; }
 
@@ -637,7 +704,7 @@ body.theme-light .btn, body.theme-light .chip { background: rgba(14, 22, 41, 0.0
 .avatar-face.letter { background: rgba(255, 255, 255, 0.1); color: var(--text); font-size: 1.6rem; font-weight: bold; }
 
 /* Player: an on-screen Back (top bar, and under the spinner while a stream starts). */
-.pbtn.player-back { display: inline-block; font-size: 1rem; padding: 0.5rem 1.1rem; margin-bottom: 0.9rem; }
+.pbtn.player-back { display: inline-block; height: auto; font-size: 1rem; padding: 0.5rem 1.1rem; margin-bottom: 0.9rem; }
 .player-loading-actions { margin-top: 1.6rem; pointer-events: auto; }
 .player-loading-actions .btn { margin: 0; }
 

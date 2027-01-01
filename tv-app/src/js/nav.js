@@ -83,7 +83,10 @@
       if (cs.contains('vscroll')) {
         var nv = node.getBoundingClientRect(), rv = el.getBoundingClientRect();
         var anchor = el.closest('[data-scroll-anchor]');
-        if (anchor && node.contains(anchor) && anchor !== node) rv = anchor.getBoundingClientRect();
+        if (anchor && node.contains(anchor) && anchor !== node) {
+          var ar = anchor.getBoundingClientRect();
+          if (ar.height <= nv.height) rv = ar; // a section taller than the view: the focused element itself
+        }
         var padv = parseFloat(node.getAttribute('data-pad') || '80');
         if (rv.top < nv.top + padv) node.scrollTop -= (nv.top + padv - rv.top);
         else if (rv.bottom > nv.bottom - padv) node.scrollTop += (rv.bottom - (nv.bottom - padv));
@@ -104,15 +107,27 @@
     return true;
   }
 
+  /** Nothing further to focus: text beyond the last control (release notes, notes under a setting) scrolls instead. */
+  function scrollOn(dir) {
+    if (dir !== 'UP' && dir !== 'DOWN') return false;
+    var box = current.closest('.vscroll');
+    scopeFn().forEach(function (root) { if (!box && root) box = root.querySelector('.vscroll'); });
+    if (!box) return false;
+    var at = box.scrollTop;
+    box.scrollTop += (dir === 'DOWN' ? 0.4 : -0.4) * box.clientHeight;
+    return box.scrollTop !== at;
+  }
+
   function move(dir) {
     var list = candidates();
     if (!list.length) return false;
     if (!current || !inScope(current) || !visible(current)) return focus(list[0]);
     var target = best(current, dir, list);
-    if (!target) return false;
-    // Entering another group vertically: go back to the element that group last had focused.
-    if (dir === 'UP' || dir === 'DOWN') {
-      var g = groupOf(target);
+    if (!target) return scrollOn(dir);
+    // Entering another group vertically: go back to the element that group last had focused. A group with data-remember
+    // (the Settings menu, where focusing an entry opens it) does so from the side too.
+    var g = groupOf(target);
+    if (dir === 'UP' || dir === 'DOWN' || g && g.hasAttribute('data-remember')) {
       if (g && g !== groupOf(current) && g.__last && g.contains(g.__last) && visible(g.__last)) target = g.__last;
     }
     return focus(target);

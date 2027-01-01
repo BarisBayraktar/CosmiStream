@@ -253,42 +253,46 @@ internal object ReleaseTexts {
             PushPayload.EPISODE -> {
                 val code = if (p.season != null && p.episode != null) "S${p.season}E${p.episode}" else null
                 val many = (p.count ?: 1) > 1
-                val title = if (many) "${p.count} new episodes: ${p.title}" else "New episode: ${p.title}"
+                val title = if (many) AppI18n.fill("{0} new episodes: {1}", p.count ?: 0, p.title) else AppI18n.fill("New episode: {0}", p.title)
                 val detail = listOfNotNull(code, p.episodeTitle).joinToString(" · ")
                 val text = when {
-                    many && detail.isNotEmpty() -> "Latest: $detail"
+                    many && detail.isNotEmpty() -> AppI18n.fill("Latest: {0}", detail)
                     detail.isNotEmpty() -> detail
-                    else -> "A new episode is out"
+                    else -> AppI18n.t("A new episode is out")
                 }
                 NotificationText(title, text, CHANNEL_EPISODES, group, "ep:${p.id}:${p.season ?: 0}:${p.episode ?: 0}")
             }
             PushPayload.MOVIE -> {
                 val date = parseInstant(p.released)
-                val text = if (date != null) "Released ${formatDate(date, zone, locale)}" else "Now released"
-                NotificationText("Out now: ${p.title}", text, CHANNEL_MOVIES, group, "movie:${p.id}")
+                val text = if (date != null) AppI18n.fill("Released {0}", formatDate(date, zone, locale)) else AppI18n.t("Now released")
+                NotificationText(AppI18n.fill("Out now: {0}", p.title), text, CHANNEL_MOVIES, group, "movie:${p.id}")
             }
             PushPayload.UPCOMING -> {
                 val date = parseInstant(p.released)
                 val days = date?.let { ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), it.atZone(zone).toLocalDate()) }
                 val title = when {
-                    days == null -> "Coming soon: ${p.title}"
-                    days <= 0L -> "Out today: ${p.title}"
-                    days == 1L -> "Tomorrow: ${p.title}"
-                    else -> "Coming ${formatDate(date, zone, locale)}: ${p.title}"
+                    days == null -> AppI18n.fill("Coming soon: {0}", p.title)
+                    days <= 0L -> AppI18n.fill("Out today: {0}", p.title)
+                    days == 1L -> AppI18n.fill("Tomorrow: {0}", p.title)
+                    else -> AppI18n.fill("Coming {0}: {1}", formatDate(date, zone, locale), p.title)
                 }
-                val text = if (date != null) "Releases ${formatDate(date, zone, locale)}" else "Release coming up"
+                val text = if (date != null) AppI18n.fill("Releases {0}", formatDate(date, zone, locale)) else AppI18n.t("Release coming up")
                 NotificationText(title, text, CHANNEL_MOVIES, group, "upcoming:${p.id}")
             }
             else -> NotificationText(
-                p.title.ifBlank { "CosmiStream test notification" },
-                "Release notifications are working.",
+                p.title.ifBlank { AppI18n.t("CosmiStream test notification") },
+                AppI18n.t("Release notifications are working."),
                 CHANNEL_TEST, "test", "test"
             )
         }
     }
 
     private fun formatDate(i: Instant, zone: ZoneId, locale: Locale): String =
-        DateTimeFormatter.ofPattern("EEE, d MMM", locale).format(i.atZone(zone))
+        DateTimeFormatter.ofPattern(when (locale.language) {
+            "ja", "zh" -> "M月d日 (EEE)"
+            "ko" -> "M월 d일 (EEE)"
+            else -> "EEE, d MMM"
+        }, locale).format(i.atZone(zone))
 
     /** ISO instant ("2024-03-01T00:00:00.000Z") or plain date ("2024-03-01", taken as UTC midnight). */
     fun parseInstant(s: String?): Instant? {

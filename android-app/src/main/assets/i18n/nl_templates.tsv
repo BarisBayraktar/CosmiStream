@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	Cinemeta vond niets voor "{0}".
 No channels or programmes match "{0}".	Geen zenders of programma's komen overeen met "{0}".
 No settings match "{0}"	Geen instellingen komen overeen met “{0}”
 Or open {0} and enter this code:	Of open {0} en voer deze code in:
+"{0}" is deleted from this device.	"{0}" wordt van dit apparaat verwijderd.
+Follows sent {0}	Gevolgde titels verzonden: {0}
+Last check {0}	Laatste controle {0}
+Last synced {0}	Laatst gesynchroniseerd {0}
+Latest: {0}	Nieuwste: {0}
+Moving "{0}" to Movies…	"{0}" verplaatsen naar Films…
+Rate {0}	{0} beoordelen
+Recording {0}	{0} opnemen
+Share {0}	{0} delen
+Starting {0}…	{0} starten…
+Tap to refresh registration with {0}	Tik om de registratie bij {0} te vernieuwen
+Tap to register CosmiStream with {0}	Tik om CosmiStream bij {0} te registreren
+Tomorrow: {0}	Morgen: {0}
+{0} MB downloaded	{0} MB gedownload
+{0} episodes	{0} afleveringen
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	Android verbergt bestanden in {0} totdat opslagtoegang is verleend. Tik hierboven op "Toegang verlenen".
+Sign-in was cancelled: {0}	Aanmelden is geannuleerd: {0}
+Some add-ons failed: {0}	Sommige add-ons zijn mislukt: {0}
+From Jellyfin · {0}	Van Jellyfin · {0}
+Play {0}	{0} afspelen
+Can't play: {0}	Kan niet afspelen: {0}
+Downloading… {0} of {1}	Downloaden… {0} van {1}
+Downloading… {0}	Downloaden… {0}
+Couldn't open "{0}": {1}	Kan "{0}" niet openen: {1}
+Found {0}. Enter your username and password to connect.	{0} gevonden. Voer je gebruikersnaam en wachtwoord in om te verbinden.
+Connected to {0} as {1}	Verbonden met {0} als {1}
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	Je CosmiStream-notifier stuurt meldingen via {0}, meestal binnen enkele minuten na een release.
+Uploaded Kodi add-on "{0}"	Kodi-add-on "{0}" geüpload
+Install failed: {0}	Installatie mislukt: {0}
+Couldn't resolve stream: {0}	Kon stream niet ophalen: {0}
+Shader download failed: {0}	Shader downloaden mislukt: {0}
+{0} Custom	{0} Aangepast
+{0} geo-blocked / not 24/7 hidden	{0} geoblokkeerd / niet 24/7 verborgen
+Couldn't play this station: {0}	Kon deze zender niet afspelen: {0}
+Famelack has no {0} for this country.	Famelack heeft geen {0} voor dit land.
+Couldn't load Famelack: {0}	Kon Famelack niet laden: {0}
+Pluto TV has no channels for your region ({0}).	Pluto TV heeft geen kanalen voor je regio ({0}).
+Now: {0}	Nu: {0}
+Restored {0}/{1} CloudStream plugin(s)	{0}/{1} CloudStream-plugin(s) hersteld
+Restored {0}/{1} Kodi add-on(s)	{0}/{1} Kodi-add-on(s) hersteld
+{0} saved	{0} opgeslagen
+{0} peers	{0} peers
+{0} seeds	{0} seeders
+{0} leechers	{0} leechers
+{0} copies	{0} kopieën
+Profile {0}	Profiel {0}
+level {0}	niveau {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● Automatisch deelnemen geactiveerd voor kamer "{0}" op {1}. Speel een film, aflevering of live-tv-kanaal af om automatisch te verbinden.
+Server: {0}	Server: {0}
+{0} left	nog {0}
+Deleted {0} download	{0} download verwijderd
+Deleted {0} downloads	{0} downloads verwijderd
+{0} change waiting to upload	{0} wijziging wacht op uploaden
+{0} changes waiting to upload	{0} wijzigingen wachten op uploaden
+Connected to {0}	Verbonden met {0}
+Connected: {0}	Verbonden: {0}
+Connected as @{0} · public diary RSS	Verbonden als @{0} · openbare dagboek-RSS
+Open {0} and enter code {1}, then tap "I approved it".	Open {0}, voer code {1} in en tik daarna op "Ik heb goedgekeurd".
+{0} sign-in	Aanmelden bij {0}
+Rated {0}/10 on Trakt	Beoordeeld met {0}/10 op Trakt
+Couldn't load that subtitle: {0}	Kon die ondertiteling niet laden: {0}
+Subtitles: {0} ({1})	Ondertitels: {0} ({1})
+Couldn't reach: {0}	Kon niet bereiken: {0}
+{0} found in {1} languages · some add-ons failed	{0} gevonden in {1} talen · sommige add-ons zijn mislukt
+Seeding {0} torrent	{0} torrent aan het seeden
+Seeding {0} torrents	{0} torrents aan het seeden
+{0} recording scheduled	{0} opname gepland
+{0} recordings scheduled	{0} opnamen gepland
+The server redirected to {0}; use that address instead	De server verwees door naar {0}; gebruik dat adres
+Secure connection failed ({0})	Beveiligde verbinding mislukt ({0})
+Connected · the notifier watches {0} title for you	Verbonden · de notifier houdt {0} titel voor je in de gaten
+Connected · the notifier watches {0} titles for you	Verbonden · de notifier houdt {0} titels voor je in de gaten
+Checked {0} title	{0} titel gecontroleerd
+Checked {0} titles	{0} titels gecontroleerd
+Letterboxd user "{0}" not found (or private)	Letterboxd-gebruiker "{0}" niet gevonden (of privé)
+Sync issues: {0}	Synchronisatieproblemen: {0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	De servers van Odysee weigeren deze video op dit moment (HTTP {0}). Probeer het over een minuut opnieuw.
+{0} couldn't be loaded	{0} kon niet worden geladen
+{0} (dubbed)	{0} (nagesynchroniseerd)
+{0} (subtitles)	{0} (ondertiteld)
+{0} tracks	{0} tracks
+{0} track	{0} track
+{0} items	{0} items
+{0} item	{0} item
+{0} trailer	{0}: trailer
+{0} featurette	{0}: featurette
+{0} behind the scenes	{0}: achter de schermen
+Couldn't update "{0}": {1}	Kon "{0}" niet bijwerken: {1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	"{0}" is gedownload, maar niets op dit apparaat opent {1}-bestanden ({2}). Installeer een e-reader of documentlezer die {3} ondersteunt (voor EPUB bijv. een EPUB-reader; voor PDF een PDF-viewer) en probeer het opnieuw.
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	{0} gebruikt onversleuteld http:// naar een server buiten je lokale netwerk ({1}). Je toegangstoken en de titels die je volgt zouden onversleuteld worden verzonden en onderweg gelezen of gewijzigd kunnen worden.\n\nZet de notifier achter HTTPS (bijv. een TLS-reverse-proxy) en gebruik het https://-adres.
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	{0} staat niet op je lokale netwerk, maar het adres gebruikt onversleuteld http://. Je gebruikersnaam, wachtwoord en toegangstoken voor {1} zouden onversleuteld worden verzonden en onderweg door iedereen gelezen kunnen worden.\n\nGebruik het https://-adres van de server als die er een heeft.
+Uploaded Kodi repo "{0}" · opening…	Kodi-repo "{0}" geüpload · openen…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	Bron: {0} (v{1})\nProfielen: {2} · Bibliotheek: {3} · Add-ons: {4}\n\nDit vervangt je huidige lokale bibliotheek, profielen, thema's, add-ons en instellingen.
+(playlist truncated to the first {0})	(afspeellijst ingekort tot de eerste {0})
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	Deze build heeft geen Trakt-API-app. Maak er een aan op trakt.tv/oauth/applications (redirect-URI {0}) en voer daarna de client-ID hieronder in.
+Anime you watch (80 % or more of an episode) moves your {0} progress on	Anime die je kijkt (80 % of meer van een aflevering) werkt je voortgang op {0} bij
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	Optioneel. Maak een API-app aan op trakt.tv/oauth/applications met de redirect-URI {0} en plak de client-ID hier (geen secret nodig). Laat leeg om de app van CosmiStream te gebruiken.
+{0} tracker change waiting to retry	{0} trackerwijziging wacht op een nieuwe poging
+{0} tracker changes waiting to retry	{0} trackerwijzigingen wachten op een nieuwe poging
+Active ({0})	Actief ({0})
+Webhook active · {0}…	Webhook actief · {0}…
+Embedded ({0})	Ingebed ({0})

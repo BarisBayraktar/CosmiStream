@@ -299,3 +299,105 @@ Cinemeta found nothing for "{0}".	O Cinemeta não encontrou nada para "{0}".
 No channels or programmes match "{0}".	Nenhum canal ou programa corresponde a "{0}".
 No settings match "{0}"	Nenhuma configuração corresponde a “{0}”
 Or open {0} and enter this code:	Ou abra {0} e digite este código:
+"{0}" is deleted from this device.	"{0}" será excluído deste dispositivo.
+Follows sent {0}	Seguidos enviados: {0}
+Last check {0}	Última verificação: {0}
+Last synced {0}	Última sincronização: {0}
+Latest: {0}	Mais recente: {0}
+Moving "{0}" to Movies…	Movendo "{0}" para Filmes…
+Rate {0}	Avaliar "{0}"
+Recording {0}	Gravando {0}
+Share {0}	Compartilhar "{0}"
+Starting {0}…	Iniciando {0}…
+Tap to refresh registration with {0}	Toque para atualizar o registro no {0}
+Tap to register CosmiStream with {0}	Toque para registrar o CosmiStream no {0}
+Tomorrow: {0}	Amanhã: {0}
+{0} MB downloaded	{0} MB baixados
+{0} episodes	{0} episódios
+Android hides files in {0} until storage access is granted. Tap "Grant access" above.	O Android oculta os arquivos em {0} até que o acesso ao armazenamento seja concedido. Toque em "Conceder acesso" acima.
+Sign-in was cancelled: {0}	O login foi cancelado: {0}
+Some add-ons failed: {0}	Algumas extensões falharam: {0}
+From Jellyfin · {0}	Do Jellyfin · {0}
+Play {0}	Reproduzir {0}
+Can't play: {0}	Não é possível reproduzir: {0}
+Downloading… {0} of {1}	Baixando… {0} de {1}
+Downloading… {0}	Baixando… {0}
+Couldn't open "{0}": {1}	Não foi possível abrir "{0}": {1}
+Found {0}. Enter your username and password to connect.	{0} encontrado. Digite seu nome de usuário e senha para conectar.
+Connected to {0} as {1}	Conectado a {0} como {1}
+Your CosmiStream notifier pushes alerts through {0}, usually within minutes of a release.	Seu notificador do CosmiStream envia alertas pelo {0}, geralmente poucos minutos após um lançamento.
+Uploaded Kodi add-on "{0}"	Extensão do Kodi "{0}" enviada
+Install failed: {0}	Falha na instalação: {0}
+Couldn't resolve stream: {0}	Não foi possível resolver o stream: {0}
+Shader download failed: {0}	Falha ao baixar o shader: {0}
+{0} Custom	{0} Personalizado
+{0} geo-blocked / not 24/7 hidden	{0} com bloqueio regional / não 24/7 ocultos
+Couldn't play this station: {0}	Não foi possível reproduzir esta estação: {0}
+Famelack has no {0} for this country.	O Famelack não tem conteúdo de "{0}" para este país.
+Couldn't load Famelack: {0}	Não foi possível carregar o Famelack: {0}
+Pluto TV has no channels for your region ({0}).	A Pluto TV não tem canais para sua região ({0}).
+Now: {0}	Agora: {0}
+Restored {0}/{1} CloudStream plugin(s)	{0}/{1} plugin(s) do CloudStream restaurado(s)
+Restored {0}/{1} Kodi add-on(s)	{0}/{1} extensão(ões) do Kodi restaurada(s)
+{0} saved	{0} salvo
+{0} peers	{0} peers
+{0} seeds	{0} seeds
+{0} leechers	{0} leechers
+{0} copies	{0} cópias
+Profile {0}	Perfil {0}
+level {0}	nível {0}
+● Auto-join armed for room "{0}" on {1}. Start playing any movie, episode, or Live TV channel to connect automatically.	● Entrada automática ativada para a sala "{0}" em {1}. Comece a reproduzir um filme, episódio ou canal de TV ao vivo para conectar automaticamente.
+Server: {0}	Servidor: {0}
+{0} left	{0} saiu
+Deleted {0} download	{0} download excluído
+Deleted {0} downloads	{0} downloads excluídos
+{0} change waiting to upload	{0} alteração aguardando envio
+{0} changes waiting to upload	{0} alterações aguardando envio
+Connected to {0}	Conectado a {0}
+Connected: {0}	Conectado: {0}
+Connected as @{0} · public diary RSS	Conectado como @{0} · RSS do diário público
+Open {0} and enter code {1}, then tap "I approved it".	Abra {0} e digite o código {1}, depois toque em "Já aprovei".
+{0} sign-in	Login no {0}
+Rated {0}/10 on Trakt	Avaliado com {0}/10 no Trakt
+Couldn't load that subtitle: {0}	Não foi possível carregar essa legenda: {0}
+Subtitles: {0} ({1})	Legendas: {0} ({1})
+Couldn't reach: {0}	Não foi possível acessar: {0}
+{0} found in {1} languages · some add-ons failed	{0} encontradas em {1} idiomas · algumas extensões falharam
+Seeding {0} torrent	Fazendo seeding de {0} torrent
+Seeding {0} torrents	Fazendo seeding de {0} torrents
+{0} recording scheduled	{0} gravação agendada
+{0} recordings scheduled	{0} gravações agendadas
+The server redirected to {0}; use that address instead	O servidor redirecionou para {0}; use esse endereço
+Secure connection failed ({0})	Falha na conexão segura ({0})
+Connected · the notifier watches {0} title for you	Conectado · o notificador acompanha {0} título para você
+Connected · the notifier watches {0} titles for you	Conectado · o notificador acompanha {0} títulos para você
+Checked {0} title	{0} título verificado
+Checked {0} titles	{0} títulos verificados
+Letterboxd user "{0}" not found (or private)	Usuário "{0}" do Letterboxd não encontrado (ou privado)
+Sync issues: {0}	Problemas de sincronização: {0}
+Odysee's servers are refusing this video right now (HTTP {0}). Try again in a minute.	Os servidores do Odysee estão recusando este vídeo agora (HTTP {0}). Tente de novo em um minuto.
+{0} couldn't be loaded	Não foi possível carregar {0}
+{0} (dubbed)	{0} (dublado)
+{0} (subtitles)	{0} (legendas)
+{0} tracks	{0} faixas
+{0} track	{0} faixa
+{0} items	{0} itens
+{0} item	{0} item
+{0} trailer	{0}: trailer
+{0} featurette	{0}: featurette
+{0} behind the scenes	{0}: bastidores
+Couldn't update "{0}": {1}	Não foi possível atualizar "{0}": {1}
+"{0}" was downloaded, but nothing on this device opens {1} files ({2}). Install an e-book or document reader that supports {3} (for EPUB, e.g. an EPUB reader; for PDF, a PDF viewer), then try again.	"{0}" foi baixado, mas nada neste dispositivo abre arquivos {1} ({2}). Instale um leitor de e-books ou documentos compatível com {3} (para EPUB, p. ex. um leitor de EPUB; para PDF, um leitor de PDF) e tente novamente.
+{0} uses plain http:// to a server outside your local network ({1}). Your access token and the titles you follow would travel unencrypted and could be read or changed on the way.\n\nPut the notifier behind HTTPS (e.g. a TLS reverse proxy) and use its https:// address.	{0} usa http:// sem criptografia para um servidor fora da sua rede local ({1}). Seu token de acesso e os títulos que você segue trafegariam sem criptografia e poderiam ser lidos ou alterados no caminho.\n\nColoque o notificador atrás de HTTPS (p. ex. um proxy reverso TLS) e use o endereço https:// dele.
+{0} is not on your local network, but the address uses plain http://. Your {1} username, password and access token would be sent unencrypted and could be read by anyone on the way.\n\nUse the server's https:// address if it has one.	{0} não está na sua rede local, mas o endereço usa http:// sem criptografia. Seu nome de usuário, senha e token de acesso do {1} seriam enviados sem criptografia e poderiam ser lidos por qualquer um no caminho.\n\nUse o endereço https:// do servidor, se houver.
+Uploaded Kodi repo "{0}" · opening…	Repositório Kodi "{0}" enviado · abrindo…
+Source: {0} (v{1})\nProfiles: {2} · Library: {3} · Add-ons: {4}\n\nThis replaces your current local library, profiles, themes, add-ons and settings.	Origem: {0} (v{1})\nPerfis: {2} · Biblioteca: {3} · Extensões: {4}\n\nIsso substitui sua biblioteca local, perfis, temas, extensões e configurações atuais.
+(playlist truncated to the first {0})	(playlist limitada aos primeiros {0})
+This build has no Trakt API app. Create one at trakt.tv/oauth/applications (redirect URI {0}), then enter its client ID below.	Esta build não tem um app de API do Trakt. Crie um em trakt.tv/oauth/applications (URI de redirecionamento {0}) e digite o client ID abaixo.
+Anime you watch (80 % or more of an episode) moves your {0} progress on	Os animes que você assiste (80% ou mais de um episódio) avançam seu progresso no {0}
+Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI {0}, then paste its client ID here (no secret needed). Leave empty to use CosmiStream's app.	Opcional. Crie um app de API em trakt.tv/oauth/applications com o URI de redirecionamento {0} e cole aqui o client ID (o secret não é necessário). Deixe vazio para usar o app do CosmiStream.
+{0} tracker change waiting to retry	{0} alteração de rastreador aguardando nova tentativa
+{0} tracker changes waiting to retry	{0} alterações de rastreador aguardando nova tentativa
+Active ({0})	Ativo ({0})
+Webhook active · {0}…	Webhook ativo · {0}…
+Embedded ({0})	Incorporadas ({0})

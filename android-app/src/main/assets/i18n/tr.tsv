@@ -1174,3 +1174,225 @@ Where to watch	Nereden izlenir
 In your country · Source: JustWatch	Ülkenizde · Kaynak: JustWatch
 May not be available in every country	Her ülkede bulunmayabilir
 Theater streaming services	Tiyatro yayın platformları
+Calendar	Takvim
+Add series to your Library to see their episodes here.	Bölümlerini burada görmek için Kütüphanenize dizi ekleyin.
+No episodes on this day.	Bu günde bölüm yok.
+Loading episodes…	Bölümler yükleniyor…
+Loading more episodes…	Daha fazla bölüm yükleniyor…
+Browse series	Dizilere göz at
+Back to this month	Bu aya dön
+TBA	Duyurulacak
+All countries (iptv-org)	Tüm ülkeler (iptv-org)
+Another app asked CosmiStream to play a video from:	Başka bir uygulama CosmiStream'den şu kaynaktaki videoyu oynatmasını istedi:
+Couldn't read XMLTV file (or > 512 MB)	XMLTV dosyası okunamadı (veya > 512 MB)
+Download progress	İndirme ilerlemesi
+Enable "Install unknown apps" for CosmiStream, then tap Install Now.	CosmiStream için “Bilinmeyen uygulamaları yükle” iznini açın, ardından Şimdi Yükle'ye dokunun.
+Engine	Motor
+Enter a valid https:// or stremio:// add-on URL	Geçerli bir https:// veya stremio:// eklenti URL'si girin
+Enter the server address, username and password	Sunucu adresini, kullanıcı adını ve parolayı girin
+GO LIVE	CANLIYA GEÇ
+Keep the device on	Cihazı açık tutun
+Live TV recordings	Canlı TV kayıtları
+Long-press to rate on Trakt	Trakt'te puanlamak için uzun basın
+Not synced yet	Henüz eşitlenmedi
+Now	Şimdi
+Now released	Yayınlandı
+ON NOW	ŞU ANDA
+Previous	Önceki
+RESUME	DEVAM ET
+Release coming up	Yakında yayınlanacak
+Release notifications turned on	Yayın bildirimleri açıldı
+Server	Sunucu
+Server URL must start with http:// or https://	Sunucu URL'si http:// veya https:// ile başlamalıdır
+Shader	Gölgelendirici
+TRANSCODING	DÖNÜŞTÜRÜLÜYOR
+Tap to choose and register a distributor	Bir dağıtıcı seçip kaydetmek için dokunun
+This link is not encrypted (http).	Bu bağlantı şifreli değil (http).
+Test	Test et
+WATCHED	İZLENDİ
+Watching	İzleniyor
+detected	algılandı
+registered	kayıtlı
+selected	seçili
+skip segments & HDR	bölüm atlama ve HDR
+1 episode	1 bölüm
+Allow CosmiStream file access, then press Back to return here	CosmiStream'e dosya erişimi izni verin, ardından buraya dönmek için Geri'ye basın
+MyAnimeList refused the sign-in	MyAnimeList oturum açmayı reddetti
+Signed out (the sign-in has expired)	Oturum kapatıldı (oturumun süresi doldu)
+Could not encrypt the backup	Yedek şifrelenemedi
+This backup was made by a newer CosmiStream. Update the app to restore it.	Bu yedek daha yeni bir CosmiStream ile oluşturulmuş. Geri yüklemek için uygulamayı güncelleyin.
+Could not save the backup	Yedek kaydedilemedi
+Select a profile to change its photo, name or colour	Fotoğrafını, adını veya rengini değiştirmek için bir profil seçin
+Nothing here yet. Add titles with + or connect a tracker in Settings → Trackers.	Burada henüz bir şey yok. + ile içerik ekleyin veya Ayarlar → Takipçiler bölümünden bir takipçi bağlayın.
+Auto (Settings Default)	Otomatik (Ayarlardaki Varsayılan)
+✓ Watched	✓ İzlendi
+Direct HTTP	Doğrudan HTTP
+Start over	Baştan başla
+Mark season unwatched	Sezonu izlenmedi olarak işaretle
+No artists in this library.	Bu kütüphanede sanatçı yok.
+No albums in this library.	Bu kütüphanede albüm yok.
+No books in this library.	Bu kütüphanede kitap yok.
+Now playing	Şimdi oynatılıyor
+This folder is empty.	Bu klasör boş.
+Couldn't load this photo	Bu fotoğraf yüklenemedi
+Downloading…	İndiriliyor…
+Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.	Jellyfin satırlarınız Ana Sayfa'da, kütüphaneleriniz Kütüphane altında görünür. Oynatma ilerlemesi sunucuya bildirilir.
+Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies.	Henüz takip edilen yok. Kütüphanenize eklediğiniz diziler otomatik takip edilir; diğer dizileri veya yakında çıkacak filmleri takip etmek için detay sayfasındaki zili kullanın.
+From Library · muted	Kütüphane'den · sessize alındı
+Connect your media server	Medya sunucunuzu bağlayın
+Trakt, FOSS & cloud trackers, Letterboxd, webhooks	Trakt, FOSS ve bulut takipçileri, Letterboxd, webhook'lar
+App version, updates, backups, the app log and local data	Uygulama sürümü, güncellemeler, yedekler, uygulama günlüğü ve yerel veriler
+10-foot Android TV rail with overscan margins and D-pad focus zoom	Taşma payı kenar boşlukları ve D-pad odak yakınlaştırması olan, uzaktan kullanıma uygun Android TV şeridi
+Delete theme	Temayı sil
+Profile screen background	Profil ekranı arka planı
+Preview profile screen	Profil ekranını önizle
+View "Choose a profile" with the selected background	“Bir profil seçin” ekranını seçili arka planla görüntüle
+Paste https:// or stremio:// add-on link…	https:// veya stremio:// eklenti bağlantısını yapıştırın…
+Add a CloudStream repository above to see its plugins. Installed plugins search for the title you open and list their streams on the Details screen, like Torrentio.	Eklentilerini görmek için yukarıya bir CloudStream deposu ekleyin. Yüklü eklentiler açtığınız içeriği arar ve yayınlarını Torrentio gibi Detaylar ekranında listeler.
+No add-ons matched your filter.	Filtrenizle eşleşen eklenti yok.
+This folder returned no items.	Bu klasör hiç öğe döndürmedi.
+●  Checking…	●  Denetleniyor…
+●  Online	●  Çevrimiçi
+●  Online (Built-in)	●  Çevrimiçi (Yerleşik)
+●  Offline	●  Çevrimdışı
+CosmiStream's recent log lines, to share when something goes wrong	Bir sorun olduğunda paylaşmak için CosmiStream'in son günlük satırları
+CosmiStream log	CosmiStream günlüğü
+CosmiStream theme	CosmiStream teması
+Free live TV, radio and webcams by country	Ülkelere göre ücretsiz canlı TV, radyo ve web kameraları
+Your country	Ülkeniz
+No favourites yet: tap the star next to a channel.	Henüz favori yok: bir kanalın yanındaki yıldıza dokunun.
+Not 24/7	7/24 değil
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. Region-locked channels only work inside their country.	Kanallar, iptv-org'un dizinlediği herkese açık yayınlardır; doğrudan yayıncıdan oynatılır. Bölge kilitli kanallar yalnızca kendi ülkelerinde çalışır.
+Previous station	Önceki istasyon
+Next station	Sonraki istasyon
+Famelack lists publicly available streams; they play directly from the broadcaster.	Famelack herkese açık yayınları listeler; doğrudan yayıncıdan oynatılır.
+Pluto TV has no channels for your region.	Pluto TV'de bölgeniz için kanal yok.
+See All	Tümünü gör
+Invalid backup file	Geçersiz yedek dosyası
+Add-ons run code inside CosmiStream and can access your accounts. Only restore backups you made yourself or fully trust.	Eklentiler CosmiStream içinde kod çalıştırır ve hesaplarınıza erişebilir. Yalnızca kendi yaptığınız veya tamamen güvendiğiniz yedekleri geri yükleyin.
+Kodi add-ons (downloaded again)	Kodi eklentileri (yeniden indirilir)
+TV, radio, webcams	TV, radyo, web kameraları
+Playlist & EPG	Oynatma listesi ve EPG
+TV Guide (EPG)	TV Rehberi (EPG)
+No channels loaded yet. Tap "Playlist & EPG" to load an M3U playlist or browse Countries above.	Henüz kanal yüklenmedi. Bir M3U oynatma listesi yüklemek için “Oynatma listesi ve EPG”ye dokunun veya yukarıdaki Ülkeler'e göz atın.
+Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg="..." automatically load their EPG.	Kanallarınızda şu an yayınlananı, ilerleme çubuklarını ve yaklaşan programları görmek için bir XMLTV EPG URL'si (.xml veya .xml.gz) ekleyin ya da yerel bir rehber dosyası yükleyin.\n\nİpucu: url-tvg="..." içeren M3U listeleri EPG'lerini otomatik yükler.
+● LIVE	● CANLI
+EPG loaded (no programmes)	EPG yüklendi (program yok)
+Subtitles later (+100 ms)	Altyazı daha geç (+100 ms)
+Audio earlier (−100 ms)	Ses daha erken (−100 ms)
+Audio later (+100 ms)	Ses daha geç (+100 ms)
+Reset both	İkisini de sıfırla
+The server has no playable stream for this item.	Sunucuda bu öğe için oynatılabilir yayın yok.
+Direct play failed · switching to server transcoding…	Doğrudan oynatma başarısız · sunucu dönüştürmesine geçiliyor…
+Starting player…	Oynatıcı başlatılıyor…
+UP NEXT	SIRADAKİ
+NEXT EPISODE	SONRAKİ BÖLÜM
+Auto-join armed	Otomatik katılma hazır
+Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.	PC, Android veya Android TV'deki arkadaşlarınızla eşzamanlı izlemek için bir Syncplay odası ayarlayın. Oynatıcı arayüzünün içinden de katılabilirsiniz.
+Disarm	Devre Dışı Bırak
+Leave Room	Odadan Ayrıl
+No downloads yet	Henüz indirme yok
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; your IP address stays visible to peers.	İndirmeler sürerken tamamlanan torrentleri paylaşmaya devam et. Yükleme bant genişliği kullanır; IP adresiniz eşlere görünür kalır.
+Downloads are kept in the app's own folder; uninstalling the app deletes them. Use "Move to Movies" to keep a file.	İndirmeler uygulamanın kendi klasöründe tutulur; uygulamayı kaldırmak onları siler. Bir dosyayı saklamak için “Filmler'e taşı”yı kullanın.
+Using CosmiStream's app. Optional.	CosmiStream'in uygulaması kullanılıyor. İsteğe bağlı.
+Needed to sign in: create a free API app on trakt.tv and enter its client ID	Oturum açmak için gerekli: trakt.tv'de ücretsiz bir API uygulaması oluşturup istemci kimliğini girin
+Syncing…	Eşitleniyor…
+Scan with your phone, or open this link on any device, and approve CosmiStream. Trakt then shows a code: type it below.	Telefonunuzla tarayın veya bu bağlantıyı herhangi bir cihazda açıp CosmiStream'i onaylayın. Trakt ardından bir kod gösterir: aşağıya yazın.
+Scrobbling, watched history, watchlist and Up next. Opens trakt.tv in your browser and comes back here.	Scrobble, izleme geçmişi, izleme listesi ve Sıradaki. trakt.tv'yi tarayıcınızda açar ve buraya döner.
+Connect Trakt or any FOSS self-hosted / cloud tracker below	Trakt'i veya aşağıdaki herhangi bir FOSS, kendi barındırılan ya da bulut takipçisini bağlayın
+Self-hosted movie & TV tracker with full IMDb history & watchlist sync	Tam IMDb geçmişi ve izleme listesi eşitlemesi olan, kendi barındırdığınız film ve TV takipçisi
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history	Kendi takipçinizi kurun — Jellyfin alıcısıyla scrobble + isteğe bağlı GraphQL geçmişi
+Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL	Kendi barındırdığınız takipçi — Jellyfin webhook URL'siyle gerçek zamanlı scrobble
+Webhook active	Webhook etkin
+Send play/pause/stop & watched events to any self-hosted server or Home Assistant	Oynat/duraklat/durdur ve izlendi olaylarını kendi barındırdığınız herhangi bir sunucuya veya Home Assistant'a gönder
+Watched history & watchlist sync using your personal MDBList API key	Kişisel MDBList API anahtarınızla izleme geçmişi ve izleme listesi eşitleme
+Use CosmiStream JSON format (unchecked = Jellyfin Webhook)	CosmiStream JSON biçimini kullan (işaretsiz = Jellyfin Webhook)
+Sign-in failed	Oturum açılamadı
+Client ID	İstemci Kimliği
+Totally ninja!	Tam bir ninja!
+Superb	Muhteşem
+Rating removed	Puan kaldırıldı
+The player couldn't read that subtitle	Oynatıcı bu altyazıyı okuyamadı
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide subtitles are asked too.	Yerleşik Stremio altyazı eklentisi (hesap gerekmez). Altyazı sağlayan yüklü eklentilere de sorulur.
+Signed and verified before installing	Kurulmadan önce imzası doğrulanır
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush (F-Droid or Play Store), then come back here.	UnifiedPush dağıtıcısı bulunamadı. Sunup, ntfy veya NextPush gibi birini kurun (F-Droid veya Play Store), sonra buraya dönün.
+The address must start with http:// or https://	Adres http:// veya https:// ile başlamalıdır
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	Güvenli bağlantı kurulamadı (sertifika sorunu mu?). Yerel ağ sunucusu için http:// deneyin.
+The saved file can't be opened right now	Kaydedilen dosya şu anda açılamıyor
+File is too large	Dosya çok büyük
+File is empty	Dosya boş
+Radio Browser is unreachable	Radio Browser'a ulaşılamıyor
+Nothing was received	Hiçbir şey alınmadı
+Server OK · waiting for the push distributor…	Sunucu tamam · anlık bildirim dağıtıcısı bekleniyor…
+Switching distributor…	Dağıtıcı değiştiriliyor…
+Registering with push distributor…	Anlık bildirim dağıtıcısına kaydediliyor…
+Unregistered from UnifiedPush distributor	UnifiedPush dağıtıcısındaki kayıt silindi
+The distributor gave no encryption keys; update it and reconnect	Dağıtıcı şifreleme anahtarı vermedi; güncelleyip yeniden bağlanın
+The distributor dropped CosmiStream's registration; connect again	Dağıtıcı CosmiStream kaydını sildi; yeniden bağlanın
+Nothing followed yet	Henüz takip edilen yok
+The portal refused this MAC address	Portal bu MAC adresini reddetti
+Not a Stalker portal	Stalker portalı değil
+The portal has blocked this MAC address	Portal bu MAC adresini engelledi
+The portal sent no channels for this MAC address	Portal bu MAC adresi için kanal göndermedi
+The portal gave no address for this channel	Portal bu kanal için adres vermedi
+Not an Xtream Codes panel	Xtream Codes paneli değil
+The night is darkest	En karanlık gece
+Another download of this torrent is still running	Bu torrentin başka bir indirmesi hâlâ sürüyor
+sent to the display as HDR	ekrana HDR olarak gönderiliyor
+shown with extended range	genişletilmiş aralıkla gösteriliyor
+tone mapped to SDR	SDR'ye ton eşlemesi yapıldı
+Fetching torrent info…	Torrent bilgisi alınıyor…
+Torrent metadata unavailable	Torrent meta verisi alınamıyor
+This sign-in link has expired. Start signing in again.	Bu oturum açma bağlantısının süresi doldu. Oturum açmayı yeniden başlatın.
+This Internet Archive upload has no video file.	Bu Internet Archive yüklemesinde video dosyası yok.
+EPG URL must start with https:// or http://	EPG URL'si https:// veya http:// ile başlamalıdır
+Too many add-ons are running	Çok fazla eklenti çalışıyor
+The add-on process could not be started	Eklenti işlemi başlatılamadı
+The add-on process stopped	Eklenti işlemi durdu
+The add-on returned too much data	Eklenti çok fazla veri döndürdü
+Astro & Cinema	Astro ve Sinema
+Black Hole	Kara Delik
+Milky Way	Samanyolu
+Ringed Planet	Halkalı Gezegen
+Classic (Original)	Klasik (Orijinal)
+Warp Speed	Işık Hızı
+Deep Space Radar	Derin Uzay Radarı
+Desert Planet	Çöl Gezegeni
+Neon Rain	Neon Yağmuru
+Comic Panels	Çizgi Roman Panelleri
+Night Signal	Gece Sinyali
+Web Grid	Ağ Örgüsü
+Midnight Gold	Gece Yarısı Altını
+Sakura Dusk	Sakura Alacakaranlığı
+Emerald Forest	Zümrüt Orman
+Crimson Noir	Kızıl Kara Film
+Nordic Ice	Kuzey Buzu
+OLED Pure	Saf OLED
+NVIDIA / NEURAL UPSCALING	NVIDIA / SİNİRSEL YÜKSELTME
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION (XR TARZI)
+SHARPENING (1:1)	KESKİNLEŞTİRME (1:1)
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	Düşük çözünürlüklü videoyu (>1,3x) FSRCNNX ile yükseltir ve yerel 1080p/4K'yı AMD CAS ile keskinleştirir.
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	Fotoğrafı, rengi, kütüphanesi, izleme geçmişi, İzlemeye Devam Et listesi ve Trakt / takipçi oturumları bu cihazdan kaldırılacak.
+This can't be undone.	Bu işlem geri alınamaz.
+Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Jellyfin, Emby ve Silo ile çalışır. Sunucuyu tarayıcıda açtığınız adresi kullanın (Emby sonuna /emby isteyebilir). http:// kullanan yerel ağ sunucuları çalışır. Parolanız yalnızca sunucunuza gönderilir ve saklanmaz; CosmiStream erişim belirtecini bu cihazda tutar.
+Invalid https:// URL	Geçersiz https:// URL'si
+Stage productions in your Library & history	Kütüphanenizdeki ve geçmişinizdeki sahne yapımları
+Documentaries in your Library & history	Kütüphanenizdeki ve geçmişinizdeki belgeseller
+Animation in your Library & history	Kütüphanenizdeki ve geçmişinizdeki animasyonlar
+The backup file contains your add-on configuration (add-on links can include debrid/API keys), IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. Passwords and account tokens are not included.\n\nStore it somewhere private and don't share it.	Yedek dosyası eklenti yapılandırmanızı (eklenti bağlantıları debrid/API anahtarları içerebilir), IPTV oynatma listesi/EPG bağlantılarını (Xtream oturum bilgileri içerebilir) ve yüklü eklentilerinizi içerir. Parolalar ve hesap belirteçleri dahil değildir.\n\nGizli bir yerde saklayın ve paylaşmayın.
+CosmiStream closed unexpectedly	CosmiStream beklenmedik şekilde kapandı
+Refusing to open private app file	Uygulamanın özel dosyasını açma reddedildi
+Refusing to open internal app provider URI	Uygulamanın iç sağlayıcı URI'sini açma reddedildi
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	Anlık uyarılar için iki parça gerekir: bu cihazdaki bir UnifiedPush dağıtıcı uygulaması (Sunup, ntfy, NextPush…) bildirimleri iletir; kendi barındırdığınız küçük bir sunucu olan CosmiStream bildiricisi de onları gönderir. Bir bildirici bağlanana kadar CosmiStream bu cihazda birkaç saatte bir yeni yayınları kontrol eder.
+Push isn't working yet, so CosmiStream checks Cinemeta itself about every 6 hours.	Anlık bildirim henüz çalışmıyor; CosmiStream yaklaşık 6 saatte bir Cinemeta'yı kendisi kontrol ediyor.
+No notifier connected: CosmiStream checks Cinemeta itself about every 6 hours.	Bağlı bildirici yok: CosmiStream yaklaşık 6 saatte bir Cinemeta'yı kendisi kontrol ediyor.
+Normal (1×)	Normal (1×)
+Political plots and a galaxy-wide journey.	Siyasi entrikalar ve galaksiler arası bir yolculuk.
+Signed in. Syncing…	Oturum açıldı. Eşitleniyor…
+libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders	OpenGL ES, MediaCodec hwdec ve GLSL gölgelendiricileriyle libmpv
+Add to your calendar	Takvimine ekle
+Scan with your phone to add this episode to Google Calendar.	Bu bölümü Google Takvim’e eklemek için telefonunla tara.
+Add all upcoming episodes to your calendar	Yaklaşan tüm bölümleri takvimine ekle
+Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.	Aynı Wi-Fi’deki telefonunla tara, sonra dosyayı takvim uygulamanda aç. O zamana kadar bunu açık tut.
+Connect this TV to your home network first.	Önce bu TV’yi ev ağına bağla.
+No calendar app could be opened.	Takvim uygulaması açılamadı.

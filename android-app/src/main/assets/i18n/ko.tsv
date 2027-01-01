@@ -1889,3 +1889,223 @@ Where to watch	시청 가능한 곳
 In your country · Source: JustWatch	현재 국가 · 출처: JustWatch
 May not be available in every country	일부 국가에서는 제공되지 않을 수 있습니다
 Theater streaming services	공연 스트리밍 서비스
+Add series to your Library to see their episodes here.	라이브러리에 시리즈를 추가하면 여기에 에피소드가 표시됩니다.
+No episodes on this day.	이날에는 에피소드가 없습니다.
+Loading more episodes…	에피소드 더 불러오는 중…
+Browse series	시리즈 찾아보기
+Back to this month	이번 달로 돌아가기
+TBA	미정
+All countries (iptv-org)	모든 국가 (iptv-org)
+Another app asked CosmiStream to play a video from:	다른 앱이 CosmiStream에 다음 동영상 재생을 요청했습니다:
+Couldn't read XMLTV file (or > 512 MB)	XMLTV 파일을 읽을 수 없습니다 (또는 512 MB 초과)
+Download progress	다운로드 진행률
+Enable "Install unknown apps" for CosmiStream, then tap Install Now.	CosmiStream의 “출처를 알 수 없는 앱 설치”를 허용한 다음 “지금 설치”를 누르세요.
+Engine	엔진
+Enter a valid https:// or stremio:// add-on URL	올바른 https:// 또는 stremio:// 애드온 URL을 입력하세요
+Enter the server address, username and password	서버 주소, 사용자 이름, 비밀번호를 입력하세요
+GO LIVE	실시간으로 이동
+Keep the device on	기기 전원 켜 두기
+Live TV recordings	라이브 TV 녹화
+Long-press to rate on Trakt	길게 눌러 Trakt에 평점 주기
+Not synced yet	아직 동기화 안 됨
+Now	지금
+Now released	방금 공개됨
+ON NOW	방송 중
+Previous	이전
+RESUME	이어서 재생
+Release coming up	곧 공개 예정
+Release notifications turned on	공개 알림이 켜졌습니다
+Server	서버
+Server URL must start with http:// or https://	서버 URL은 http:// 또는 https://로 시작해야 합니다
+Shader	셰이더
+TRANSCODING	트랜스코딩 중
+Tap to choose and register a distributor	눌러서 배포자를 선택하고 등록
+This link is not encrypted (http).	이 링크는 암호화되지 않았습니다(http).
+Test	테스트
+WATCHED	시청함
+Watching	시청 중
+detected	감지됨
+registered	등록됨
+selected	선택됨
+skip segments & HDR	구간 건너뛰기 및 HDR
+1 episode	에피소드 1개
+Allow CosmiStream file access, then press Back to return here	CosmiStream의 파일 접근을 허용한 다음 뒤로 버튼을 눌러 돌아오세요
+MyAnimeList refused the sign-in	MyAnimeList가 로그인을 거부했습니다
+Signed out (the sign-in has expired)	로그아웃됨 (로그인이 만료되었습니다)
+Could not encrypt the backup	백업을 암호화할 수 없습니다
+This backup was made by a newer CosmiStream. Update the app to restore it.	이 백업은 더 새로운 CosmiStream에서 만들었습니다. 복원하려면 앱을 업데이트하세요.
+Could not save the backup	백업을 저장할 수 없습니다
+Select a profile to change its photo, name or colour	사진, 이름 또는 색상을 바꿀 프로필을 선택하세요
+Nothing here yet. Add titles with + or connect a tracker in Settings → Trackers.	아직 아무것도 없습니다. +로 작품을 추가하거나 설정 → 트래커에서 트래커를 연결하세요.
+Auto (Settings Default)	자동 (설정 기본값)
+✓ Watched	✓ 시청함
+Direct HTTP	직접 HTTP
+Start over	처음부터 다시
+Mark season unwatched	시즌을 안 본 상태로 표시
+No artists in this library.	이 라이브러리에는 아티스트가 없습니다.
+No albums in this library.	이 라이브러리에는 앨범이 없습니다.
+No books in this library.	이 라이브러리에는 책이 없습니다.
+Now playing	지금 재생 중
+This folder is empty.	이 폴더는 비어 있습니다.
+Couldn't load this photo	이 사진을 불러올 수 없습니다
+Downloading…	다운로드 중…
+Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.	Jellyfin 행은 홈에, 라이브러리는 라이브러리에 표시됩니다. 재생 진행률은 서버에 보고됩니다.
+Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies.	아직 팔로우한 항목이 없습니다. 라이브러리에 추가한 시리즈는 자동으로 팔로우됩니다. 다른 시리즈나 개봉 예정 영화는 세부 정보 페이지의 종 아이콘으로 팔로우하세요.
+From Library · muted	라이브러리에서 · 음소거됨
+Connect your media server	미디어 서버 연결
+Trakt, FOSS & cloud trackers, Letterboxd, webhooks	Trakt, FOSS 및 클라우드 트래커, Letterboxd, 웹훅
+App version, updates, backups, the app log and local data	앱 버전, 업데이트, 백업, 앱 로그, 로컬 데이터
+10-foot Android TV rail with overscan margins and D-pad focus zoom	오버스캔 여백과 D-pad 포커스 확대를 갖춘 10피트 Android TV 레일
+Delete theme	테마 삭제
+Profile screen background	프로필 화면 배경
+Preview profile screen	프로필 화면 미리 보기
+View "Choose a profile" with the selected background	선택한 배경으로 “프로필 선택” 보기
+Paste https:// or stremio:// add-on link…	https:// 또는 stremio:// 애드온 링크 붙여넣기…
+Add a CloudStream repository above to see its plugins. Installed plugins search for the title you open and list their streams on the Details screen, like Torrentio.	위에서 CloudStream 저장소를 추가하면 플러그인이 표시됩니다. 설치한 플러그인은 연 작품을 검색해 Torrentio처럼 세부 정보 화면에 스트림을 표시합니다.
+No add-ons matched your filter.	필터와 일치하는 애드온이 없습니다.
+This folder returned no items.	이 폴더에는 항목이 없습니다.
+●  Checking…	●  확인 중…
+●  Online	●  온라인
+●  Online (Built-in)	●  온라인 (내장)
+●  Offline	●  오프라인
+CosmiStream's recent log lines, to share when something goes wrong	문제가 생겼을 때 공유할 CosmiStream의 최근 로그
+CosmiStream log	CosmiStream 로그
+CosmiStream theme	CosmiStream 테마
+Free live TV, radio and webcams by country	국가별 무료 라이브 TV, 라디오, 웹캠
+Your country	내 국가
+No favourites yet: tap the star next to a channel.	아직 즐겨찾기가 없습니다. 채널 옆의 별을 누르세요.
+Not 24/7	24/7 아님
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. Region-locked channels only work inside their country.	채널은 iptv-org가 모은 공개 스트림이며 방송사에서 직접 재생됩니다. 지역 제한 채널은 해당 국가 안에서만 작동합니다.
+Previous station	이전 방송국
+Next station	다음 방송국
+Famelack lists publicly available streams; they play directly from the broadcaster.	Famelack은 공개 스트림 목록을 제공하며, 스트림은 방송사에서 직접 재생됩니다.
+Pluto TV has no channels for your region.	해당 지역에는 Pluto TV 채널이 없습니다.
+See All	모두 보기
+Invalid backup file	잘못된 백업 파일
+Add-ons run code inside CosmiStream and can access your accounts. Only restore backups you made yourself or fully trust.	애드온은 CosmiStream 안에서 코드를 실행하며 계정에 접근할 수 있습니다. 직접 만들었거나 완전히 신뢰하는 백업만 복원하세요.
+Kodi add-ons (downloaded again)	Kodi 애드온 (다시 다운로드)
+TV, radio, webcams	TV, 라디오, 웹캠
+Playlist & EPG	재생목록 및 EPG
+TV Guide (EPG)	TV 편성표 (EPG)
+No channels loaded yet. Tap "Playlist & EPG" to load an M3U playlist or browse Countries above.	아직 불러온 채널이 없습니다. “재생목록 및 EPG”를 눌러 M3U 재생목록을 불러오거나 위의 국가에서 찾아보세요.
+Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg="..." automatically load their EPG.	XMLTV EPG URL(.xml 또는 .xml.gz)을 추가하거나 로컬 편성표 파일을 업로드하면 채널의 현재 방송, 진행 표시줄, 예정 편성을 볼 수 있습니다.\n\n팁: url-tvg="..."가 있는 M3U 재생목록은 EPG를 자동으로 불러옵니다.
+● LIVE	● 라이브
+EPG loaded (no programmes)	EPG 불러옴 (프로그램 없음)
+Subtitles later (+100 ms)	자막 늦추기 (+100 ms)
+Audio earlier (−100 ms)	오디오 앞당기기 (−100 ms)
+Audio later (+100 ms)	오디오 늦추기 (+100 ms)
+Reset both	둘 다 초기화
+The server has no playable stream for this item.	서버에 이 항목의 재생 가능한 스트림이 없습니다.
+Direct play failed · switching to server transcoding…	직접 재생 실패 · 서버 트랜스코딩으로 전환 중…
+Starting player…	플레이어 시작 중…
+UP NEXT	다음 볼 항목
+NEXT EPISODE	다음 에피소드
+Auto-join armed	자동 참가 대기 중
+Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.	Syncplay 방을 설정해 PC, Android, Android TV의 친구들과 함께 보세요. 플레이어 HUD에서도 참가할 수 있습니다.
+Disarm	해제
+Leave Room	방 나가기
+No downloads yet	아직 다운로드가 없습니다
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; your IP address stays visible to peers.	다운로드가 진행되는 동안 완료된 토런트를 계속 공유합니다. 업로드 대역폭을 사용하며 IP 주소가 피어에게 계속 보입니다.
+Downloads are kept in the app's own folder; uninstalling the app deletes them. Use "Move to Movies" to keep a file.	다운로드는 앱 전용 폴더에 저장되며 앱을 삭제하면 함께 삭제됩니다. 파일을 보관하려면 “Movies로 옮기기”를 사용하세요.
+Using CosmiStream's app. Optional.	CosmiStream의 앱을 사용합니다. 선택 사항입니다.
+Needed to sign in: create a free API app on trakt.tv and enter its client ID	로그인에 필요: trakt.tv에서 무료 API 앱을 만들고 클라이언트 ID를 입력하세요
+Syncing…	동기화 중…
+Scan with your phone, or open this link on any device, and approve CosmiStream. Trakt then shows a code: type it below.	휴대전화로 스캔하거나 아무 기기에서 이 링크를 열어 CosmiStream을 승인하세요. 그러면 Trakt에 코드가 표시됩니다. 아래에 입력하세요.
+Scrobbling, watched history, watchlist and Up next. Opens trakt.tv in your browser and comes back here.	스크로블링, 시청 기록, 워치리스트, 다음 볼 항목. 브라우저에서 trakt.tv를 열고 다시 이곳으로 돌아옵니다.
+Connect Trakt or any FOSS self-hosted / cloud tracker below	Trakt 또는 아래의 FOSS 자체 호스팅 / 클라우드 트래커 연결
+Self-hosted movie & TV tracker with full IMDb history & watchlist sync	IMDb 기록 및 워치리스트를 완전히 동기화하는 자체 호스팅 영화·TV 트래커
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history	나만의 트래커 — Jellyfin sink 스크로블링 + 선택적 GraphQL 기록
+Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL	자체 호스팅 트래커 — Jellyfin 웹훅 URL을 통한 실시간 스크로블링
+Webhook active	웹훅 활성
+Send play/pause/stop & watched events to any self-hosted server or Home Assistant	재생/일시정지/정지 및 시청 이벤트를 자체 호스팅 서버나 Home Assistant로 전송
+Watched history & watchlist sync using your personal MDBList API key	개인 MDBList API 키를 사용한 시청 기록 및 워치리스트 동기화
+Use CosmiStream JSON format (unchecked = Jellyfin Webhook)	CosmiStream JSON 형식 사용 (해제 = Jellyfin 웹훅)
+Sign-in failed	로그인 실패
+Client ID	클라이언트 ID
+Totally ninja!	완전 닌자급!
+Superb	훌륭함
+Rating removed	평점 삭제됨
+The player couldn't read that subtitle	플레이어가 해당 자막을 읽을 수 없습니다
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide subtitles are asked too.	내장 Stremio 자막 애드온 (계정 불필요). 자막을 제공하는 설치된 애드온에도 요청합니다.
+Signed and verified before installing	설치 전에 서명 검증
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush (F-Droid or Play Store), then come back here.	UnifiedPush 배포자를 찾을 수 없습니다. Sunup, ntfy, NextPush 같은 앱(F-Droid 또는 Play 스토어)을 설치한 다음 돌아오세요.
+The address must start with http:// or https://	주소는 http:// 또는 https://로 시작해야 합니다
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	보안 연결에 실패했습니다(인증서 문제?). LAN 서버라면 http://를 사용해 보세요.
+The saved file can't be opened right now	저장한 파일을 지금은 열 수 없습니다
+File is too large	파일이 너무 큽니다
+File is empty	파일이 비어 있습니다
+Radio Browser is unreachable	Radio Browser에 연결할 수 없습니다
+Nothing was received	받은 데이터가 없습니다
+Server OK · waiting for the push distributor…	서버 정상 · 푸시 배포자를 기다리는 중…
+Switching distributor…	배포자 전환 중…
+Registering with push distributor…	푸시 배포자에 등록 중…
+Unregistered from UnifiedPush distributor	UnifiedPush 배포자 등록 해제됨
+The distributor gave no encryption keys; update it and reconnect	배포자가 암호화 키를 주지 않았습니다. 배포자를 업데이트하고 다시 연결하세요
+The distributor dropped CosmiStream's registration; connect again	배포자가 CosmiStream 등록을 삭제했습니다. 다시 연결하세요
+Nothing followed yet	아직 팔로우한 항목이 없습니다
+The portal refused this MAC address	포털이 이 MAC 주소를 거부했습니다
+Not a Stalker portal	Stalker 포털이 아닙니다
+The portal has blocked this MAC address	포털이 이 MAC 주소를 차단했습니다
+The portal sent no channels for this MAC address	포털이 이 MAC 주소에 채널을 보내지 않았습니다
+The portal gave no address for this channel	포털이 이 채널의 주소를 주지 않았습니다
+Not an Xtream Codes panel	Xtream Codes 패널이 아닙니다
+The night is darkest	밤은 가장 어둡다
+Another download of this torrent is still running	이 토런트의 다른 다운로드가 아직 실행 중입니다
+sent to the display as HDR	HDR로 디스플레이에 전송
+shown with extended range	확장 범위로 표시
+tone mapped to SDR	SDR로 톤 매핑
+Fetching torrent info…	토런트 정보를 가져오는 중…
+Torrent metadata unavailable	토런트 메타데이터를 사용할 수 없음
+This sign-in link has expired. Start signing in again.	이 로그인 링크가 만료되었습니다. 로그인을 다시 시작하세요.
+This Internet Archive upload has no video file.	이 Internet Archive 업로드에는 동영상 파일이 없습니다.
+EPG URL must start with https:// or http://	EPG URL은 https:// 또는 http://로 시작해야 합니다
+Too many add-ons are running	실행 중인 애드온이 너무 많습니다
+The add-on process could not be started	애드온 프로세스를 시작할 수 없습니다
+The add-on process stopped	애드온 프로세스가 중지되었습니다
+The add-on returned too much data	애드온이 너무 많은 데이터를 반환했습니다
+Astro & Cinema	우주 & 시네마
+Black Hole	블랙홀
+Milky Way	은하수
+Ringed Planet	고리 행성
+Classic (Original)	클래식 (오리지널)
+Warp Speed	워프 속도
+Deep Space Radar	심우주 레이더
+Desert Planet	사막 행성
+Neon Rain	네온 비
+Comic Panels	만화 칸
+Night Signal	밤의 신호
+Web Grid	거미줄 격자
+Midnight Gold	한밤의 황금
+Sakura Dusk	벚꽃 황혼
+Emerald Forest	에메랄드 숲
+Crimson Noir	진홍빛 누아르
+Nordic Ice	북유럽의 얼음
+OLED Pure	OLED 퓨어
+NVIDIA / NEURAL UPSCALING	NVIDIA / 신경망 업스케일링
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION (XR 스타일)
+SHARPENING (1:1)	샤프닝 (1:1)
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	저해상도 동영상(1.3배 초과)은 FSRCNNX로 업스케일하고 네이티브 1080p/4K는 AMD CAS로 선명하게 만듭니다.
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	사진, 색상, 라이브러리, 시청 기록, 계속 보기, Trakt / 트래커 로그인이 이 기기에서 삭제됩니다.
+This can't be undone.	되돌릴 수 없습니다.
+Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Jellyfin, Emby, Silo에서 작동합니다. 브라우저에서 서버를 열 때 쓰는 주소를 사용하세요(Emby는 끝에 /emby가 필요할 수 있습니다). http://를 쓰는 LAN 서버도 작동합니다. 비밀번호는 내 서버로만 전송되고 저장되지 않으며, CosmiStream은 액세스 토큰을 이 기기에 보관합니다.
+Invalid https:// URL	잘못된 https:// URL
+Stage productions in your Library & history	라이브러리 및 기록의 무대 공연
+Documentaries in your Library & history	라이브러리 및 기록의 다큐멘터리
+Animation in your Library & history	라이브러리 및 기록의 애니메이션
+The backup file contains your add-on configuration (add-on links can include debrid/API keys), IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. Passwords and account tokens are not included.\n\nStore it somewhere private and don't share it.	백업 파일에는 애드온 설정(애드온 링크에 debrid/API 키가 포함될 수 있음), IPTV 재생목록/EPG 링크(Xtream 로그인 정보가 포함될 수 있음), 설치한 애드온이 들어 있습니다. 비밀번호와 계정 토큰은 포함되지 않습니다.\n\n비공개 장소에 보관하고 공유하지 마세요.
+CosmiStream closed unexpectedly	CosmiStream이 예기치 않게 종료되었습니다
+Refusing to open private app file	앱의 비공개 파일은 열 수 없습니다
+Refusing to open internal app provider URI	앱 내부 제공자 URI는 열 수 없습니다
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	즉시 알림에는 두 가지가 필요합니다. 이 기기의 UnifiedPush 배포자 앱(Sunup, ntfy, NextPush…)이 푸시를 전달하고, 직접 호스팅하는 작은 서버인 CosmiStream 알리미가 알림을 보냅니다. 알리미를 연결하기 전까지는 CosmiStream이 몇 시간마다 이 기기에서 새 공개작을 확인합니다.
+Push isn't working yet, so CosmiStream checks Cinemeta itself about every 6 hours.	푸시가 아직 작동하지 않아 CosmiStream이 약 6시간마다 직접 Cinemeta를 확인합니다.
+No notifier connected: CosmiStream checks Cinemeta itself about every 6 hours.	연결된 알리미 없음: CosmiStream이 약 6시간마다 직접 Cinemeta를 확인합니다.
+Normal (1×)	보통 (1×)
+Political plots and a galaxy-wide journey.	정치적 음모와 은하를 넘나드는 여정.
+Signed in. Syncing…	로그인했습니다. 동기화 중…
+libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders	OpenGL ES, MediaCodec hwdec 및 GLSL 셰이더를 갖춘 libmpv
+Add to your calendar	내 캘린더에 추가
+Scan with your phone to add this episode to Google Calendar.	휴대폰으로 스캔하여 이 에피소드를 Google 캘린더에 추가하세요.
+Add all upcoming episodes to your calendar	예정된 모든 에피소드를 내 캘린더에 추가
+Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.	같은 Wi-Fi에 연결된 휴대폰으로 스캔한 다음 캘린더 앱에서 파일을 여세요. 그때까지 이 창을 닫지 마세요.
+Connect this TV to your home network first.	먼저 이 TV를 홈 네트워크에 연결하세요.
+No calendar app could be opened.	캘린더 앱을 열 수 없습니다.

@@ -44,6 +44,8 @@
       heroBg.style.backgroundImage = bg ? 'url("' + bg + '")' : 'none';
     }, 220);
 
+    var lastCw = null;
+
     function renderContinue() {
       var items = CS.store.continueWatching();
       if (!items.length) {
@@ -59,10 +61,12 @@
           background: p.background, description: p.type === 'series' ? CS.titles.episode(p.episode, p.episodeName) : p.episodeName || '' };
         var sub = p.type === 'series' && CS.has(p.season) ? CS.episodeCode(p.season, p.episode) + ' · ' + CS.formatTime(p.t)
           : CS.t('{time} left', { time: CS.formatTime(Math.max(0, p.d - p.t)) });
-        return CS.ui.posterCard(meta, function () {
+        var card = CS.ui.posterCard(meta, function () {
           if (CS.webResume(p)) return;
           CS.app.push('details', { type: p.type, id: p.metaId, name: p.name, poster: p.poster, season: p.season, episode: p.episode });
         }, showHero, { progress: p.d ? p.t / p.d : 0, subtitle: sub, wide: p.type === 'web' });
+        card.__cw = p.metaId;
+        return card;
       }));
     }
 
@@ -92,7 +96,13 @@
 
     return {
       el: node,
-      initialFocus: function () { return rowsEl.querySelector('.card.focusable'); },
+      initialFocus: function () {
+        var cards = cwRow && lastCw ? cwRow.el.querySelectorAll('.card.focusable') : [];
+        for (var i = 0; i < cards.length; i++) if (cards[i].__cw === lastCw) return cards[i];
+        return rowsEl.querySelector('.card.focusable');
+      },
+      // The Continue watching row is made again on the way back: its focused card is found by its title.
+      onHide: function () { var cur = CS.nav.current(); lastCw = cur && cur.__cw || null; },
       onShow: function (returning) { if (returning) renderContinue(); },
       destroy: function () { alive = false; },
       onKey: function () { node.__moved = true; return false; }

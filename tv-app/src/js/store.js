@@ -48,7 +48,8 @@
     subColor: 'White',
     subBackground: 'Outline',
     subPosition: 'Bottom',
-    subBold: false
+    subBold: false,
+    autoNext: true          // the next episode starts by itself when one ends
   };
 
   function profileList() {
@@ -242,6 +243,7 @@
     removeProfile: function (name) {
       var list = profileList();
       if (list.length <= 1) return false;
+      var wasActive = activeProfileName() === name; // also when it is so only by default
       CS.store.setProfileAvatar(name, '');
       remove('library.' + name);
       var idx = list.indexOf(name);
@@ -259,7 +261,7 @@
         else remove('progress');
       }
       write('profiles', list);
-      if (read('activeProfile', '') === name) CS.store.setActiveProfile(list[0]);
+      if (wasActive) CS.store.setActiveProfile(list[0]);
       return true;
     },
 
@@ -267,7 +269,7 @@
 
     /**
      * Progress entries keyed by meta id:
-     * {metaId, type, videoId, season, episode, name, episodeName, poster, background, t, d, updated, source}
+     * {metaId, type, videoId, season, episode, name, episodeName, poster, background, t, d, updated, source, from}
      */
     progressAll: function () {
       var p = read(progressKeyFor(activeProfileName()), {});

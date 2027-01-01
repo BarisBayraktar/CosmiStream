@@ -410,6 +410,18 @@ final class LocalMedia {
     } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {}
   }
 
+  /** Moves a renamed profile's history, or drops a deleted one's ({@code newName} null). */
+  void renameProfile(String oldName, String newName) {
+    synchronized (this) {
+      List<Entry> r = recent.remove(oldName);
+      List<String> h = hidden.remove(oldName);
+      if (r == null && h == null) return;
+      if (newName != null && r != null) recent.put(newName, r);
+      if (newName != null && h != null) hidden.put(newName, h);
+    }
+    saveAsync();
+  }
+
   /** Reads the history again after a restore replaced the file. */
   synchronized void reload() {
     recent.clear();

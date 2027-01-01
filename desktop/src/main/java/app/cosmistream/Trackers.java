@@ -187,6 +187,13 @@ final class Trackers {
   }
 
   /** Each profile has its own tracker connections and synced state (like Trakt.useProfile). */
+  synchronized void profileMoved(String oldKey, String newKey) {
+    sessions.remove(oldKey);
+    if (!oldKey.equals(profileKey)) return;
+    profileKey = null;
+    if (newKey != null) useProfile(newKey, false);
+  }
+
   synchronized void useProfile(String key, boolean legacyOwner) {
     if (key == null || key.equals(profileKey)) return;
     Path cf = configDir.resolve("trackers-" + key + ".properties");

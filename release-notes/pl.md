@@ -1,3 +1,17 @@
+0.7.9: Kalendarz wszędzie, także w twoim własnym
+
+Android, Android TV, PC, Samsung, LG
+- Kalendarz jest teraz także na telefonach i telewizorach: odcinki obserwowanych seriali, miesiąc po miesiącu
+- Dodaj wszystkie nadchodzące odcinki albo tylko jeden do własnego kalendarza; telewizor pokazuje kod QR dla telefonu
+- Przetłumaczono setki tekstów, które były jeszcze po angielsku, i naprawiono wiele drobnych błędów
+
+Android, Android TV
+- Wyszukiwanie w Ustawieniach znajduje też opcje na poszczególnych stronach
+- Android TV: na końcu odcinka następny można uruchomić pilotem, a brak napisów nie wyświetla już komunikatu na obrazie
+
+Samsung, LG
+- Następne: kolejny odcinek zaczyna się sam albo najpierw pyta (Ustawienia → Odtwarzanie)
+
 0.7.8: gdzie obejrzeć, motyw dla każdego profilu, łatwiejsze logowanie do Trakt na TV
 
 Android, Android TV, PC

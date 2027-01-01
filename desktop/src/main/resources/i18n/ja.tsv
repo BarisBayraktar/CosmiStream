@@ -1191,7 +1191,7 @@ Reading %s…	%s を読み込み中…
 Ready	準備完了
 Ready to download and automatically install %s.	%s をダウンロードして自動インストールする準備ができました。
 Ready to sync on next playback	次の再生で同期する準備ができました
-Recap	振り返り
+Recap	前回のあらすじ
 Recent	最近
 Recently Opened Files	最近開いたファイル
 Refresh	更新
@@ -1727,7 +1727,6 @@ Started from the beginning	最初から再生しました
 Resumed at %s · Home to start over	%s から再開 · Home キーで最初から
 Intro	オープニング
 Intro  ·  %s	オープニング  ·  %s
-Recap	前回のあらすじ
 Recap  ·  %s	前回のあらすじ  ·  %s
 Credits	エンドクレジット
 Credits  ·  %s	エンドクレジット  ·  %s
@@ -2283,3 +2282,307 @@ Where to watch	視聴できるサービス
 In your country · Source: JustWatch	お住まいの国 · 出典: JustWatch
 May not be available in every country	国によっては利用できない場合があります
 Theater streaming services	舞台配信サービス
+Signed out (the sign-in has expired)	サインアウトしました（サインインの有効期限が切れました）
+Sign-in was cancelled: %s	サインインがキャンセルされました: %s
+Could not encrypt the backup	バックアップを暗号化できませんでした
+This backup was made by a newer CosmiStream. Update the app to restore it.	このバックアップは新しいバージョンの CosmiStream で作成されています。復元するにはアプリを更新してください。
+This file is not a valid CosmiStream backup.	このファイルは有効な CosmiStream バックアップではありません。
+This backup is encrypted	このバックアップは暗号化されています
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	リリース署名（SHA256SUMS.sig）が無効です。このアップデートのインストールを中止します。
+The release files are signed for version %s, not %s; refusing to install this update.	リリースファイルはバージョン %2$s ではなく %1$s 向けに署名されています。この更新はインストールしません。
+No verified checksum for this update	この更新には検証済みのチェックサムがありません
+Update download timed out	更新のダウンロードがタイムアウトしました
+Update download was empty	ダウンロードした更新が空でした
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	ダウンロードした更新が署名済みの SHA-256 チェックサムと一致しないため、破棄しました。
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	この PC で PowerShell が見つかりません。ダウンロードしたインストーラーを実行して更新してください
+Black hole	ブラックホール
+Twin Suns	ツインサンズ
+Dark Helmet	ダークヘルメット
+Gotham Signal	ゴッサムのシグナル
+Arc Reactor	アークリアクター
+Star Shield	スターシールド
+Digital Rain	デジタルレイン
+Time Machine	タイムマシン
+Not casting	キャストしていません
+Cosmic Dark	コズミックダーク
+Cosmic Light	コズミックライト
+Solar Gold	ソーラーゴールド
+Red Giant	レッドジャイアント
+Aurora Mint	オーロラミント
+Midnight OLED	ミッドナイト OLED
+Nebula Rose	ネビュラローズ
+Event Horizon	事象の地平面
+Cosmic Epoch	コズミックエポック
+Cosmic Gold	コズミックゴールド
+Cosmic Latte	コズミックラテ
+Midnight Violet	真夜中のバイオレット
+Deep Indigo	深い藍
+Emerald Cinema	エメラルドシネマ
+Crimson Theater	深紅の劇場
+OLED Obsidian	OLED オブシディアン
+Midnight Gold	真夜中の黄金
+Sakura Dusk	桜の夕暮れ
+Emerald Forest	エメラルドの森
+Crimson Noir	深紅のノワール
+Nordic Ice	北欧の氷
+OLED Pure	OLED ピュア
+Pick Profile Colour	プロファイルのカラーを選択
+Switch Profile…	プロファイルを切り替え…
+Quit	終了
+TV Mode	TV モード
+About CosmiStream	CosmiStream について
+Help	ヘルプ
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	作品を検索するか、magnet、stremio://、アドオンのマニフェストリンク、ローカルのファイルパスを貼り付け
+Official upload	公式アップロード
+YouTube upload	YouTube のアップロード
+%s · plays in CosmiStream	%s · CosmiStream で再生
+via %s	%s 経由
+Up next (Trakt)	次に見る (Trakt)
+Play %s	%s を再生
+Special %s	スペシャル %s
+Rotten Tomatoes Tomatometer: %s	Rotten Tomatoes トマトメーター: %s
+Certified Fresh	新鮮保証
+Fresh	新鮮
+Rotten	腐敗
+Pick a stream from the Streams list.	ストリーム一覧からストリームを選んでください。
+Pick a stream from the Streams list after choosing an episode.	エピソードを選んでから、ストリーム一覧でストリームを選んでください。
+If it's empty, install a stream add-on under Add-ons.	空の場合は、「アドオン」でストリームアドオンをインストールしてください。
+There is no playable stream URL for "%s".	「%s」の再生可能なストリーム URL がありません。
+Genre:	ジャンル:
+Sort:	並べ替え:
+Type:	種類:
+Wikidata didn't answer. Check your connection and choose the franchise again.	Wikidata から応答がありません。接続を確認して、シリーズをもう一度選んでください。
+Nothing found for %s yet.	%s はまだ何も見つかりません。
+Add Custom Web Source	カスタム Web ソースを追加
+HTTPS URL:	HTTPS URL:
+Please enter a source name and valid https:// URL.	ソース名と有効な https:// URL を入力してください。
+Local profile  ·  %s	ローカルプロファイル  ·  %s
+CosmiStream Title Bar	CosmiStream タイトルバー
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	ウィンドウマネージャーのものではなく、アプリのテーマでタイトルバーを描画します。再起動後に反映されます
+Title bar: restart CosmiStream to apply	タイトルバー: 反映するには CosmiStream を再起動してください
+Profile Screen Background	プロファイル画面の背景
+Shown behind "Choose a profile", automatically adapted to your active theme.	「プロファイルを選択」の背後に表示され、使用中のテーマに自動で合わせます。
+Preview Profile Screen	プロファイル画面をプレビュー
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	シリーズのシーズンタイルに実際のポスターを表示: TMDB キーがあれば TMDB から、なければ TVmaze から（キー不要）
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	内蔵は HUD、Trakt、再開が使えます。mpv は使えない場合 VLC になります
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	プログラムと引数。{url} と {title} は置き換えられます（{url} がない場合は URL が末尾に追加されます）
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	mpv の hwdec=auto-safe で GPU ビデオデコード（VAAPI / VDPAU / NVDEC）を使う
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	CosmiStream が stremio:// の既定ハンドラーです。アドオンサイトの「Install」ボタンはここで開きます。
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	stremio:// リンクの既定アプリがまだありません。CosmiStream を登録すると、アドオンサイトがここで開きます。
+CosmiStream is now the default handler for stremio:// links	CosmiStream が stremio:// リンクの既定ハンドラーになりました
+Couldn't register stremio:// handler:	stremio:// ハンドラーを登録できませんでした:
+Default stremio:// Handler	既定の stremio:// ハンドラー
+(Auto)	（自動）
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	CloudStream の repo.json、plugins.json、または cloudstreamrepo:// の URL を入力してください。
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	アドオンの設定ページを開きます。表示されるリンクを「アドオン → アドオンを追加」で登録してください
+(system language, then English)	（システム言語、次に英語）
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	作品は IMDb ID で検索します。ダウンロードしたファイルは OpenSubtitles ハッシュも送信します
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	お使いの mpv は --enable-vapoursynth なしでビルドされています。.vpy フィルターを使うには VapourSynth 対応の mpv をインストールしてください
+Server URL must start with http:// or https://	サーバー URL は http:// か https:// で始まる必要があります
+(The app hasn't logged anything since it started.)	（起動してからアプリのログはまだありません。）
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	このファイルは非公開にしてください。アドオンの設定が含まれます（アドオン URL に debrid／API キーが含まれる場合があります）。自分のユーザーのみ読み取れる形で保存されました。
+In the Flatpak, only Documents, Downloads and Videos are writable.	Flatpak では、Documents、Downloads、Videos にのみ書き込めます。
+That folder is read-only.	そのフォルダーは読み取り専用です。
+skipped: not HTTPS	スキップ: HTTPS ではありません
+Restore Add-ons	アドオンを復元
+Metadata Provider API Keys	メタデータ提供元の API キー
+Pick %s	%s を選択
+CosmiStream Update	CosmiStream の更新
+Sandbox blocked automatic install on this older build; future updates will install automatically.	この古いビルドではサンドボックスが自動インストールをブロックしました。今後の更新は自動でインストールされます。
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s のダウンロードと検証が完了しました。
+Searching %s add-on for streams... (%s done)	%s 件のアドオンでストリームを検索中...（%s 件完了）
+Searching %s add-ons for streams... (%s done)	%s 件のアドオンでストリームを検索中...（%s 件完了）
+%s (dubbed)	%s（吹き替え）
+%s (subtitles)	%s（字幕）
+Starting torrent	トレントを開始中
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	3 分間何もダウンロードされていません。トレントにアクティブなピアがいない可能性があります。
+Next in folder  ·  %s of %s	フォルダーの次  ·  %s / %s
+Playing while downloading  ·  %s	ダウンロードしながら再生  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	MKV、MP4、WebM、AVI、MOV など。動画の隣の字幕は自動で読み込まれます。Ctrl+O、ドラッグ＆ドロップ、パスの貼り付けも使えます
+●  Auto-join armed  ·  %s	●  自動参加の準備完了  ·  %s
+Too many redirects	リダイレクトが多すぎます
+Restarting download	ダウンロードを再開始中
+Access denied (HTTP %s)	アクセスが拒否されました（HTTP %s）
+The file is no longer available (HTTP %s)	ファイルはもう利用できません（HTTP %s）
+The server refused the download (HTTP %s)	サーバーがダウンロードを拒否しました（HTTP %s）
+Server error (HTTP %s)	サーバーエラー（HTTP %s）
+Unexpected response (HTTP %s)	予期しない応答（HTTP %s）
+Connection closed early	接続が途中で切れました
+Torrent could not be added	トレントを追加できませんでした
+The download hasn't started yet.	ダウンロードはまだ始まっていません。
+%s  ·  Saved to %s	%s  ·  %s に保存
+Downloaded  ·  %s	ダウンロード済み  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	完了したダウンロードはまだありません。作品ページからストリームをダウンロードすると、こことホームに表示されます。
+%s featurette	%s の特典映像
+%s behind the scenes	%s の舞台裏
+%s extras	%s の特典
+%s featurettes	%s の特典映像
+New folder name:	新しいフォルダー名:
+Couldn't create folder: %s	フォルダーを作成できませんでした: %s
+IHavenoTV has no player for this title.	IHavenoTV にはこのタイトルのプレーヤーがありません。
+Couldn't read the video from %s.	%s から動画を読み取れませんでした。
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	この作品は Google ドライブにあり、yt-dlp が必要です（設定 → YouTube）。
+This title plays from %s, which CosmiStream can't play yet.	このタイトルは %s から再生されますが、CosmiStream ではまだ再生できません。
+SuperCartoons has no video for this cartoon.	SuperCartoons にはこのカートゥーンの動画がありません。
+The Abyss player returned no MP4 sources.	Abyss プレーヤーから MP4 ソースが返されませんでした。
+The Abyss player returned no playable source.	Abyss プレーヤーから再生可能なソースが返されませんでした。
+Nothing here yet.	まだ何もありません。
+Animated series & films	アニメシリーズと映画
+Preparing	準備中
+Not signed in to Jellyfin	Jellyfin にサインインしていません
+The file is too large to download	ファイルが大きすぎてダウンロードできません
+Invalid server address	無効なサーバーアドレス
+This user isn't allowed to sign in	このユーザーにはサインインが許可されていません
+Access denied by the Jellyfin server	Jellyfin サーバーによりアクセスが拒否されました
+That address doesn't look like a Jellyfin server	そのアドレスは Jellyfin サーバーではないようです
+The server redirected to %s; use that address instead	サーバーが %s にリダイレクトしました。そのアドレスを使ってください
+Jellyfin server error (HTTP %s)	Jellyfin サーバーのエラー（HTTP %s）
+Server not found. Check the address.	サーバーが見つかりません。アドレスを確認してください。
+Couldn't connect. Is the server running and reachable from this computer?	接続できませんでした。サーバーが起動していて、このコンピューターから到達できますか？
+Couldn't reach the server. Is this computer on the same network?	サーバーに到達できませんでした。このコンピューターは同じネットワークにありますか？
+The server didn't respond in time	サーバーが時間内に応答しませんでした
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	安全な接続に失敗しました（証明書の問題？）。LAN 内のサーバーなら http:// を試してください。
+Network error: %s	ネットワークエラー：%s
+That server address isn't valid	そのサーバーアドレスは無効です
+The address must start with http:// or https://	アドレスは http:// か https:// で始まる必要があります
+Don't put a username in the server address	サーバーのアドレスにユーザー名を入れないでください
+Unexpected response from the Jellyfin server	Jellyfin サーバーから予期しない応答がありました
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	このサーバーはインターネット上で暗号化されていない http:// を使っています。パスワード、アクセストークン、視聴内容が経路上で誰にでも読み取られる可能性があります。サーバーが対応していれば https:// を使ってください。
+This item has no playable media on the server	この項目はサーバーに再生可能なメディアがありません
+This download belongs to another Jellyfin server	このダウンロードは別の Jellyfin サーバーのものです
+Genres	ジャンル
+%s unwatched	未視聴 %s
+Downloaded to %s, but no application could open it	%s にダウンロードしましたが、開けるアプリケーションがありません
+Only the access token is saved (owner-only file in %s); the password is never stored	保存するのはアクセストークンのみです（%s 内の本人専用ファイル）。パスワードは保存しません
+Sent once to sign in; never stored	サインイン時に一度だけ送信し、保存しません
+This ZIP does not contain a Kodi addon.xml file	この ZIP には Kodi の addon.xml ファイルが含まれていません
+ZIP file must be between 1 B and 64 MB	ZIP ファイルは 1 B～64 MB である必要があります
+%s did not return a playable stream URL for this item.	%s はこの項目の再生可能なストリーム URL を返しませんでした。
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	プラグインサンドボックスで Kodi アドオンを実行するには、Python 3 のインストール（/usr/bin または Guix プロファイル）が必要です。
+Live radio stations worldwide (Radio Browser)	世界中のライブラジオ局 (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	[Geo-blocked] または [Not 24/7] の付いたチャンネルを一覧で非表示
+%s minutes	%s 分
+Stop	停止
+Playlist file is too large (> 32 MB)	プレイリストファイルが大きすぎます（32 MB 超）
+Electronic Program Guide (XMLTV EPG)	電子番組表 (XMLTV EPG)
+Enter an https:// or http:// XMLTV URL.	https:// か http:// の XMLTV URL を入力してください。
+%s — TV Guide	%s — TV ガイド
+·  ON NOW (%s%)	·  放送中（%s%）
+Famelack has no %s for %s.	Famelack に %2$s の %1$s はありません。
+Playlist URL must start with https:// or http://	プレイリスト URL は https:// か http:// で始まる必要があります
+Add Live Stream URL	ライブストリーム URL を追加
+Stream URL must start with http:// or https://	ストリーム URL は http:// か https:// で始まる必要があります
+Pluto TV isn't available in your region.	お住まいの地域では Pluto TV を利用できません。
+Pluto TV isn't available in your region (%s).	お住まいの地域では Pluto TV を利用できません（%s）。
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	Pluto TV はインターネット接続の所在地で判定します。CosmiStream はそれを変更しません。
+No favourites yet.	お気に入りはまだありません。
+Click the star on any channel to keep it here.	チャンネルの星をクリックすると、ここに保存されます。
+%s  ·  Live	%s  ·  ライブ
+Astro & Cinema	宇宙＆シネマ
+Black Hole	ブラックホール
+Milky Way	天の川
+Ringed Planet	環を持つ惑星
+Classic (Original)	クラシック（オリジナル）
+Warp Speed	ワープスピード
+Deep Space Radar	深宇宙レーダー
+Desert Planet	砂漠の惑星
+Neon Rain	ネオンの雨
+Comic Panels	コミックのコマ
+Night Signal	夜のシグナル
+Web Grid	ウェブグリッド
+Off (Default)	オフ（デフォルト）
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL アップスケーリングシェーダーを無効にし、標準の MPV スケーリングを使用します。
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	NVIDIA 公式の空間アップスケーラーと方向性シャープナー（NVScaler.glsl）。GPU 負荷がとても低く、くっきり拡大します。
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	NVIDIA RTX や専用 GPU 向けに調整した最新の CNN ニューラル輝度アップスケーラー (ArtCNN C4F32)。FSRCNNX より仕上がりがきれいです。
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	圧縮ノイズ除去とディテール復元を内蔵した ArtCNN C4F32 DS ニューラルアップスケーラー。
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	ミドルレンジやノート PC の GPU 向けの軽量 ArtCNN C4F16 ニューラルアップスケーラー。
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	Sony XR Clear Image を再現: ArtCNN C4F16 ニューラル再構成 + Adaptive-Sharpen による質感復元（ハロなし）+ デバンド。
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	Sony XR 風の立体感を最大化: FSRCNNX x2 HQ ニューラルアップスケーラー + Adaptive-Sharpen の微細質感強調 + EWA Lanczos とデバンド。
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	ハローなしでネイティブ 1080p/4K の等倍で動作するコントラスト適応シャープ。
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	等倍のネイティブ解像度で、より強いコントラスト適応シャープを行い、くっきりしたディテールに。
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	低解像度の動画（1.3 倍超）を FSRCNNX で拡大し、ネイティブ 1080p/4K は AMD CAS でシャープにします。
+Optimized for most 1080p anime with compression artifacts; light GPU load.	圧縮ノイズのある一般的な 1080p アニメ向けに最適化。GPU 負荷は軽め。
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	ミドル～ハイエンド GPU 向けの高品質な Mode A 復元・アップスケーリング。
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	きれいな／柔らかいアニメ（720p/1080p）向けの、リンギングを最小限に抑えたソフトな復元。
+High-quality soft restoration for clean anime sources.	きれいなアニメソース向けの高画質ソフト復元。
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	ノイズの多い／低ビットレートのアニメ向けアップスケール + ノイズ除去チェーン（高速プリセット）。
+High-quality upscale + denoise chain for noisy anime sources.	ノイズの多いアニメソース向けの高画質アップスケール + ノイズ除去チェーン。
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	ニューラルネットワーク 2 倍輝度アップスケーラー (FSRCNNX 8-0-4-1)。実写をくっきり拡大し、GPU 負荷は軽めです。
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	ミドル～ハイエンド GPU 向けの高品質ニューラルネットワーク 2 倍輝度アップスケーラー (FSRCNNX 16-0-4-1)。
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	アドオンと CloudStream プラグインは macOS サンドボックスで動作します。ネットワークのみで、ファイル、キーチェーン、CosmiStream のトークンにはアクセスできません。
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	アドオンと CloudStream プラグインは Windows AppContainer で動作します。インターネットのみで、ファイルや CosmiStream のトークンにはアクセスできません。
+Subtitles loaded:	読み込んだ字幕:
+Subtitles:	字幕:
+Audio:	音声:
+Video:	映像:
+Live TV Channels (%s)	ライブ TV チャンネル（%s）
+Playback speed ([ / ] to step)	再生速度（[ / ] で変更）
+%s seeds	シード %s
+%s leechers	リーチ %s
+Profile %s	プロファイル %s
+Separate %s window	別の %s ウィンドウ
+%s trailer	%s の予告編
+Favourite	お気に入り
+Radio Browser is unreachable	Radio Browser に接続できません
+Neither mpv nor vlc is installed (needed for radio)	mpv も vlc もインストールされていません（ラジオに必要）
+Previous station	前の局
+Next station	次の局
+Stop radio	ラジオを停止
+CloudStream plugin did not answer in time	CloudStream プラグインが時間内に応答しませんでした
+The saved sign-ins are locked: the system keychain didn't give their key	保存したサインイン情報はロックされています。システムのキーチェーンが鍵を渡しませんでした
+Not a Stalker portal	Stalker ポータルではありません
+The portal sent no channels for this MAC address	ポータルはこの MAC アドレスにチャンネルを送りませんでした
+The portal gave no address for this channel	ポータルはこのチャンネルのアドレスを返しませんでした
+Only http(s) URLs are supported	http(s) の URL のみ対応しています
+Manifest URL must start with https://	マニフェスト URL は https:// で始まる必要があります
+Too big for a subtitle file	字幕ファイルにしては大きすぎます
+The night is darkest	夜は最も深く
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	Shakespeare Network、National Theatre、OperaVision、Stratford Festival、EuroArts、トルコの劇場による全編作品
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	検索語を入力して、YouTube、Dailymotion、Odysee、Bilibili、Mail.ru、OK.ru の動画を探します。
+Torrent metadata unavailable	トレントのメタデータを取得できません
+Server URL is empty	サーバー URL が空です
+Enter a Simkl Client ID first	先に Simkl のクライアント ID を入力してください
+Client ID and Access Token are required	クライアント ID とアクセストークンが必要です
+Simkl rejected the token (HTTP 401)	Simkl がトークンを拒否しました (HTTP 401)
+Enter your MDBList API key	MDBList の API キーを入力
+MDBList rejected the API key (HTTP %s)	MDBList が API キーを拒否しました（HTTP %s）
+Enter a MediaTracker Application Token	MediaTracker のアプリケーショントークンを入力
+Username and password are required	ユーザー名とパスワードが必要です
+Token is required	トークンが必要です
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	写真、色、ライブラリ、視聴履歴、「視聴を続ける」、Trakt／トラッカーのサインインがこのデバイスから削除されます。
+This can't be undone.	この操作は元に戻せません。
+Couldn't register stremio:// handler:\n%s	stremio:// ハンドラーを登録できませんでした:\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nCloudStream プラグインと Kodi アドオンは、CosmiStream 内で動作するサードパーティのコードです。アカウント、設定、ファイルにアクセスし、任意のサーバーと通信できます。\n\n信頼できる提供元のアドオンとリポジトリだけをインストールしてください。
+Couldn't update "%s":\n%s	「%s」を更新できませんでした:\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Kodi リポジトリ（%s）  ·  プラグインをインストールして CosmiStream 内で閲覧・再生
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Kodi プラグイン（%s）  ·  CosmiStream 内で再生
+Add-on directory not found for %s. Try reinstalling the ZIP.	%s のアドオンディレクトリが見つかりません。ZIP を再インストールしてください。
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	このアドオンは独自のローカルサーバー経由で再生しますが、Windows のプラグインサンドボックスでは許可されていません。
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	Kodi が起動していないか、PATH 上にインストールされていません。%s のような Kodi の Python プラグインには Kodi の Python ランタイムが必要です。アプリ内のネイティブソースは Stremio の HTTP アドオンを使います。
+%s channels  ·  free with ads  ·  Pluto TV	%s チャンネル  ·  広告付き無料  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	%s チャンネル  ·  広告付き無料  ·  Pluto TV（%s）
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>お住まいの地域では Pluto TV を利用できません。</b><br>Pluto TV はインターネット接続の所在地で判定します。CosmiStream はそれを変更しません。</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>お住まいの地域では Pluto TV を利用できません（%s）。</b><br>Pluto TV はインターネット接続の所在地で判定します。CosmiStream はそれを変更しません。</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	CosmiStream はストリームを mpv（代替として VLC）で再生しますが、どちらも見つかりませんでした。\n\n%s。その後もう一度お試しください。
+The stream could not be played (%s).	ストリームを再生できませんでした（%s）。
+The stream could not be played (%s).\n\n%s said:\n%s	ストリームを再生できませんでした（%s）。\n\n%s の出力:\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	ストリームを再生できませんでした（%s）。\n\n対象: %s\n（リモートホストがリクエストを拒否したか、対応していない埋め込み／形式を返した可能性があります。）
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	ブラウザーで開いた %s のページで CosmiStream を承認してください。ブラウザーに CosmiStream を開くか尋ねられたら許可すれば完了です。\n\n何も起こらない場合は、ブラウザーが開こうとしたアドレス（cosmistream:// で始まります）をコピーしてここに貼り付けてください:
+Opens trakt.tv in your browser; approve CosmiStream there and come back	ブラウザーで trakt.tv を開きます。そこで CosmiStream を承認して戻ってください
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	視聴済みマークとして取り込みます。アプリで視聴済みにすると履歴に追加（または削除）されます
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>ブラウザーで trakt.tv を開きました。そこで CosmiStream を承認してください。<br>このウィンドウは自動的に閉じます。</html>
+Too many wrong PINs. Try again in %s.	PIN の入力ミスが多すぎます。%s後にもう一度お試しください。
+Checking the audio…	音声を確認中…
+Converting %s audio for the TV…	テレビ向けに %s 音声を変換中…
+Couldn't import: %s	インポートできませんでした: %s
+Couldn't install ffmpeg: %s	ffmpeg をインストールできませんでした: %s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	コミュニティが指定した区間。動画 ID のハッシュの先頭 4 文字だけが送信されます
+Version %s  ·  %s	バージョン %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	接続済み  ·  API キーで視聴履歴とウォッチリストを同期
+Add to your calendar	自分のカレンダーに追加
+Other calendar app	ほかのカレンダーアプリ
+No calendar app could be opened.	カレンダーアプリを開けませんでした。
+Google Calendar	Google カレンダー
+Add all upcoming episodes to your calendar	今後のエピソードをすべて自分のカレンダーに追加
+The calendar file couldn't be saved there.	カレンダーファイルをそこに保存できませんでした。
+In Google Calendar, import the file you just saved.	Google カレンダーで、今保存したファイルをインポートしてください。

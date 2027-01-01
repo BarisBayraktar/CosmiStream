@@ -1733,7 +1733,6 @@ Started from the beginning	처음부터 재생합니다
 Resumed at %s · Home to start over	%s부터 이어서 재생 · Home 키로 처음부터
 Intro	인트로
 Intro  ·  %s	인트로  ·  %s
-Recap	요약
 Recap  ·  %s	요약  ·  %s
 Credits	엔딩 크레딧
 Credits  ·  %s	엔딩 크레딧  ·  %s
@@ -2283,3 +2282,307 @@ Where to watch	시청 가능한 곳
 In your country · Source: JustWatch	현재 국가 · 출처: JustWatch
 May not be available in every country	일부 국가에서는 제공되지 않을 수 있습니다
 Theater streaming services	공연 스트리밍 서비스
+Signed out (the sign-in has expired)	로그아웃됨 (로그인이 만료되었습니다)
+Sign-in was cancelled: %s	로그인이 취소되었습니다: %s
+Could not encrypt the backup	백업을 암호화할 수 없습니다
+This backup was made by a newer CosmiStream. Update the app to restore it.	이 백업은 더 새로운 CosmiStream에서 만들었습니다. 복원하려면 앱을 업데이트하세요.
+This file is not a valid CosmiStream backup.	이 파일은 올바른 CosmiStream 백업이 아닙니다.
+This backup is encrypted	이 백업은 암호화되어 있습니다
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	릴리스 서명(SHA256SUMS.sig)이 유효하지 않아 이 업데이트를 설치하지 않습니다.
+The release files are signed for version %s, not %s; refusing to install this update.	릴리스 파일은 %2$s이(가) 아닌 %1$s 버전용으로 서명되었습니다. 이 업데이트는 설치하지 않습니다.
+No verified checksum for this update	이 업데이트의 검증된 체크섬이 없습니다
+Update download timed out	업데이트 다운로드 시간이 초과되었습니다
+Update download was empty	다운로드한 업데이트가 비어 있습니다
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	다운로드한 업데이트가 서명된 SHA-256 체크섬과 일치하지 않아 삭제했습니다.
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	이 PC에서 PowerShell을 찾을 수 없습니다. 다운로드한 설치 프로그램을 실행해 업데이트하세요
+Black hole	블랙홀
+Twin Suns	쌍둥이 태양
+Dark Helmet	다크 헬멧
+Gotham Signal	고담의 신호
+Arc Reactor	아크 리액터
+Star Shield	스타 실드
+Digital Rain	디지털 레인
+Time Machine	타임머신
+Not casting	캐스트 중이 아님
+Cosmic Dark	Cosmic Dark
+Cosmic Light	Cosmic Light
+Solar Gold	Solar Gold
+Red Giant	Red Giant
+Aurora Mint	Aurora Mint
+Midnight OLED	Midnight OLED
+Nebula Rose	Nebula Rose
+Event Horizon	사건의 지평선
+Cosmic Epoch	우주의 시대
+Cosmic Gold	코스믹 골드
+Cosmic Latte	코스믹 라테
+Midnight Violet	한밤의 바이올렛
+Deep Indigo	깊은 남색
+Emerald Cinema	에메랄드 시네마
+Crimson Theater	진홍 극장
+OLED Obsidian	OLED 흑요석
+Midnight Gold	한밤의 황금
+Sakura Dusk	벚꽃 황혼
+Emerald Forest	에메랄드 숲
+Crimson Noir	진홍빛 누아르
+Nordic Ice	북유럽의 얼음
+OLED Pure	OLED 퓨어
+Pick Profile Colour	프로필 색상 선택
+Switch Profile…	프로필 전환…
+Quit	종료
+TV Mode	TV 모드
+About CosmiStream	CosmiStream 정보
+Help	도움말
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	작품을 검색하거나 magnet, stremio://, 애드온 매니페스트 링크 또는 로컬 파일 경로를 붙여넣으세요
+Official upload	공식 업로드
+YouTube upload	YouTube 업로드
+%s · plays in CosmiStream	%s · CosmiStream에서 재생
+via %s	%s 경유
+Up next (Trakt)	다음 볼 항목 (Trakt)
+Play %s	%s 재생
+Special %s	스페셜 %s
+Rotten Tomatoes Tomatometer: %s	Rotten Tomatoes 토마토미터: %s
+Certified Fresh	신선 보증
+Fresh	신선
+Rotten	썩음
+Pick a stream from the Streams list.	스트림 목록에서 스트림을 선택하세요.
+Pick a stream from the Streams list after choosing an episode.	에피소드를 선택한 다음 스트림 목록에서 스트림을 선택하세요.
+If it's empty, install a stream add-on under Add-ons.	비어 있으면 애드온에서 스트림 애드온을 설치하세요.
+There is no playable stream URL for "%s".	“%s”의 재생 가능한 스트림 URL이 없습니다.
+Genre:	장르:
+Sort:	정렬:
+Type:	유형:
+Wikidata didn't answer. Check your connection and choose the franchise again.	Wikidata가 응답하지 않습니다. 연결을 확인하고 프랜차이즈를 다시 선택하세요.
+Nothing found for %s yet.	아직 %s에 대한 결과가 없습니다.
+Add Custom Web Source	사용자 지정 웹 소스 추가
+HTTPS URL:	HTTPS URL:
+Please enter a source name and valid https:// URL.	소스 이름과 올바른 https:// URL을 입력하세요.
+Local profile  ·  %s	로컬 프로필  ·  %s
+CosmiStream Title Bar	CosmiStream 제목 표시줄
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	창 관리자 대신 앱 테마로 창 제목 표시줄을 그립니다. 다시 시작하면 적용됩니다
+Title bar: restart CosmiStream to apply	제목 표시줄: 적용하려면 CosmiStream을 다시 시작하세요
+Profile Screen Background	프로필 화면 배경
+Shown behind "Choose a profile", automatically adapted to your active theme.	"프로필 선택" 뒤에 표시되며, 사용 중인 테마에 자동으로 맞춰집니다.
+Preview Profile Screen	프로필 화면 미리 보기
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	시리즈의 시즌 타일에 실제 포스터 표시: TMDB 키가 있으면 TMDB, 없으면 TVmaze에서 가져옵니다(키 불필요)
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	내장 플레이어는 HUD, Trakt, 이어서 재생을 유지합니다. mpv는 없으면 VLC를 사용합니다
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	프로그램과 인수. {url} 및 {title}은(는) 치환됩니다({url} 항목이 없으면 URL이 뒤에 추가됩니다)
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	mpv hwdec=auto-safe로 GPU 비디오 디코딩(VAAPI / VDPAU / NVDEC) 사용
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	CosmiStream이 기본 stremio:// 처리기로 등록되어 있습니다. 애드온 웹사이트의 설치 버튼이 여기에서 열립니다.
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	stremio:// 링크의 기본 앱이 아직 없습니다. 애드온 웹사이트가 여기에서 열리도록 CosmiStream을 등록하세요.
+CosmiStream is now the default handler for stremio:// links	CosmiStream이 이제 stremio:// 링크의 기본 처리기입니다
+Couldn't register stremio:// handler:	stremio:// 처리기를 등록할 수 없습니다:
+Default stremio:// Handler	기본 stremio:// 처리기
+(Auto)	(자동)
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	CloudStream repo.json, plugins.json 또는 cloudstreamrepo:// URL을 입력하세요.
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	애드온의 설정 페이지를 엽니다. 받은 링크를 애드온 → 애드온 추가로 설치하세요
+(system language, then English)	(시스템 언어, 그다음 영어)
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	작품은 IMDb id로 검색합니다. 다운로드한 파일은 OpenSubtitles 해시도 보냅니다
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	mpv 바이너리가 --enable-vapoursynth 없이 빌드되었습니다. .vpy 필터를 쓰려면 VapourSynth를 지원하는 mpv 빌드를 설치하세요
+Server URL must start with http:// or https://	서버 URL은 http:// 또는 https://로 시작해야 합니다
+(The app hasn't logged anything since it started.)	(앱이 시작된 이후 기록한 로그가 없습니다.)
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	이 파일은 비공개로 보관하세요. 애드온 설정이 들어 있습니다(애드온 URL에 debrid / API 키가 포함될 수 있음). 내 사용자만 읽을 수 있게 저장되었습니다.
+In the Flatpak, only Documents, Downloads and Videos are writable.	Flatpak에서는 Documents, Downloads, Videos에만 쓸 수 있습니다.
+That folder is read-only.	해당 폴더는 읽기 전용입니다.
+skipped: not HTTPS	건너뜀: HTTPS 아님
+Restore Add-ons	애드온 복원
+Metadata Provider API Keys	메타데이터 제공자 API 키
+Pick %s	%s 선택
+CosmiStream Update	CosmiStream 업데이트
+Sandbox blocked automatic install on this older build; future updates will install automatically.	이 이전 빌드에서는 샌드박스가 자동 설치를 차단했습니다. 이후 업데이트는 자동으로 설치됩니다.
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s 다운로드 및 확인이 완료되었습니다.
+Searching %s add-on for streams... (%s done)	애드온 %s개에서 스트림 검색 중... (%s개 완료)
+Searching %s add-ons for streams... (%s done)	애드온 %s개에서 스트림 검색 중... (%s개 완료)
+%s (dubbed)	%s (더빙)
+%s (subtitles)	%s (자막)
+Starting torrent	토런트 시작 중
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	3분 동안 아무것도 다운로드되지 않았습니다. 토런트에 활성 피어가 없을 수 있습니다.
+Next in folder  ·  %s of %s	폴더의 다음 항목  ·  %s / %s
+Playing while downloading  ·  %s	다운로드하며 재생 중  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	MKV, MP4, WebM, AVI, MOV 등. 동영상 옆의 자막은 자동으로 불러옵니다. Ctrl+O, 끌어다 놓기, 경로 붙여넣기도 가능합니다
+●  Auto-join armed  ·  %s	●  자동 참가 대기 중  ·  %s
+Too many redirects	리디렉션이 너무 많습니다
+Restarting download	다운로드 다시 시작 중
+Access denied (HTTP %s)	액세스 거부됨 (HTTP %s)
+The file is no longer available (HTTP %s)	파일을 더 이상 사용할 수 없습니다 (HTTP %s)
+The server refused the download (HTTP %s)	서버가 다운로드를 거부했습니다 (HTTP %s)
+Server error (HTTP %s)	서버 오류 (HTTP %s)
+Unexpected response (HTTP %s)	예상치 못한 응답 (HTTP %s)
+Connection closed early	연결이 일찍 끊겼습니다
+Torrent could not be added	토런트를 추가할 수 없습니다
+The download hasn't started yet.	다운로드가 아직 시작되지 않았습니다.
+%s  ·  Saved to %s	%s  ·  %s에 저장됨
+Downloaded  ·  %s	다운로드됨  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	아직 완료된 다운로드가 없습니다. 작품 페이지에서 스트림을 다운로드하면 여기와 홈에 표시됩니다.
+%s featurette	%s 특집 영상
+%s behind the scenes	%s 비하인드
+%s extras	%s 부가 영상
+%s featurettes	%s 특집 영상
+New folder name:	새 폴더 이름:
+Couldn't create folder: %s	폴더를 만들 수 없습니다: %s
+IHavenoTV has no player for this title.	IHavenoTV에 이 타이틀의 플레이어가 없습니다.
+Couldn't read the video from %s.	%s에서 동영상을 읽을 수 없습니다.
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	이 작품은 Google Drive에 있어 yt-dlp가 필요합니다(설정 → YouTube).
+This title plays from %s, which CosmiStream can't play yet.	이 타이틀은 %s에서 재생되는데, CosmiStream은 아직 이를 재생할 수 없습니다.
+SuperCartoons has no video for this cartoon.	SuperCartoons에 이 만화의 동영상이 없습니다.
+The Abyss player returned no MP4 sources.	Abyss 플레이어가 MP4 소스를 반환하지 않았습니다.
+The Abyss player returned no playable source.	Abyss 플레이어가 재생 가능한 소스를 반환하지 않았습니다.
+Nothing here yet.	아직 아무것도 없습니다.
+Animated series & films	애니메이션 시리즈 및 영화
+Preparing	준비 중
+Not signed in to Jellyfin	Jellyfin에 로그인되어 있지 않습니다
+The file is too large to download	파일이 너무 커서 다운로드할 수 없습니다
+Invalid server address	잘못된 서버 주소
+This user isn't allowed to sign in	이 사용자는 로그인할 수 없습니다
+Access denied by the Jellyfin server	Jellyfin 서버가 액세스를 거부했습니다
+That address doesn't look like a Jellyfin server	해당 주소는 Jellyfin 서버가 아닌 것 같습니다
+The server redirected to %s; use that address instead	서버가 %s(으)로 리디렉션했습니다. 그 주소를 사용하세요
+Jellyfin server error (HTTP %s)	Jellyfin 서버 오류 (HTTP %s)
+Server not found. Check the address.	서버를 찾을 수 없습니다. 주소를 확인하세요.
+Couldn't connect. Is the server running and reachable from this computer?	연결할 수 없습니다. 서버가 실행 중이고 이 컴퓨터에서 접근할 수 있나요?
+Couldn't reach the server. Is this computer on the same network?	서버에 접근할 수 없습니다. 이 컴퓨터가 같은 네트워크에 있나요?
+The server didn't respond in time	서버가 제시간에 응답하지 않았습니다
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	보안 연결에 실패했습니다(인증서 문제?). LAN 서버라면 http://를 사용해 보세요.
+Network error: %s	네트워크 오류: %s
+That server address isn't valid	서버 주소가 올바르지 않습니다
+The address must start with http:// or https://	주소는 http:// 또는 https://로 시작해야 합니다
+Don't put a username in the server address	서버 주소에 사용자 이름을 넣지 마세요
+Unexpected response from the Jellyfin server	Jellyfin 서버의 예상치 못한 응답
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	이 서버는 인터넷에서 암호화되지 않은 http://를 사용합니다. 비밀번호, 액세스 토큰, 시청 내용을 중간에서 누구나 읽을 수 있습니다. 서버가 지원하면 https://를 사용하세요.
+This item has no playable media on the server	이 항목은 서버에 재생 가능한 미디어가 없습니다
+This download belongs to another Jellyfin server	이 다운로드는 다른 Jellyfin 서버의 것입니다
+Genres	장르
+%s unwatched	안 본 항목 %s개
+Downloaded to %s, but no application could open it	%s에 다운로드했지만 열 수 있는 애플리케이션이 없습니다
+Only the access token is saved (owner-only file in %s); the password is never stored	액세스 토큰만 저장합니다(%s의 소유자 전용 파일). 비밀번호는 저장하지 않습니다
+Sent once to sign in; never stored	로그인할 때 한 번만 전송하며 저장하지 않습니다
+This ZIP does not contain a Kodi addon.xml file	이 ZIP에는 Kodi addon.xml 파일이 없습니다
+ZIP file must be between 1 B and 64 MB	ZIP 파일은 1 B에서 64 MB 사이여야 합니다
+%s did not return a playable stream URL for this item.	%s이(가) 이 항목에 대해 재생 가능한 스트림 URL을 반환하지 않았습니다.
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	플러그인 샌드박스에서 Kodi 애드온을 실행하려면 Python 3(/usr/bin 또는 Guix 프로필)이 설치되어 있어야 합니다.
+Live radio stations worldwide (Radio Browser)	전 세계 라이브 라디오 방송국 (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	목록에서 [Geo-blocked] 또는 [Not 24/7] 표시 채널 숨기기
+%s minutes	%s분
+Stop	중지
+Playlist file is too large (> 32 MB)	재생목록 파일이 너무 큽니다 (32 MB 초과)
+Electronic Program Guide (XMLTV EPG)	전자 프로그램 가이드 (XMLTV EPG)
+Enter an https:// or http:// XMLTV URL.	https:// 또는 http:// XMLTV URL을 입력하세요.
+%s — TV Guide	%s — TV 편성표
+·  ON NOW (%s%)	·  방송 중 (%s%)
+Famelack has no %s for %s.	Famelack에는 %2$s의 %1$s이(가) 없습니다.
+Playlist URL must start with https:// or http://	재생목록 URL은 https:// 또는 http://로 시작해야 합니다
+Add Live Stream URL	라이브 스트림 URL 추가
+Stream URL must start with http:// or https://	스트림 URL은 http:// 또는 https://로 시작해야 합니다
+Pluto TV isn't available in your region.	해당 지역에서는 Pluto TV를 사용할 수 없습니다.
+Pluto TV isn't available in your region (%s).	해당 지역(%s)에서는 Pluto TV를 사용할 수 없습니다.
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	Pluto TV는 인터넷 연결 위치로 판단하며, CosmiStream은 이를 바꾸지 않습니다.
+No favourites yet.	아직 즐겨찾기가 없습니다.
+Click the star on any channel to keep it here.	채널의 별을 클릭하면 여기에 보관됩니다.
+%s  ·  Live	%s  ·  라이브
+Astro & Cinema	우주 & 시네마
+Black Hole	블랙홀
+Milky Way	은하수
+Ringed Planet	고리 행성
+Classic (Original)	클래식 (오리지널)
+Warp Speed	워프 속도
+Deep Space Radar	심우주 레이더
+Desert Planet	사막 행성
+Neon Rain	네온 비
+Comic Panels	만화 칸
+Night Signal	밤의 신호
+Web Grid	거미줄 격자
+Off (Default)	끔 (기본값)
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL 업스케일링 셰이더를 끄고 표준 MPV 스케일링을 사용합니다.
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	NVIDIA 공식 공간 업스케일러 및 방향성 샤프너(NVScaler.glsl). GPU 부하가 아주 낮고 선명하게 확대합니다.
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	NVIDIA RTX 및 외장 GPU에 맞춘 최신 CNN 신경망 루마 업스케일러(ArtCNN C4F32). FSRCNNX보다 깔끔합니다.
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	압축 아티팩트 제거와 디테일 복원을 내장한 ArtCNN C4F32 DS 신경망 업스케일러.
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	중급 및 노트북 GPU용 경량 ArtCNN C4F16 신경망 업스케일러.
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	Sony XR Clear Image 재현: ArtCNN C4F16 신경망 재구성 + Adaptive-Sharpen 질감 복원(헤일로 없음) + 디밴딩.
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	Sony XR 스타일의 입체감 극대화: FSRCNNX x2 HQ 신경망 업스케일러 + Adaptive-Sharpen 미세 질감 강조 + EWA Lanczos 및 디밴딩.
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	1:1 네이티브 1080p/4K에서 헤일로 없이 작동하는 대비 적응형 샤프닝.
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	1:1 네이티브 해상도에서 선명한 디테일을 위한 더 강한 대비 적응형 샤프닝.
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	저해상도 동영상(1.3배 초과)은 FSRCNNX로 업스케일하고 네이티브 1080p/4K는 AMD CAS로 선명하게 만듭니다.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	압축 아티팩트가 있는 대부분의 1080p 애니메이션에 최적화. GPU 부하가 적습니다.
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	중상급 GPU를 위한 고품질 Mode A 복원 및 업스케일링.
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	깨끗하거나 부드러운 애니메이션(720p/1080p)용 링잉이 적은 부드러운 복원.
+High-quality soft restoration for clean anime sources.	깨끗한 애니메이션 소스용 고화질 부드러운 복원.
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	노이즈가 많거나 비트레이트가 낮은 애니메이션용 업스케일 + 노이즈 제거 체인. 빠른 프리셋.
+High-quality upscale + denoise chain for noisy anime sources.	노이즈가 많은 애니메이션 소스용 고화질 업스케일 + 노이즈 제거 체인.
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	선명한 실사 업스케일링용 신경망 2배 루마 업스케일러(FSRCNNX 8-0-4-1). GPU 부하가 가볍습니다.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	중상급 GPU를 위한 고품질 신경망 2배 루마 업스케일러(FSRCNNX 16-0-4-1).
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	애드온과 CloudStream 플러그인은 macOS 샌드박스에서 실행됩니다. 네트워크만 사용하며 파일, 키체인, CosmiStream 토큰에는 접근할 수 없습니다.
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	애드온과 CloudStream 플러그인은 Windows AppContainer에서 실행됩니다. 인터넷만 사용하며 파일이나 CosmiStream 토큰에는 접근할 수 없습니다.
+Subtitles loaded:	불러온 자막:
+Subtitles:	자막:
+Audio:	오디오:
+Video:	비디오:
+Live TV Channels (%s)	라이브 TV 채널 (%s)
+Playback speed ([ / ] to step)	재생 속도 ([ / ] 로 조절)
+%s seeds	시드 %s
+%s leechers	리처 %s
+Profile %s	프로필 %s
+Separate %s window	별도 %s 창
+%s trailer	%s 예고편
+Favourite	즐겨찾기
+Radio Browser is unreachable	Radio Browser에 연결할 수 없습니다
+Neither mpv nor vlc is installed (needed for radio)	mpv와 vlc가 모두 설치되어 있지 않습니다 (라디오에 필요)
+Previous station	이전 방송국
+Next station	다음 방송국
+Stop radio	라디오 정지
+CloudStream plugin did not answer in time	CloudStream 플러그인이 제때 응답하지 않았습니다
+The saved sign-ins are locked: the system keychain didn't give their key	저장된 로그인 정보가 잠겨 있습니다. 시스템 키체인이 키를 제공하지 않았습니다
+Not a Stalker portal	Stalker 포털이 아닙니다
+The portal sent no channels for this MAC address	포털이 이 MAC 주소에 채널을 보내지 않았습니다
+The portal gave no address for this channel	포털이 이 채널의 주소를 주지 않았습니다
+Only http(s) URLs are supported	http(s) URL만 지원합니다
+Manifest URL must start with https://	매니페스트 URL은 https://로 시작해야 합니다
+Too big for a subtitle file	자막 파일로는 너무 큽니다
+The night is darkest	밤은 가장 어둡다
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts 및 튀르키예 극장의 전편 공연
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	검색어를 입력해 YouTube, Dailymotion, Odysee, Bilibili, Mail.ru, OK.ru에서 동영상을 찾으세요.
+Torrent metadata unavailable	토런트 메타데이터를 사용할 수 없음
+Server URL is empty	서버 URL이 비어 있습니다
+Enter a Simkl Client ID first	먼저 Simkl 클라이언트 ID를 입력하세요
+Client ID and Access Token are required	클라이언트 ID와 액세스 토큰이 필요합니다
+Simkl rejected the token (HTTP 401)	Simkl이 토큰을 거부했습니다 (HTTP 401)
+Enter your MDBList API key	MDBList API 키를 입력하세요
+MDBList rejected the API key (HTTP %s)	MDBList가 API 키를 거부했습니다 (HTTP %s)
+Enter a MediaTracker Application Token	MediaTracker 애플리케이션 토큰을 입력하세요
+Username and password are required	사용자 이름과 비밀번호가 필요합니다
+Token is required	토큰이 필요합니다
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	사진, 색상, 라이브러리, 시청 기록, 계속 보기, Trakt / 트래커 로그인이 이 기기에서 삭제됩니다.
+This can't be undone.	되돌릴 수 없습니다.
+Couldn't register stremio:// handler:\n%s	stremio:// 처리기를 등록할 수 없습니다:\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nCloudStream 플러그인과 Kodi 애드온은 CosmiStream 안에서 실행되는 타사 코드입니다. 계정, 설정, 파일에 접근하고 모든 서버에 연결할 수 있습니다.\n\n신뢰하는 출처의 애드온과 저장소만 설치하세요.
+Couldn't update "%s":\n%s	“%s”을(를) 업데이트할 수 없습니다:\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Kodi 저장소 (%s)  ·  플러그인을 설치해 CosmiStream 안에서 탐색하고 재생하세요
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Kodi 플러그인 (%s)  ·  CosmiStream 안에서 재생
+Add-on directory not found for %s. Try reinstalling the ZIP.	%s의 애드온 디렉터리를 찾을 수 없습니다. ZIP을 다시 설치해 보세요.
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	이 애드온은 자체 로컬 서버를 통해 재생하는데, Windows의 플러그인 샌드박스는 이를 허용하지 않습니다.
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	Kodi가 실행 중이 아니거나 PATH에 설치되어 있지 않습니다. %s 같은 Kodi Python 플러그인은 Kodi의 Python 런타임이 필요합니다. 앱의 기본 소스는 Stremio HTTP 애드온을 사용합니다.
+%s channels  ·  free with ads  ·  Pluto TV	채널 %s개  ·  광고 포함 무료  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	채널 %s개  ·  광고 포함 무료  ·  Pluto TV (%s)
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>해당 지역에서는 Pluto TV를 사용할 수 없습니다.</b><br>Pluto TV는 인터넷 연결 위치로 판단하며, CosmiStream은 이를 바꾸지 않습니다.</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>해당 지역(%s)에서는 Pluto TV를 사용할 수 없습니다.</b><br>Pluto TV는 인터넷 연결 위치로 판단하며, CosmiStream은 이를 바꾸지 않습니다.</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	CosmiStream은 mpv(대체 수단은 VLC)로 스트림을 재생하지만 둘 다 찾을 수 없습니다.\n\n%s. 그런 다음 다시 시도하세요.
+The stream could not be played (%s).	스트림을 재생할 수 없습니다 (%s).
+The stream could not be played (%s).\n\n%s said:\n%s	스트림을 재생할 수 없습니다 (%s).\n\n%s의 출력:\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	스트림을 재생할 수 없습니다 (%s).\n\n대상: %s\n(원격 호스트가 요청을 거부했거나 지원하지 않는 임베드/형식을 반환했을 수 있습니다.)
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	브라우저에 열린 %s 페이지에서 CosmiStream을 승인하세요. 브라우저가 CosmiStream을 열지 물으면 허용하면 끝입니다.\n\n아무 일도 일어나지 않으면 브라우저가 열려던 주소(cosmistream://로 시작)를 복사해 여기에 붙여넣으세요:
+Opens trakt.tv in your browser; approve CosmiStream there and come back	브라우저에서 trakt.tv를 엽니다. 거기에서 CosmiStream을 승인하고 돌아오세요
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	시청함 표시로 가져옵니다. 앱에서 시청함으로 표시하면 기록에 추가(또는 삭제)됩니다
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>브라우저에서 trakt.tv를 열었습니다. 거기에서 CosmiStream을 승인하세요.<br>이 창은 자동으로 닫힙니다.</html>
+Too many wrong PINs. Try again in %s.	잘못된 PIN을 너무 많이 입력했습니다. %s 후에 다시 시도하세요.
+Checking the audio…	오디오 확인 중…
+Converting %s audio for the TV…	TV용으로 %s 오디오 변환 중…
+Couldn't import: %s	가져올 수 없습니다: %s
+Couldn't install ffmpeg: %s	ffmpeg를 설치할 수 없습니다: %s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	커뮤니티가 표시한 구간입니다. 동영상 ID 해시의 앞 4자만 전송됩니다
+Version %s  ·  %s	버전 %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	연결됨  ·  API 키로 시청 기록 및 워치리스트 동기화
+Add to your calendar	내 캘린더에 추가
+Other calendar app	다른 캘린더 앱
+No calendar app could be opened.	캘린더 앱을 열 수 없습니다.
+Google Calendar	Google 캘린더
+Add all upcoming episodes to your calendar	예정된 모든 에피소드를 내 캘린더에 추가
+The calendar file couldn't be saved there.	캘린더 파일을 그곳에 저장할 수 없습니다.
+In Google Calendar, import the file you just saved.	Google 캘린더에서 방금 저장한 파일을 가져오세요.

@@ -179,8 +179,8 @@
     }
   }
 
-  var TABS = [['home', 'Home'], ['search', 'Search'], ['documentaries', 'Documentaries'], ['cartoons', 'Cartoons'],
-    ['theater', 'Theater'], ['livetv', 'Live TV'], ['library', 'Library'], ['settings', 'Settings']];
+  var TABS = [['home', 'Home'], ['search', 'Search'], ['library', 'Library'], ['calendar', 'Calendar'], ['documentaries', 'Documentaries'], ['cartoons', 'Cartoons'],
+    ['theater', 'Theater'], ['livetv', 'Live TV'], ['settings', 'Settings']];
 
   function buildTopbar() {
     CS.clear(topbarEl);
@@ -249,6 +249,7 @@
     replace: replace,
     resetTo: resetTo,
     back: back,
+    topName: function () { var t = top(); return t ? t.name : ''; },
     openModal: openModal,
     closeModal: closeModal,
     modalOpen: function () { return !!modal; },

@@ -1220,7 +1220,7 @@ Search channels · Enter or click to switch  (Prev/Next: PgDn/PgUp or P/N · Liv
 Search countries	Landen zoeken
 Search failed: %s	Zoeken mislukt: %s
 Search or paste link	Zoeken of link plakken
-Search settings	Instellingen zoeken
+Search settings	Zoeken in instellingen
 Search sources	Bronnen zoeken
 Search YouTube	YouTube doorzoeken
 Searching %d add-on for streams...	%d add-on doorzoeken naar streams...
@@ -1650,7 +1650,6 @@ yt-dlp, playback quality, SponsorBlock and your local YouTube data	yt-dlp, afspe
 Started from the beginning	Vanaf het begin gestart
 Resumed at %s · Home to start over	Hervat op %s · Home om opnieuw te beginnen
 Intro  ·  %s	Intro  ·  %s
-Recap	Samenvatting
 Recap  ·  %s	Samenvatting  ·  %s
 Credits	Aftiteling
 Credits  ·  %s	Aftiteling  ·  %s
@@ -2283,3 +2282,307 @@ Where to watch	Waar te kijken
 In your country · Source: JustWatch	In jouw land · Bron: JustWatch
 May not be available in every country	Mogelijk niet in elk land beschikbaar
 Theater streaming services	Streamingdiensten voor theater
+Signed out (the sign-in has expired)	Afgemeld (de aanmelding is verlopen)
+Sign-in was cancelled: %s	Aanmelden is geannuleerd: %s
+Could not encrypt the backup	Kon de back-up niet versleutelen
+This backup was made by a newer CosmiStream. Update the app to restore it.	Deze back-up is gemaakt met een nieuwere CosmiStream. Werk de app bij om hem te herstellen.
+This file is not a valid CosmiStream backup.	Dit bestand is geen geldige CosmiStream-back-up.
+This backup is encrypted	Deze back-up is versleuteld
+The release signature (SHA256SUMS.sig) is invalid; refusing to install this update.	De releasehandtekening (SHA256SUMS.sig) is ongeldig; deze update wordt niet geïnstalleerd.
+The release files are signed for version %s, not %s; refusing to install this update.	De releasebestanden zijn ondertekend voor versie %s, niet %s; installatie van deze update wordt geweigerd.
+No verified checksum for this update	Geen geverifieerde checksum voor deze update
+Update download timed out	Downloaden van update duurde te lang
+Update download was empty	Gedownloade update was leeg
+Downloaded update does not match the signed SHA-256 checksum; it was discarded.	De gedownloade update komt niet overeen met de ondertekende SHA-256-checksum en is weggegooid.
+PowerShell wasn't found on this PC; install the update by running the downloaded installer	PowerShell is niet gevonden op deze pc; installeer de update door het gedownloade installatieprogramma te starten
+Black hole	Zwart gat
+Twin Suns	Dubbele zonnen
+Dark Helmet	Donkere helm
+Gotham Signal	Gotham-signaal
+Arc Reactor	Arc Reactor
+Star Shield	Sterrenschild
+Digital Rain	Digitale regen
+Time Machine	Tijdmachine
+Not casting	Er wordt niet gecast
+Cosmic Dark	Cosmic Dark
+Cosmic Light	Cosmic Light
+Solar Gold	Solar Gold
+Red Giant	Red Giant
+Aurora Mint	Aurora Mint
+Midnight OLED	Midnight OLED
+Nebula Rose	Nebula Rose
+Event Horizon	Waarnemingshorizon
+Cosmic Epoch	Kosmisch tijdperk
+Cosmic Gold	Kosmisch goud
+Cosmic Latte	Kosmische latte
+Midnight Violet	Middernachtviolet
+Deep Indigo	Diep indigo
+Emerald Cinema	Smaragdbioscoop
+Crimson Theater	Karmozijnen theater
+OLED Obsidian	OLED-obsidiaan
+Midnight Gold	Middernachtgoud
+Sakura Dusk	Sakura-schemering
+Emerald Forest	Smaragdwoud
+Crimson Noir	Karmozijnen noir
+Nordic Ice	Noords ijs
+OLED Pure	Puur OLED
+Pick Profile Colour	Profielkleur kiezen
+Switch Profile…	Profiel wisselen…
+Quit	Afsluiten
+TV Mode	Tv-modus
+About CosmiStream	Over CosmiStream
+Help	Help
+Search titles, or paste a magnet, stremio://, add-on manifest link or a local file path	Zoek titels, of plak een magnet-, stremio://- of add-onmanifestlink of een lokaal bestandspad
+Official upload	Officiële upload
+YouTube upload	YouTube-upload
+%s · plays in CosmiStream	%s · speelt af in CosmiStream
+via %s	via %s
+Up next (Trakt)	Hierna (Trakt)
+Play %s	%s afspelen
+Special %s	Special %s
+Rotten Tomatoes Tomatometer: %s	Rotten Tomatoes Tomatometer: %s
+Certified Fresh	Certified Fresh
+Fresh	Fresh
+Rotten	Rotten
+Pick a stream from the Streams list.	Kies een stream uit de lijst Streams.
+Pick a stream from the Streams list after choosing an episode.	Kies na het kiezen van een aflevering een stream uit de lijst Streams.
+If it's empty, install a stream add-on under Add-ons.	Als die leeg is, installeer dan een streamadd-on onder Add-ons.
+There is no playable stream URL for "%s".	Er is geen afspeelbare stream-URL voor "%s".
+Genre:	Genre:
+Sort:	Sorteren:
+Type:	Type:
+Wikidata didn't answer. Check your connection and choose the franchise again.	Wikidata antwoordde niet. Controleer je verbinding en kies de franchise opnieuw.
+Nothing found for %s yet.	Nog niets gevonden voor %s.
+Add Custom Web Source	Eigen webbron toevoegen
+HTTPS URL:	HTTPS-URL:
+Please enter a source name and valid https:// URL.	Voer een bronnaam en een geldige https://-URL in.
+Local profile  ·  %s	Lokaal profiel  ·  %s
+CosmiStream Title Bar	CosmiStream-titelbalk
+Draw the window's title bar in the app's theme instead of the window manager's. Applies after a restart	De titelbalk van het venster in het thema van de app tekenen in plaats van die van de vensterbeheerder. Werkt na een herstart
+Title bar: restart CosmiStream to apply	Titelbalk: herstart CosmiStream om toe te passen
+Profile Screen Background	Achtergrond van profielscherm
+Shown behind "Choose a profile", automatically adapted to your active theme.	Getoond achter "Kies een profiel", automatisch aangepast aan je actieve thema.
+Preview Profile Screen	Voorbeeld van profielscherm
+Real posters on a series' season tiles: from TMDB with a TMDB key, otherwise from TVmaze (no key needed)	Echte posters op de seizoenstegels van een serie: van TMDB met een TMDB-sleutel, anders van TVmaze (geen sleutel nodig)
+Built-in keeps the HUD, Trakt and resume; mpv falls back to VLC	Ingebouwd behoudt de HUD, Trakt en hervatten; mpv valt terug op VLC
+Program and arguments; {url} and {title} are replaced (the URL is appended if {url} is missing)	Programma en argumenten; {url} en {title} worden vervangen (de URL wordt toegevoegd als {url} ontbreekt)
+Use GPU video decoding (VAAPI / VDPAU / NVDEC) via mpv hwdec=auto-safe	Videodecodering op de GPU (VAAPI / VDPAU / NVDEC) gebruiken via mpv hwdec=auto-safe
+CosmiStream is registered as your default stremio:// handler — Install buttons on add-on websites open here.	CosmiStream is geregistreerd als je standaardafhandelaar voor stremio:// — Install-knoppen op add-onwebsites openen hier.
+No default app is registered for stremio:// links yet. Register CosmiStream so add-on websites open here.	Er is nog geen standaardapp voor stremio://-links geregistreerd. Registreer CosmiStream zodat add-onwebsites hier openen.
+CosmiStream is now the default handler for stremio:// links	CosmiStream is nu de standaardafhandelaar voor stremio://-links
+Couldn't register stremio:// handler:	Kon stremio://-afhandelaar niet registreren:
+Default stremio:// Handler	Standaardafhandelaar voor stremio://
+(Auto)	(Auto)
+Please enter a CloudStream repo.json, plugins.json, or cloudstreamrepo:// URL.	Voer een CloudStream-URL naar repo.json, plugins.json of cloudstreamrepo:// in.
+Opens the add-on's setup page; install the link it gives you with Add-ons → Add addon	Opent de configuratiepagina van de add-on; installeer de link die je krijgt via Add-ons → Add-on toevoegen
+(system language, then English)	(systeemtaal, daarna Engels)
+Titles are looked up by IMDb id; downloaded files also send their OpenSubtitles hash	Titels worden opgezocht op IMDb-id; bij gedownloade bestanden wordt ook hun OpenSubtitles-hash verzonden
+Your mpv binary was not built with --enable-vapoursynth; install a VapourSynth-enabled mpv build to use .vpy filters	Je mpv-programma is niet gebouwd met --enable-vapoursynth; installeer een mpv-build met VapourSynth om .vpy-filters te gebruiken
+Server URL must start with http:// or https://	Server-URL moet beginnen met http:// of https://
+(The app hasn't logged anything since it started.)	(De app heeft niets gelogd sinds het starten.)
+Keep this file private: it contains your add-ons' configuration (add-on URLs can include debrid / API keys). It was saved readable by your user only.	Houd dit bestand privé: het bevat de configuratie van je add-ons (add-on-URL's kunnen debrid-/API-sleutels bevatten). Het is zo opgeslagen dat alleen jouw gebruiker het kan lezen.
+In the Flatpak, only Documents, Downloads and Videos are writable.	In de Flatpak zijn alleen Documenten, Downloads en Video's beschrijfbaar.
+That folder is read-only.	Die map is alleen-lezen.
+skipped: not HTTPS	overgeslagen: geen HTTPS
+Restore Add-ons	Add-ons herstellen
+Metadata Provider API Keys	API-sleutels van metadataproviders
+Pick %s	%s kiezen
+CosmiStream Update	CosmiStream-update
+Sandbox blocked automatic install on this older build; future updates will install automatically.	De sandbox blokkeerde automatische installatie op deze oudere build; toekomstige updates worden automatisch geïnstalleerd.
+CosmiStream v%s is downloaded and verified.	CosmiStream v%s is gedownload en geverifieerd.
+Searching %s add-on for streams... (%s done)	%s add-on doorzoeken op streams... (%s klaar)
+Searching %s add-ons for streams... (%s done)	%s add-ons doorzoeken op streams... (%s klaar)
+%s (dubbed)	%s (nagesynchroniseerd)
+%s (subtitles)	%s (ondertiteld)
+Starting torrent	Torrent starten
+Nothing downloaded for 3 minutes. The torrent may have no active peers.	Al 3 minuten niets gedownload. De torrent heeft mogelijk geen actieve peers.
+Next in folder  ·  %s of %s	Volgende in map  ·  %s van %s
+Playing while downloading  ·  %s	Afspelen tijdens downloaden  ·  %s
+MKV, MP4, WebM, AVI, MOV and more; subtitles next to the video load automatically. Also: Ctrl+O, drag & drop, or paste a path	MKV, MP4, WebM, AVI, MOV en meer; ondertiteling naast de video wordt automatisch geladen. Ook: Ctrl+O, slepen en neerzetten of een pad plakken
+●  Auto-join armed  ·  %s	●  Automatisch deelnemen geactiveerd  ·  %s
+Too many redirects	Te veel omleidingen
+Restarting download	Download opnieuw starten
+Access denied (HTTP %s)	Toegang geweigerd (HTTP %s)
+The file is no longer available (HTTP %s)	Het bestand is niet meer beschikbaar (HTTP %s)
+The server refused the download (HTTP %s)	De server weigerde de download (HTTP %s)
+Server error (HTTP %s)	Serverfout (HTTP %s)
+Unexpected response (HTTP %s)	Onverwacht antwoord (HTTP %s)
+Connection closed early	Verbinding voortijdig gesloten
+Torrent could not be added	Torrent kon niet worden toegevoegd
+The download hasn't started yet.	De download is nog niet begonnen.
+%s  ·  Saved to %s	%s  ·  Opgeslagen in %s
+Downloaded  ·  %s	Gedownload  ·  %s
+No finished downloads yet. Download streams from a title's page; they show up here and on Home.	Nog geen voltooide downloads. Download streams vanaf de pagina van een titel; ze verschijnen hier en op Start.
+%s featurette	%s: featurette
+%s behind the scenes	%s: achter de schermen
+%s extras	%s: extra's
+%s featurettes	%s: featurettes
+New folder name:	Naam van nieuwe map:
+Couldn't create folder: %s	Kon map niet maken: %s
+IHavenoTV has no player for this title.	IHavenoTV heeft geen speler voor deze titel.
+Couldn't read the video from %s.	Kon de video van %s niet lezen.
+This title is on Google Drive, which needs yt-dlp (Settings → YouTube).	Deze titel staat op Google Drive; daarvoor is yt-dlp nodig (Instellingen → YouTube).
+This title plays from %s, which CosmiStream can't play yet.	Deze titel speelt af via %s, wat CosmiStream nog niet kan afspelen.
+SuperCartoons has no video for this cartoon.	SuperCartoons heeft geen video voor deze tekenfilm.
+The Abyss player returned no MP4 sources.	De Abyss-speler gaf geen MP4-bronnen terug.
+The Abyss player returned no playable source.	De Abyss-speler gaf geen afspeelbare bron terug.
+Nothing here yet.	Hier is nog niets.
+Animated series & films	Animatieseries en -films
+Preparing	Voorbereiden
+Not signed in to Jellyfin	Niet aangemeld bij Jellyfin
+The file is too large to download	Het bestand is te groot om te downloaden
+Invalid server address	Ongeldig serveradres
+This user isn't allowed to sign in	Deze gebruiker mag zich niet aanmelden
+Access denied by the Jellyfin server	Toegang geweigerd door de Jellyfin-server
+That address doesn't look like a Jellyfin server	Dat adres lijkt geen Jellyfin-server te zijn
+The server redirected to %s; use that address instead	De server verwees door naar %s; gebruik dat adres
+Jellyfin server error (HTTP %s)	Jellyfin-serverfout (HTTP %s)
+Server not found. Check the address.	Server niet gevonden. Controleer het adres.
+Couldn't connect. Is the server running and reachable from this computer?	Kan niet verbinden. Draait de server en is hij bereikbaar vanaf deze computer?
+Couldn't reach the server. Is this computer on the same network?	Kan de server niet bereiken. Zit deze computer op hetzelfde netwerk?
+The server didn't respond in time	De server reageerde niet op tijd
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	Beveiligde verbinding mislukt (certificaatprobleem?). Probeer http:// voor een LAN-server.
+Network error: %s	Netwerkfout: %s
+That server address isn't valid	Dat serveradres is ongeldig
+The address must start with http:// or https://	Het adres moet beginnen met http:// of https://
+Don't put a username in the server address	Zet geen gebruikersnaam in het serveradres
+Unexpected response from the Jellyfin server	Onverwacht antwoord van de Jellyfin-server
+This server uses unencrypted http:// over the internet: your password, access token and what you watch can be read by anyone on the way. Use https:// if your server supports it.	Deze server gebruikt onversleuteld http:// over internet: je wachtwoord, toegangstoken en wat je kijkt kunnen onderweg door iedereen worden gelezen. Gebruik https:// als je server dat ondersteunt.
+This item has no playable media on the server	Dit item heeft geen afspeelbare media op de server
+This download belongs to another Jellyfin server	Deze download hoort bij een andere Jellyfin-server
+Genres	Genres
+%s unwatched	%s niet bekeken
+Downloaded to %s, but no application could open it	Gedownload naar %s, maar geen enkele applicatie kon het openen
+Only the access token is saved (owner-only file in %s); the password is never stored	Alleen het toegangstoken wordt opgeslagen (bestand alleen voor de eigenaar in %s); het wachtwoord wordt nooit bewaard
+Sent once to sign in; never stored	Eenmalig verzonden om aan te melden; nooit opgeslagen
+This ZIP does not contain a Kodi addon.xml file	Deze ZIP bevat geen Kodi-addon.xml-bestand
+ZIP file must be between 1 B and 64 MB	Een ZIP-bestand moet tussen 1 B en 64 MB zijn
+%s did not return a playable stream URL for this item.	%s gaf geen afspeelbare stream-URL terug voor dit item.
+Python 3 must be installed (in /usr/bin, or a Guix profile) to run Kodi add-ons in the plugin sandbox.	Python 3 moet geïnstalleerd zijn (in /usr/bin of een Guix-profiel) om Kodi-add-ons in de pluginsandbox uit te voeren.
+Live radio stations worldwide (Radio Browser)	Live radiozenders wereldwijd (Radio Browser)
+Hide channels marked [Geo-blocked] or [Not 24/7] in the lists	Kanalen met [Geo-blocked] of [Not 24/7] in de lijsten verbergen
+%s minutes	%s minuten
+Stop	Stoppen
+Playlist file is too large (> 32 MB)	Afspeellijstbestand is te groot (> 32 MB)
+Electronic Program Guide (XMLTV EPG)	Elektronische programmagids (XMLTV EPG)
+Enter an https:// or http:// XMLTV URL.	Voer een XMLTV-URL met https:// of http:// in.
+%s — TV Guide	%s — tv-gids
+·  ON NOW (%s%)	·  NU LIVE (%s%)
+Famelack has no %s for %s.	Famelack heeft geen %s voor %s.
+Playlist URL must start with https:// or http://	Afspeellijst-URL moet beginnen met https:// of http://
+Add Live Stream URL	Livestream-URL toevoegen
+Stream URL must start with http:// or https://	Stream-URL moet beginnen met http:// of https://
+Pluto TV isn't available in your region.	Pluto TV is niet beschikbaar in je regio.
+Pluto TV isn't available in your region (%s).	Pluto TV is niet beschikbaar in je regio (%s).
+Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.	Pluto TV bepaalt dit op basis van de locatie van je internetverbinding; CosmiStream verandert die niet.
+No favourites yet.	Nog geen favorieten.
+Click the star on any channel to keep it here.	Klik op de ster bij een kanaal om het hier te bewaren.
+%s  ·  Live	%s  ·  Live
+Astro & Cinema	Astro & Cinema
+Black Hole	Zwart gat
+Milky Way	Melkweg
+Ringed Planet	Planeet met ringen
+Classic (Original)	Klassiek (origineel)
+Warp Speed	Warpsnelheid
+Deep Space Radar	Deepspaceradar
+Desert Planet	Woestijnplaneet
+Neon Rain	Neonregen
+Comic Panels	Stripvakken
+Night Signal	Nachtsignaal
+Web Grid	Webraster
+Off (Default)	Uit (standaard)
+Disable GLSL upscaling shaders and use standard MPV scaling.	GLSL-upscaleshaders uitschakelen en standaard MPV-schaling gebruiken.
+NVIDIA's official spatial upscaler & directional sharpener (NVScaler.glsl); crisp scaling with very low GPU load.	De officiële ruimtelijke upscaler en richtingsafhankelijke verscherping van NVIDIA (NVScaler.glsl); scherpe schaling met zeer lage GPU-belasting.
+Modern CNN neural luma upscaler (ArtCNN C4F32) tuned for NVIDIA RTX & dedicated GPUs; cleaner than FSRCNNX.	Moderne neurale CNN-luma-upscaler (ArtCNN C4F32), afgestemd op NVIDIA RTX en losse GPU's; schoner dan FSRCNNX.
+ArtCNN C4F32 DS neural upscaler with built-in compression artifact cleanup and detail recovery.	Neurale upscaler ArtCNN C4F32 DS met ingebouwde opschoning van compressieartefacten en detailherstel.
+Lightweight ArtCNN C4F16 neural upscaler for mid-range and laptop GPUs.	Lichte neurale upscaler ArtCNN C4F16 voor middenklasse- en laptop-GPU's.
+Replicates Sony XR Clear Image: ArtCNN C4F16 neural reconstruction + Adaptive-Sharpen texture recovery (no halos) + deband.	Bootst Sony XR Clear Image na: neurale reconstructie met ArtCNN C4F16 + textuurherstel met Adaptive-Sharpen (zonder halo's) + deband.
+Maximum Sony XR-style dimensionality: FSRCNNX x2 HQ neural upscaler + Adaptive-Sharpen micro-texture pop + EWA Lanczos & deband.	Maximale dieptewerking in Sony XR-stijl: neurale upscaler FSRCNNX x2 HQ + microtextuur van Adaptive-Sharpen + EWA Lanczos en deband.
+Contrast-adaptive sharpening that works at 1:1 native 1080p/4K without halos.	Contrastadaptieve verscherping die op 1:1 native 1080p/4K werkt zonder halo's.
+Stronger contrast-adaptive sharpening at 1:1 native resolution for crisp detail.	Sterkere contrastadaptieve verscherping op 1:1 native resolutie voor scherp detail.
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	Schaalt video met lage resolutie (>1.3x) op met FSRCNNX en verscherpt native 1080p/4K met AMD CAS.
+Optimized for most 1080p anime with compression artifacts; light GPU load.	Geoptimaliseerd voor de meeste 1080p-anime met compressieartefacten; lichte GPU-belasting.
+High-quality Mode A restoration and upscaling for mid/high-end GPUs.	Hoogwaardig herstel en upscaling in Mode A voor midden- en high-end GPU's.
+Softer restoration for clean/soft anime (720p/1080p) with minimal ringing.	Zachtere restauratie voor schone/zachte anime (720p/1080p) met minimale ringing.
+High-quality soft restoration for clean anime sources.	Hoogwaardige zachte restauratie voor schone animebronnen.
+Upscale + denoise chain for noisy/low-bitrate anime; fast preset.	Upscale- + ruisonderdrukkingsketen voor ruisige anime of anime met lage bitrate; snelle preset.
+High-quality upscale + denoise chain for noisy anime sources.	Hoogwaardige upscale- + ruisonderdrukkingsketen voor ruisige animebronnen.
+Neural network 2x luma upscaler (FSRCNNX 8-0-4-1) for crisp live-action upscaling; light GPU load.	Neurale 2x-luma-upscaler (FSRCNNX 8-0-4-1) voor scherpe upscaling van live-action; lichte GPU-belasting.
+High-quality neural network 2x luma upscaler (FSRCNNX 16-0-4-1) for mid/high-end GPUs.	Hoogwaardige neurale 2x-luma-upscaler (FSRCNNX 16-0-4-1) voor midden- en high-end GPU's.
+Add-ons and CloudStream plugins run in a macOS sandbox: network only, no access to your files, the keychain or CosmiStream's tokens.	Add-ons en CloudStream-plugins draaien in een macOS-sandbox: alleen netwerk, geen toegang tot je bestanden, de sleutelhanger of de tokens van CosmiStream.
+Add-ons and CloudStream plugins run in a Windows AppContainer: internet only, no access to your files or CosmiStream's tokens.	Add-ons en CloudStream-plugins draaien in een Windows AppContainer: alleen internet, geen toegang tot je bestanden of de tokens van CosmiStream.
+Subtitles loaded:	Ondertiteling geladen:
+Subtitles:	Ondertiteling:
+Audio:	Audio:
+Video:	Video:
+Live TV Channels (%s)	Live tv-kanalen (%s)
+Playback speed ([ / ] to step)	Afspeelsnelheid ([ / ] om te stappen)
+%s seeds	%s seeders
+%s leechers	%s leechers
+Profile %s	Profiel %s
+Separate %s window	Apart %s-venster
+%s trailer	%s: trailer
+Favourite	Favoriet
+Radio Browser is unreachable	Radio Browser is onbereikbaar
+Neither mpv nor vlc is installed (needed for radio)	Noch mpv noch vlc is geïnstalleerd (nodig voor radio)
+Previous station	Vorige zender
+Next station	Volgende zender
+Stop radio	Radio stoppen
+CloudStream plugin did not answer in time	CloudStream-plugin antwoordde niet op tijd
+The saved sign-ins are locked: the system keychain didn't give their key	De opgeslagen aanmeldingen zijn vergrendeld: de sleutelhanger van het systeem gaf de sleutel niet
+Not a Stalker portal	Geen Stalker-portaal
+The portal sent no channels for this MAC address	Het portaal stuurde geen kanalen voor dit MAC-adres
+The portal gave no address for this channel	Het portaal gaf geen adres voor dit kanaal
+Only http(s) URLs are supported	Alleen http(s)-URL's worden ondersteund
+Manifest URL must start with https://	Manifest-URL moet beginnen met https://
+Too big for a subtitle file	Te groot voor een ondertitelbestand
+The night is darkest	De donkerste nacht
+Full productions from Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts and Turkish theaters	Volledige producties van Shakespeare Network, National Theatre, OperaVision, Stratford Festival, EuroArts en Turkse theaters
+Type a search to find videos on YouTube, Dailymotion, Odysee, Bilibili, Mail.ru and OK.ru.	Typ een zoekopdracht om video's te vinden op YouTube, Dailymotion, Odysee, Bilibili, Mail.ru en OK.ru.
+Torrent metadata unavailable	Torrentmetadata niet beschikbaar
+Server URL is empty	Server-URL is leeg
+Enter a Simkl Client ID first	Voer eerst een Simkl Client-ID in
+Client ID and Access Token are required	Client-ID en toegangstoken zijn verplicht
+Simkl rejected the token (HTTP 401)	Simkl heeft het token geweigerd (HTTP 401)
+Enter your MDBList API key	Voer je MDBList-API-sleutel in
+MDBList rejected the API key (HTTP %s)	MDBList weigerde de API-sleutel (HTTP %s)
+Enter a MediaTracker Application Token	Voer een MediaTracker Application Token in
+Username and password are required	Gebruikersnaam en wachtwoord zijn verplicht
+Token is required	Token is verplicht
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	De foto, kleur, bibliotheek, kijkgeschiedenis, Verder kijken en Trakt-/trackeraanmeldingen van dit profiel worden van dit apparaat verwijderd.
+This can't be undone.	Dit kan niet ongedaan worden gemaakt.
+Couldn't register stremio:// handler:\n%s	Kon stremio://-afhandelaar niet registreren:\n%s
+%s\n\nCloudStream plugins and Kodi add-ons are third-party code that runs inside CosmiStream. They can access your accounts, settings and files, and contact any server.\n\nOnly install add-ons and repositories from sources you trust.	%s\n\nCloudStream-plugins en Kodi-add-ons zijn code van derden die binnen CosmiStream draait. Ze hebben toegang tot je accounts, instellingen en bestanden en kunnen contact maken met elke server.\n\nInstalleer alleen add-ons en repositories van bronnen die je vertrouwt.
+Couldn't update "%s":\n%s	Kon "%s" niet bijwerken:\n%s
+Kodi Repository (%s)  ·  Install a plugin to browse & play inside CosmiStream	Kodi-repository (%s)  ·  Installeer een plugin om binnen CosmiStream te bladeren en af te spelen
+Kodi Plugin (%s)  ·  Playing inside CosmiStream	Kodi-plugin (%s)  ·  Speelt af binnen CosmiStream
+Add-on directory not found for %s. Try reinstalling the ZIP.	Add-onmap niet gevonden voor %s. Probeer de ZIP opnieuw te installeren.
+This add-on plays through its own local server, which the plugin sandbox on Windows doesn't allow.	Deze add-on speelt af via een eigen lokale server, wat de pluginsandbox op Windows niet toestaat.
+Kodi isn't running or installed on PATH. Kodi Python plugins like %s require Kodi's Python runtime; native in-app sources use Stremio HTTP add-ons.	Kodi draait niet of staat niet in PATH. Kodi-Python-plugins zoals %s hebben de Python-runtime van Kodi nodig; ingebouwde bronnen in de app gebruiken Stremio-HTTP-add-ons.
+%s channels  ·  free with ads  ·  Pluto TV	%s kanalen  ·  gratis met reclame  ·  Pluto TV
+%s channels  ·  free with ads  ·  Pluto TV (%s)	%s kanalen  ·  gratis met reclame  ·  Pluto TV (%s)
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region.</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>Pluto TV is niet beschikbaar in je regio.</b><br>Pluto TV bepaalt dit op basis van de locatie van je internetverbinding; CosmiStream verandert die niet.</div></html>
+<html><div style='text-align:center'><b>Pluto TV isn't available in your region (%s).</b><br>Pluto TV decides by the location of your internet connection; CosmiStream doesn't change it.</div></html>	<html><div style='text-align:center'><b>Pluto TV is niet beschikbaar in je regio (%s).</b><br>Pluto TV bepaalt dit op basis van de locatie van je internetverbinding; CosmiStream verandert die niet.</div></html>
+CosmiStream plays streams with mpv (or VLC as a fallback), but neither was found.\n\n%s, then try again.	CosmiStream speelt streams af met mpv (of VLC als terugval), maar geen van beide is gevonden.\n\n%s en probeer het opnieuw.
+The stream could not be played (%s).	De stream kon niet worden afgespeeld (%s).
+The stream could not be played (%s).\n\n%s said:\n%s	De stream kon niet worden afgespeeld (%s).\n\n%s meldde:\n%s
+The stream could not be played (%s).\n\nTarget: %s\n(The remote host may have rejected the request or returned an unsupported embed/format.)	De stream kon niet worden afgespeeld (%s).\n\nDoel: %s\n(De externe host heeft het verzoek mogelijk geweigerd of een niet-ondersteunde embed of indeling teruggestuurd.)
+Approve CosmiStream on the %s page that opened in your browser. When the browser asks to open CosmiStream, allow it and you're done.\n\nIf nothing happens, copy the address the browser tried to open (it starts with cosmistream://) and paste it here:	Keur CosmiStream goed op de %s-pagina die in je browser is geopend. Als de browser vraagt om CosmiStream te openen, sta dat dan toe en je bent klaar.\n\nGebeurt er niets, kopieer dan het adres dat de browser probeerde te openen (het begint met cosmistream://) en plak het hier:
+Opens trakt.tv in your browser; approve CosmiStream there and come back	Opent trakt.tv in je browser; keur CosmiStream daar goed en kom terug
+Imported as watched marks; marking watched in the app adds to (or removes from) your history	Geïmporteerd als bekeken-markeringen; in de app als bekeken markeren voegt toe aan (of verwijdert uit) je geschiedenis
+<html>Your browser opened trakt.tv. Approve CosmiStream there;<br>this window closes by itself.</html>	<html>Je browser heeft trakt.tv geopend. Keur CosmiStream daar goed;<br>dit venster sluit vanzelf.</html>
+Too many wrong PINs. Try again in %s.	Te veel verkeerde pincodes. Probeer het over %s opnieuw.
+Checking the audio…	Audio controleren…
+Converting %s audio for the TV…	%s-audio converteren voor de tv…
+Couldn't import: %s	Kon niet importeren: %s
+Couldn't install ffmpeg: %s	Kon ffmpeg niet installeren: %s
+Community-marked segments; only a 4-character hash prefix of the video id is sent	Door de community gemarkeerde segmenten; alleen een hashprefix van 4 tekens van de video-id wordt verzonden
+Version %s  ·  %s	Versie %s  ·  %s
+Connected  ·  watched history & watchlist sync via API key	Verbonden  ·  synchronisatie van kijkgeschiedenis en kijklijst via API-sleutel
+Add to your calendar	Aan je agenda toevoegen
+Other calendar app	Andere agenda-app
+No calendar app could be opened.	Er kon geen agenda-app worden geopend.
+Google Calendar	Google Agenda
+Add all upcoming episodes to your calendar	Alle komende afleveringen aan je agenda toevoegen
+The calendar file couldn't be saved there.	Het agendabestand kon daar niet worden opgeslagen.
+In Google Calendar, import the file you just saved.	Importeer in Google Agenda het bestand dat je net hebt opgeslagen.

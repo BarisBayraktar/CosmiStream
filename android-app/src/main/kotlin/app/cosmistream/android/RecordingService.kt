@@ -73,9 +73,10 @@ class RecordingService : Service() {
     private fun keepAwake(on: Boolean) = awake.set(on, 60_000)
 
     private fun notification(): android.app.Notification {
+        AppI18n.ensure(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Live TV recordings", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+                NotificationChannel(CHANNEL, AppI18n.t("Live TV recordings"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
         val active = Recorder.jobs.filter { it.active }
         val recording = active.filter { it.state == Recorder.State.RECORDING }
@@ -87,10 +88,10 @@ class RecordingService : Service() {
             .setSilent(true)
             .setContentIntent(open)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentTitle(if (recording.isNotEmpty()) "Recording ${recording.joinToString(", ") { it.title }}"
+            .setContentTitle(if (recording.isNotEmpty()) AppI18n.fill("Recording {0}", recording.joinToString(", ") { it.title })
                 else if (active.isEmpty() && Recorder.publishingTitle != null) AppI18n.t("Recorded") + ": " + Recorder.publishingTitle
-                else "${active.size} recording${if (active.size == 1) "" else "s"} scheduled")
-            .setContentText(recording.firstOrNull()?.let { "${it.bytes / (1024 * 1024)} MB" } ?: "Keep the device on")
+                else AppI18n.t("${active.size} recording${if (active.size == 1) "" else "s"} scheduled"))
+            .setContentText(recording.firstOrNull()?.let { "${it.bytes / (1024 * 1024)} MB" } ?: AppI18n.t("Keep the device on"))
             .build()
     }
 

@@ -9,7 +9,6 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import java.util.Locale
 
 /** "Download with yt-dlp" dialog: quality / audio format, container, embedded extras; queues into [Downloads]. */

@@ -210,6 +210,16 @@ Le versioni più recenti; [tutte le versioni](https://codefloe.com/BarisBayrakta
 note complete. Le app desktop, Android e Android TV mostrano le **Novità** prima di installare un aggiornamento,
 con le note di ogni versione successiva alla tua (al massimo le ultime 10).
 
+**0.7.9**
+
+- Il Calendario ora è anche su telefoni e TV: gli episodi delle serie che segui, mese per mese
+- Aggiungi tutti i prossimi episodi, o uno solo, al tuo calendario; la TV mostra un codice QR per il telefono
+- Centinaia di testi ancora in inglese sono tradotti e molti piccoli errori sono corretti
+- La ricerca nelle Impostazioni trova anche le opzioni di ogni pagina
+- Android TV: alla fine di un episodio il successivo si avvia con il telecomando, e nessun messaggio copre
+  l’immagine quando non ci sono sottotitoli
+- Samsung, LG: Prossimi: l’episodio successivo parte da solo o prima chiede (Impostazioni → Riproduzione)
+
 **0.7.8**
 
 - Le pagine dei titoli mostrano dove guardarli, con i loghi dei servizi; le produzioni teatrali rimandano a National

@@ -44,6 +44,27 @@ final class I18n {
 
   private static Locale dateLocale() { return Locale.forLanguageTag(languageByCode(currentCode).metadataTag()); }
 
+  /** "Ocak", "January": a month on its own, starting with a capital as a heading does. */
+  static String month(java.time.Month m, java.time.format.TextStyle style) { return heading(m.getDisplayName(style, locale())); }
+
+  static String weekday(java.time.DayOfWeek d) { return heading(d.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale())); }
+
+  private static String heading(String s) { return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(locale()) + s.substring(1); }
+
+  /** "Thursday, January 14" the app language's way ("Perşembe, 14 Ocak"). */
+  static String dayAndMonth(java.time.LocalDate d) {
+    String pattern = switch (currentCode) {
+      case "en" -> "EEEE, MMMM d";
+      case "ja", "zh" -> "M月d日 EEEE";
+      case "ko" -> "M월 d일 EEEE";
+      case "de" -> "EEEE, d. MMMM";
+      case "es", "pt" -> "EEEE, d 'de' MMMM";
+      case "tr" -> "d MMMM EEEE";
+      default -> "EEEE, d MMMM";
+    };
+    return heading(d.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale())));
+  }
+
   /** A date the app language's way: "31 Tem 2006" in Turkish, "Jul 31, 2006" in English. */
   static String date(java.time.LocalDate d) {
     if (isEnglish()) return d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH));
@@ -1025,7 +1046,7 @@ final class I18n {
         "App Language", "Idioma de la app",
         "System default", "Predeterminado del sistema",
         "Automatically follows your device's language", "Sigue automáticamente el idioma de tu dispositivo",
-        "Search settings", "Buscar ajustes",
+        "Search settings", "Buscar en los ajustes",
         "Play", "Reproducir",
         "More info", "Más info"
     ));
@@ -1070,7 +1091,7 @@ final class I18n {
         "Interface", "Interfaccia", "Player", "Lettore", "Subtitles", "Sottotitoli",
         "Metadata", "Metadati", "Trackers", "Tracker", "About", "Informazioni",
         "Themes", "Temi", "App Language", "Lingua dell'app", "System default", "Predefinita di sistema",
-        "Search settings", "Cerca impostazioni", "Play", "Riproduci"
+        "Search settings", "Cerca nelle impostazioni", "Play", "Riproduci"
     ));
     all.put("pt", mapOf(
         "Home", "Início", "Discover", "Descobrir", "Live TV", "TV ao vivo", "Library", "Biblioteca",
@@ -1079,7 +1100,7 @@ final class I18n {
         "Interface", "Interface", "Player", "Reprodutor", "Subtitles", "Legendas",
         "Metadata", "Metadados", "Trackers", "Rastreadores", "About", "Sobre",
         "Themes", "Temas", "App Language", "Idioma do aplicativo", "System default", "Padrão do sistema",
-        "Search settings", "Pesquisar configurações", "Play", "Reproduzir"
+        "Search settings", "Pesquisar nas configurações", "Play", "Reproduzir"
     ));
     all.put("ru", mapOf(
         "Home", "Главная", "Discover", "Обзор", "Live TV", "ТВ онлайн", "Library", "Библиотека",
@@ -1088,7 +1109,7 @@ final class I18n {
         "Interface", "Интерфейс", "Player", "Плеер", "Subtitles", "Субтитры",
         "Metadata", "Метаданные", "Trackers", "Трекеры", "About", "О приложении",
         "Themes", "Темы", "App Language", "Язык приложения", "System default", "Системный",
-        "Search settings", "Поиск настроек", "Play", "Смотреть"
+        "Search settings", "Поиск по настройкам", "Play", "Смотреть"
     ));
     all.put("nl", mapOf(
         "Home", "Start", "Discover", "Ontdekken", "Live TV", "Live-tv", "Library", "Bibliotheek",

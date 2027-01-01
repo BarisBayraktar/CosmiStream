@@ -213,7 +213,7 @@ final class FilePicker {
       iconLbl.setForeground(row.directory() ? Theme.GOLD : Theme.TEXT_MUTED);
       cell.add(iconLbl, BorderLayout.WEST);
 
-      JLabel nameLbl = new JLabel(Theme.plain(row.name()));
+      JLabel nameLbl = new JLabel(Theme.plain(row.name())); nameLbl.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
       nameLbl.putClientProperty("html.disable", Boolean.TRUE);
       nameLbl.setFont(Theme.font(row.directory() ? Font.BOLD : Font.PLAIN, 14f));
       nameLbl.setForeground(isSelected ? Theme.GOLD : Theme.TEXT);

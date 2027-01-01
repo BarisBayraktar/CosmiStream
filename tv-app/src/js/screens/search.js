@@ -68,6 +68,7 @@
           row.fill(list.map(function (m) { if (!m.type) m.type = p[0]; return CS.ui.posterCard(m, open); }));
           return list.length;
         }).catch(function (e) {
+          if (mine === runs) lastRun = ''; // the same words can be searched again
           row.error(CS.t('Search failed') + ' (' + e.message + ')');
           return 0;
         });

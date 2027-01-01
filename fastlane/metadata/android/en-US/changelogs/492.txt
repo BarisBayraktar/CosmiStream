@@ -1,0 +1,6 @@
+- Calendar on phones and TVs: the episodes of the series you follow
+- Add upcoming episodes to your own calendar
+- Settings search finds the options inside each page
+- TV: Play next works with the remote; no message over the picture without subtitles
+- Hundreds of missing translations added
+- Many smaller fixes

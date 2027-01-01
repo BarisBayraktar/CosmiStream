@@ -240,8 +240,8 @@ Open straight into the last selected profile	Apri direttamente l'ultimo profilo 
 Privacy	Privacy
 Clear search history	Cancella cronologia ricerche
 Remove local search queries from this session	Rimuovi le ricerche locali di questa sessione
-Search settings	Impostazioni di ricerca
-Search settings…	Impostazioni di ricerca…
+Search settings	Cerca nelle impostazioni
+Search settings…	Cerca nelle impostazioni…
 Resume	Riprendi
 Watch	Guarda
 More info	Altre info
@@ -1889,3 +1889,223 @@ Where to watch	Dove guardarlo
 In your country · Source: JustWatch	Nel tuo Paese · Fonte: JustWatch
 May not be available in every country	Potrebbe non essere disponibile in tutti i Paesi
 Theater streaming services	Servizi di streaming teatrale
+Add series to your Library to see their episodes here.	Aggiungi serie alla tua Libreria per vederne gli episodi qui.
+No episodes on this day.	Nessun episodio in questo giorno.
+Loading more episodes…	Caricamento di altri episodi…
+Browse series	Sfoglia serie
+Back to this month	Torna a questo mese
+TBA	Da annunciare
+All countries (iptv-org)	Tutti i paesi (iptv-org)
+Another app asked CosmiStream to play a video from:	Un'altra app ha chiesto a CosmiStream di riprodurre un video da:
+Couldn't read XMLTV file (or > 512 MB)	Impossibile leggere il file XMLTV (oppure > 512 MB)
+Download progress	Avanzamento download
+Enable "Install unknown apps" for CosmiStream, then tap Install Now.	Attiva "Installa app sconosciute" per CosmiStream, poi tocca Installa ora.
+Engine	Motore
+Enter a valid https:// or stremio:// add-on URL	Inserisci un URL di componente aggiuntivo https:// o stremio:// valido
+Enter the server address, username and password	Inserisci indirizzo del server, nome utente e password
+GO LIVE	VAI IN DIRETTA
+Keep the device on	Tieni acceso il dispositivo
+Live TV recordings	Registrazioni TV in diretta
+Long-press to rate on Trakt	Tieni premuto per votare su Trakt
+Not synced yet	Non ancora sincronizzato
+Now	Ora
+Now released	Ora disponibile
+ON NOW	ORA IN ONDA
+Previous	Precedente
+RESUME	RIPRENDI
+Release coming up	Uscita in arrivo
+Release notifications turned on	Notifiche sulle uscite attivate
+Server	Server
+Server URL must start with http:// or https://	L'URL del server deve iniziare con http:// o https://
+Shader	Shader
+TRANSCODING	TRANSCODIFICA
+Tap to choose and register a distributor	Tocca per scegliere e registrare un distributore
+This link is not encrypted (http).	Questo link non è cifrato (http).
+Test	Prova
+WATCHED	VISTO
+Watching	In visione
+detected	rilevato
+registered	registrato
+selected	selezionato
+skip segments & HDR	salto segmenti e HDR
+1 episode	1 episodio
+Allow CosmiStream file access, then press Back to return here	Consenti a CosmiStream l'accesso ai file, poi premi Indietro per tornare qui
+MyAnimeList refused the sign-in	MyAnimeList ha rifiutato l'accesso
+Signed out (the sign-in has expired)	Disconnesso (l'accesso è scaduto)
+Could not encrypt the backup	Impossibile cifrare il backup
+This backup was made by a newer CosmiStream. Update the app to restore it.	Questo backup è stato creato da una versione più recente di CosmiStream. Aggiorna l'app per ripristinarlo.
+Could not save the backup	Impossibile salvare il backup
+Select a profile to change its photo, name or colour	Seleziona un profilo per cambiarne foto, nome o colore
+Nothing here yet. Add titles with + or connect a tracker in Settings → Trackers.	Ancora niente qui. Aggiungi titoli con + oppure collega un tracker in Impostazioni → Tracker.
+Auto (Settings Default)	Auto (predefinito delle impostazioni)
+✓ Watched	✓ Visto
+Direct HTTP	HTTP diretto
+Start over	Ricomincia
+Mark season unwatched	Segna stagione come non vista
+No artists in this library.	Nessun artista in questa libreria.
+No albums in this library.	Nessun album in questa libreria.
+No books in this library.	Nessun libro in questa libreria.
+Now playing	In riproduzione
+This folder is empty.	Questa cartella è vuota.
+Couldn't load this photo	Impossibile caricare questa foto
+Downloading…	Download in corso…
+Your Jellyfin rows appear on Home, and your libraries under Library. Playback progress is reported back to the server.	Le tue righe Jellyfin compaiono nella Home e le tue raccolte in Libreria. L'avanzamento della riproduzione viene inviato al server.
+Nothing followed yet. Series you add to your Library are followed automatically; use the bell on a details page to follow other series or upcoming movies.	Non segui ancora niente. Le serie che aggiungi alla Libreria vengono seguite automaticamente; usa la campanella nella pagina dei dettagli per seguire altre serie o film in arrivo.
+From Library · muted	Dalla Libreria · silenziato
+Connect your media server	Collega il tuo server multimediale
+Trakt, FOSS & cloud trackers, Letterboxd, webhooks	Trakt, tracker liberi e cloud, Letterboxd, webhook
+App version, updates, backups, the app log and local data	Versione dell'app, aggiornamenti, backup, registro dell'app e dati locali
+10-foot Android TV rail with overscan margins and D-pad focus zoom	Interfaccia Android TV da divano con margini di overscan e zoom del focus con D-pad
+Delete theme	Elimina tema
+Profile screen background	Sfondo della schermata dei profili
+Preview profile screen	Anteprima della schermata dei profili
+View "Choose a profile" with the selected background	Mostra "Scegli un profilo" con lo sfondo selezionato
+Paste https:// or stremio:// add-on link…	Incolla il link di un componente aggiuntivo https:// o stremio://…
+Add a CloudStream repository above to see its plugins. Installed plugins search for the title you open and list their streams on the Details screen, like Torrentio.	Aggiungi un repository CloudStream qui sopra per vederne i plugin. I plugin installati cercano il titolo che apri ed elencano i loro stream nella pagina dei dettagli, come Torrentio.
+No add-ons matched your filter.	Nessun componente aggiuntivo corrisponde al filtro.
+This folder returned no items.	Questa cartella non ha restituito elementi.
+●  Checking…	●  Controllo…
+●  Online	●  Online
+●  Online (Built-in)	●  Online (integrato)
+●  Offline	●  Offline
+CosmiStream's recent log lines, to share when something goes wrong	Righe recenti del registro di CosmiStream, da condividere quando qualcosa va storto
+CosmiStream log	Registro di CosmiStream
+CosmiStream theme	Tema CosmiStream
+Free live TV, radio and webcams by country	TV in diretta, radio e webcam gratuite per paese
+Your country	Il tuo paese
+No favourites yet: tap the star next to a channel.	Ancora nessun preferito: tocca la stella accanto a un canale.
+Not 24/7	Non 24/7
+Channels are publicly available streams indexed by iptv-org; they play directly from the broadcaster. Region-locked channels only work inside their country.	I canali sono stream disponibili pubblicamente indicizzati da iptv-org; vengono riprodotti direttamente dall'emittente. I canali con blocco geografico funzionano solo nel loro paese.
+Previous station	Stazione precedente
+Next station	Stazione successiva
+Famelack lists publicly available streams; they play directly from the broadcaster.	Famelack elenca stream disponibili pubblicamente; vengono riprodotti direttamente dall'emittente.
+Pluto TV has no channels for your region.	Pluto TV non ha canali per la tua regione.
+See All	Vedi tutto
+Invalid backup file	File di backup non valido
+Add-ons run code inside CosmiStream and can access your accounts. Only restore backups you made yourself or fully trust.	I componenti aggiuntivi eseguono codice all'interno di CosmiStream e possono accedere ai tuoi account. Ripristina solo backup creati da te o di cui ti fidi completamente.
+Kodi add-ons (downloaded again)	Componenti aggiuntivi Kodi (riscaricati)
+TV, radio, webcams	TV, radio, webcam
+Playlist & EPG	Playlist ed EPG
+TV Guide (EPG)	Guida TV (EPG)
+No channels loaded yet. Tap "Playlist & EPG" to load an M3U playlist or browse Countries above.	Nessun canale ancora caricato. Tocca "Playlist ed EPG" per caricare una playlist M3U o sfoglia i paesi qui sopra.
+Add an XMLTV EPG URL (.xml or .xml.gz) or upload a local guide file to see Now Playing, progress bars, and upcoming schedules for your channels.\n\nTip: M3U playlists with url-tvg="..." automatically load their EPG.	Aggiungi un URL EPG XMLTV (.xml o .xml.gz) o carica un file guida locale per vedere il programma in onda, le barre di avanzamento e i prossimi programmi dei tuoi canali.\n\nSuggerimento: le playlist M3U con url-tvg="..." caricano automaticamente la loro EPG.
+● LIVE	● IN DIRETTA
+EPG loaded (no programmes)	EPG caricata (nessun programma)
+Subtitles later (+100 ms)	Sottotitoli più tardi (+100 ms)
+Audio earlier (−100 ms)	Audio prima (−100 ms)
+Audio later (+100 ms)	Audio più tardi (+100 ms)
+Reset both	Azzera entrambi
+The server has no playable stream for this item.	Il server non ha stream riproducibili per questo elemento.
+Direct play failed · switching to server transcoding…	Riproduzione diretta non riuscita · passaggio alla transcodifica sul server…
+Starting player…	Avvio del lettore…
+UP NEXT	PROSSIMI
+NEXT EPISODE	PROSSIMO EPISODIO
+Auto-join armed	Accesso automatico attivato
+Configure a Syncplay room to watch in sync with friends on PC, Android, or Android TV. You can also join from inside the player HUD.	Configura una stanza Syncplay per guardare in sincronia con gli amici su PC, Android o Android TV. Puoi entrare anche dall'HUD del lettore.
+Disarm	Disattiva
+Leave Room	Esci dalla stanza
+No downloads yet	Ancora nessun download
+Keep sharing finished torrents while downloads run. Uses upload bandwidth; your IP address stays visible to peers.	Continua a condividere i torrent completati mentre i download sono in corso. Usa banda in upload; il tuo indirizzo IP resta visibile ai peer.
+Downloads are kept in the app's own folder; uninstalling the app deletes them. Use "Move to Movies" to keep a file.	I download sono conservati nella cartella dell'app; disinstallandola vengono eliminati. Usa "Sposta in Film" per conservare un file.
+Using CosmiStream's app. Optional.	Usa l'app di CosmiStream. Facoltativo.
+Needed to sign in: create a free API app on trakt.tv and enter its client ID	Necessario per accedere: crea un'app API gratuita su trakt.tv e inserisci il suo client ID
+Syncing…	Sincronizzazione…
+Scan with your phone, or open this link on any device, and approve CosmiStream. Trakt then shows a code: type it below.	Scansiona con il telefono, o apri questo link su qualsiasi dispositivo, e autorizza CosmiStream. Trakt mostrerà poi un codice: digitalo qui sotto.
+Scrobbling, watched history, watchlist and Up next. Opens trakt.tv in your browser and comes back here.	Scrobbling, cronologia visti, lista e Prossimi. Apre trakt.tv nel browser e torna qui.
+Connect Trakt or any FOSS self-hosted / cloud tracker below	Collega qui sotto Trakt o un tracker libero, self-hosted o cloud
+Self-hosted movie & TV tracker with full IMDb history & watchlist sync	Tracker di film e TV self-hosted con sincronizzazione completa di cronologia IMDb e lista
+Roll Your Own Tracker — Jellyfin sink scrobbling + optional GraphQL history	Crea il tuo tracker — scrobbling tramite sink Jellyfin + cronologia GraphQL facoltativa
+Self-hosted tracker — real-time scrobbling via Jellyfin webhook URL	Tracker self-hosted — scrobbling in tempo reale tramite l'URL del webhook Jellyfin
+Webhook active	Webhook attivo
+Send play/pause/stop & watched events to any self-hosted server or Home Assistant	Invia gli eventi riproduzione/pausa/stop e visto a un server self-hosted o a Home Assistant
+Watched history & watchlist sync using your personal MDBList API key	Sincronizzazione di cronologia visti e lista con la tua chiave API personale MDBList
+Use CosmiStream JSON format (unchecked = Jellyfin Webhook)	Usa il formato JSON di CosmiStream (deselezionato = webhook Jellyfin)
+Sign-in failed	Accesso non riuscito
+Client ID	Client ID
+Totally ninja!	Da vero ninja!
+Superb	Superbo
+Rating removed	Voto rimosso
+The player couldn't read that subtitle	Il lettore non è riuscito a leggere quel sottotitolo
+Built-in Stremio subtitle add-on (no account needed). Installed add-ons that provide subtitles are asked too.	Componente aggiuntivo di sottotitoli Stremio integrato (senza account). Vengono interrogati anche i componenti aggiuntivi installati che forniscono sottotitoli.
+Signed and verified before installing	Firmato e verificato prima dell'installazione
+No UnifiedPush distributor found. Install one, such as Sunup, ntfy or NextPush (F-Droid or Play Store), then come back here.	Nessun distributore UnifiedPush trovato. Installane uno, come Sunup, ntfy o NextPush (F-Droid o Play Store), poi torna qui.
+The address must start with http:// or https://	L'indirizzo deve iniziare con http:// o https://
+Secure connection failed (certificate problem?). Try http:// for a LAN server.	Connessione sicura non riuscita (problema di certificato?). Prova http:// per un server in LAN.
+The saved file can't be opened right now	Il file salvato non può essere aperto al momento
+File is too large	Il file è troppo grande
+File is empty	Il file è vuoto
+Radio Browser is unreachable	Radio Browser non è raggiungibile
+Nothing was received	Non è stato ricevuto nulla
+Server OK · waiting for the push distributor…	Server OK · in attesa del distributore push…
+Switching distributor…	Cambio distributore…
+Registering with push distributor…	Registrazione presso il distributore push…
+Unregistered from UnifiedPush distributor	Registrazione al distributore UnifiedPush annullata
+The distributor gave no encryption keys; update it and reconnect	Il distributore non ha fornito chiavi di cifratura; aggiornalo e riconnettiti
+The distributor dropped CosmiStream's registration; connect again	Il distributore ha eliminato la registrazione di CosmiStream; riconnettiti
+Nothing followed yet	Non segui ancora niente
+The portal refused this MAC address	Il portale ha rifiutato questo indirizzo MAC
+Not a Stalker portal	Non è un portale Stalker
+The portal has blocked this MAC address	Il portale ha bloccato questo indirizzo MAC
+The portal sent no channels for this MAC address	Il portale non ha inviato canali per questo indirizzo MAC
+The portal gave no address for this channel	Il portale non ha fornito un indirizzo per questo canale
+Not an Xtream Codes panel	Non è un pannello Xtream Codes
+The night is darkest	La notte è più buia
+Another download of this torrent is still running	Un altro download di questo torrent è ancora in corso
+sent to the display as HDR	inviato al display in HDR
+shown with extended range	mostrato a gamma estesa
+tone mapped to SDR	convertito in SDR (tone mapping)
+Fetching torrent info…	Recupero informazioni del torrent…
+Torrent metadata unavailable	Metadati del torrent non disponibili
+This sign-in link has expired. Start signing in again.	Questo link di accesso è scaduto. Ricomincia l'accesso.
+This Internet Archive upload has no video file.	Questo caricamento su Internet Archive non contiene file video.
+EPG URL must start with https:// or http://	L'URL dell'EPG deve iniziare con https:// o http://
+Too many add-ons are running	Troppi componenti aggiuntivi in esecuzione
+The add-on process could not be started	Impossibile avviare il processo del componente aggiuntivo
+The add-on process stopped	Il processo del componente aggiuntivo si è arrestato
+The add-on returned too much data	Il componente aggiuntivo ha restituito troppi dati
+Astro & Cinema	Astro e Cinema
+Black Hole	Buco nero
+Milky Way	Via Lattea
+Ringed Planet	Pianeta con anelli
+Classic (Original)	Classico (Originale)
+Warp Speed	Velocità di curvatura
+Deep Space Radar	Radar dello spazio profondo
+Desert Planet	Pianeta desertico
+Neon Rain	Pioggia al neon
+Comic Panels	Vignette a fumetti
+Night Signal	Segnale notturno
+Web Grid	Ragnatela
+Midnight Gold	Oro di mezzanotte
+Sakura Dusk	Crepuscolo sakura
+Emerald Forest	Foresta di smeraldo
+Crimson Noir	Noir cremisi
+Nordic Ice	Ghiaccio nordico
+OLED Pure	OLED puro
+NVIDIA / NEURAL UPSCALING	NVIDIA / UPSCALING NEURALE
+SONY REALITY CREATION (XR STYLE)	SONY REALITY CREATION (STILE XR)
+SHARPENING (1:1)	NITIDEZZA (1:1)
+Upscales low-res video (>1.3x) with FSRCNNX and sharpens native 1080p/4K with AMD CAS.	Esegue l'upscaling dei video a bassa risoluzione (>1,3x) con FSRCNNX e aumenta la nitidezza di 1080p/4K nativi con AMD CAS.
+Its photo, colour, library, watch history, Continue watching and Trakt / tracker sign-ins will be removed from this device.	Foto, colore, libreria, cronologia, Continua a guardare e accessi a Trakt / tracker verranno rimossi da questo dispositivo.
+This can't be undone.	L'operazione non può essere annullata.
+Works with Jellyfin, Emby and Silo. Use the address you open the server with in a browser (Emby may need /emby at the end). LAN servers over http:// work. Your password is sent only to your server and isn't stored; CosmiStream keeps the access token on this device.	Funziona con Jellyfin, Emby e Silo. Usa l'indirizzo con cui apri il server in un browser (Emby potrebbe richiedere /emby alla fine). I server in LAN su http:// funzionano. La password viene inviata solo al tuo server e non viene memorizzata; CosmiStream conserva il token di accesso su questo dispositivo.
+Invalid https:// URL	URL https:// non valido
+Stage productions in your Library & history	Spettacoli teatrali nella tua Libreria e cronologia
+Documentaries in your Library & history	Documentari nella tua Libreria e cronologia
+Animation in your Library & history	Animazione nella tua Libreria e cronologia
+The backup file contains your add-on configuration (add-on links can include debrid/API keys), IPTV playlist/EPG links (which can include Xtream logins) and your installed add-ons. Passwords and account tokens are not included.\n\nStore it somewhere private and don't share it.	Il file di backup contiene la configurazione dei componenti aggiuntivi (i link possono includere chiavi debrid/API), i link di playlist IPTV/EPG (che possono includere accessi Xtream) e i componenti aggiuntivi installati. Password e token degli account non sono inclusi.\n\nConservalo in un luogo privato e non condividerlo.
+CosmiStream closed unexpectedly	CosmiStream si è chiuso in modo imprevisto
+Refusing to open private app file	Apertura di un file privato dell'app rifiutata
+Refusing to open internal app provider URI	Apertura di un URI interno del provider dell'app rifiutata
+Instant alerts need two parts: a UnifiedPush distributor app on this device (Sunup, ntfy, NextPush…) delivers the pushes, and the CosmiStream notifier, a small server you host yourself, sends them. Until a notifier is connected, CosmiStream checks for new releases on this device every few hours.	Gli avvisi istantanei richiedono due parti: un'app distributore UnifiedPush su questo dispositivo (Sunup, ntfy, NextPush…) consegna le notifiche push e il notificatore CosmiStream, un piccolo server che ospiti tu, le invia. Finché non è collegato un notificatore, CosmiStream controlla le nuove uscite su questo dispositivo ogni poche ore.
+Push isn't working yet, so CosmiStream checks Cinemeta itself about every 6 hours.	Il push non funziona ancora, quindi CosmiStream controlla Cinemeta da sé circa ogni 6 ore.
+No notifier connected: CosmiStream checks Cinemeta itself about every 6 hours.	Nessun notificatore collegato: CosmiStream controlla Cinemeta da sé circa ogni 6 ore.
+Normal (1×)	Normale (1×)
+Political plots and a galaxy-wide journey.	Trame politiche e un viaggio attraverso la galassia.
+Signed in. Syncing…	Accesso eseguito. Sincronizzazione…
+libmpv with OpenGL ES, MediaCodec hwdec & GLSL shaders	libmpv con OpenGL ES, decodifica hardware MediaCodec e shader GLSL
+Add to your calendar	Aggiungi al tuo calendario
+Scan with your phone to add this episode to Google Calendar.	Scansiona con il telefono per aggiungere questo episodio a Google Calendar.
+Add all upcoming episodes to your calendar	Aggiungi tutti i prossimi episodi al tuo calendario
+Scan with your phone on the same Wi-Fi, then open the file in your calendar app. Keep this open until then.	Scansiona con il telefono sulla stessa rete Wi-Fi, poi apri il file nella tua app calendario. Fino ad allora lascia aperta questa finestra.
+Connect this TV to your home network first.	Collega prima questa TV alla rete di casa.
+No calendar app could be opened.	Impossibile aprire un’app calendario.

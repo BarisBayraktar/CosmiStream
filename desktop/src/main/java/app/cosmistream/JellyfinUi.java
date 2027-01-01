@@ -963,7 +963,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
   }
 
   private static JLabel titleLabel(String title) {
-    JLabel t = new JLabel(Theme.plain(title));
+    JLabel t = new JLabel(Theme.plain(title)); t.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     t.setFont(Theme.tracked(Font.BOLD, title.length() > 16 ? 46f : 60f, -0.01f));
     t.setForeground(Theme.TEXT);
     t.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1324,7 +1324,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JLabel sub = new JLabel(Theme.plain(bits.isEmpty() ? " " : String.join("  ·  ", bits)));
     sub.setFont(Theme.font(Font.PLAIN, 12f));
     sub.setForeground(Theme.TEXT_MUTED);
-    JLabel desc = new JLabel(Theme.plain(ep.overview.isBlank() ? " " : ep.overview));
+    JLabel desc = new JLabel(Theme.plain(ep.overview.isBlank() ? " " : ep.overview)); desc.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     desc.setFont(Theme.font(Font.PLAIN, 12.5f));
     desc.setForeground(Theme.blend(Theme.TEXT, Theme.BG, 0.3f));
     meta.add(Box.createVerticalGlue());
@@ -1522,7 +1522,7 @@ final class JellyfinUi implements JellyfinPlayback.Host {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel name = new JLabel(Theme.plain(t.name));
+    JLabel name = new JLabel(Theme.plain(t.name)); name.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     name.setFont(Theme.font(Font.BOLD, 14f));
     name.setForeground(Theme.TEXT);
     text.add(name);

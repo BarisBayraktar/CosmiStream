@@ -210,6 +210,16 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.9**
+
+- The Calendar is now on phones and TVs too: the episodes of the series you follow, month by month
+- Add every upcoming episode, or just one, to your own calendar; a TV shows a QR code for your phone
+- Hundreds of texts that were still in English are translated, and many smaller bugs are fixed
+- Search in Settings also finds the options inside each page
+- Android TV: Play next works with the remote when an episode ends, and no message covers the picture when no
+  subtitles are found
+- Samsung, LG: Up next: the next episode starts by itself, or asks you first (Settings → Playback)
+
 **0.7.8**
 
 - Title pages show where to watch, with the streaming services' logos; stage productions link to National Theatre at

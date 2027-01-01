@@ -407,7 +407,7 @@ final class YouTubeUi {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel n = new JLabel(Theme.plain(ch.name()));
+    JLabel n = new JLabel(Theme.plain(ch.name())); n.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     n.setFont(Theme.font(Font.BOLD, 22f));
     n.setForeground(Theme.TEXT);
     verified(n, ch.verified(), 18);
@@ -455,7 +455,7 @@ final class YouTubeUi {
       wrap.setOpaque(false);
       JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
       bar.setOpaque(false);
-      JLabel t = new JLabel(Theme.plain(r.title()));
+      JLabel t = new JLabel(Theme.plain(r.title())); t.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
       t.setFont(Theme.font(Font.BOLD, 20f));
       t.setForeground(Theme.TEXT);
       bar.add(t);
@@ -1044,7 +1044,7 @@ final class YouTubeUi {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-    JLabel t = new JLabel(Theme.plain(title));
+    JLabel t = new JLabel(Theme.plain(title)); t.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); // from outside, never translated
     t.setFont(Theme.font(Font.BOLD, 15.5f));
     t.setForeground(Theme.TEXT);
     verified(t, verifiedChannel, 14);
