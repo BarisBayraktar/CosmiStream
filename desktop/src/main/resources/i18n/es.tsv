@@ -2586,3 +2586,32 @@ Google Calendar	Google Calendar
 Add all upcoming episodes to your calendar	Añadir todos los próximos episodios a tu calendario
 The calendar file couldn't be saved there.	No se pudo guardar ahí el archivo de calendario.
 In Google Calendar, import the file you just saved.	En Google Calendar, importa el archivo que acabas de guardar.
+Receive notifications for new episodes	Recibir notificaciones de nuevos episodios
+Notifications off	Notificaciones desactivadas
+Back 10 seconds	Retroceder 10 segundos
+Forward 10 seconds	Avanzar 10 segundos
+Previous channel	Canal anterior
+Next channel	Siguiente canal
+App Background	Fondo de la aplicación
+Theme Default	Predeterminado del tema
+Starry Night	Noche estrellada
+Cosmic Nebula	Nebulosa cósmica
+Aurora Borealis	Aurora boreal
+Constellations	Constelaciones
+Cinema Glow	Brillo de cine
+Custom Image	Imagen personalizada
+Background Dimming	Atenuación del fondo
+Upload Custom Image…	Subir imagen personalizada…
+Reset to Default	Restablecer
+Loading preview…	Cargando vista previa…
+Return to full player	Volver al reproductor completo
+Install Add-on	Instalar complemento
+Fetching manifest…	Obteniendo manifiesto…
+Ready to install	Listo para instalar
+Could not read manifest	No se pudo leer el manifiesto
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	Se muestra detrás de la app de escritorio. Elige Noche estrellada, un fondo cósmico o sube tu propia imagen.
+Install a Stremio add-on or CloudStream repository by link.	Instala un complemento de Stremio o un repositorio de CloudStream mediante enlace.
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	Pega una URL de manifiesto de Stremio (https:// o stremio://) para previsualizar antes de instalar.
+Open in Google Calendar	Abrir en Google Calendar
+Import into Google Calendar	Importar a Google Calendar
+Save .ics	Guardar .ics

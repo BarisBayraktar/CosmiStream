@@ -1,3 +1,15 @@
+0.7.10: yenilenen PiP, PC arka planları, eklenti simgeleri ve üzerine gelince fragman
+
+Masaüstü ve Android
+- Resim içinde Resim (PiP) yenilendi: PC'de ±10 sn, köşelere yaslama ve S/M/L boyutlu kompakt mini çubuk; Android ve YouTube'da üst çubuk PiP düğmesi, ±10 sn, Canlı TV kanal değiştirme ve gerçek en-boy oranı
+- Dizi sayfalarına tüm 13 dilde "Yeni bölümler için bildirim al" anahtarı eklendi
+- Takvimdeki titreme ve gecikmeler düzeltildi; Google Takvim ve .ics dışa aktarma menüsü yenilendi
+
+Masaüstü
+- Ayarlar → Temalar altına Uygulama Arka Planı eklendi: Yıldızlı Gece, Kozmik Bulutsu, Kuzey Işıkları, Takımyıldızlar, Sinema Işıltısı veya karartma ayarlı özel görsel
+- Eklentiler listesinde gerçek eklenti logoları gösteriliyor; bağlantı ile eklenti ekleme penceresi canlı önizlemeyle yenilendi
+- Üzerine gelince açılan fragman önizlemeleri artık sesli, yükleme göstergeli ve İzlemeye Devam Et kartlarında da çalışıyor
+
 0.7.9: Takvim her yerde, kendi takviminizde de
 
 Android, Android TV, PC, Samsung, LG

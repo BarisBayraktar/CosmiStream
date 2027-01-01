@@ -210,6 +210,15 @@ Les versions les plus récentes ; [toutes les versions](https://codefloe.com/Bar
 ont leurs notes complètes. Les applications de bureau, Android et Android TV affichent les **Nouveautés** avant
 d'installer une mise à jour, avec les notes de chaque version depuis la vôtre (les 10 dernières au plus).
 
+**0.7.10**
+
+- Picture-in-Picture repensé sur PC, Android et YouTube (±10 s, aimantation aux coins, changement de chaîne et ratio natif)
+- Arrière-plans PC (Paramètres → Thèmes) : Nuit étoilée, Nébuleuse cosmique, Aurore boréale, Constellations, Lueur cinéma et image personnalisée
+- Vrais logos d’extensions et fenêtre « Ajouter une extension » repensée avec aperçu en direct
+- Bandes-annonces au survol désormais avec le son, indicateur de chargement et sur « Continuer »
+- Bouton « Recevoir des notifications pour les nouveaux épisodes » sur les fiches séries dans les 13 langues
+- Correction du tremblement du Calendrier et refonte du menu d’export Google Agenda / `.ics`
+
 **0.7.9**
 
 - Le Calendrier est désormais aussi sur téléphone et TV : les épisodes des séries que vous suivez, mois par mois

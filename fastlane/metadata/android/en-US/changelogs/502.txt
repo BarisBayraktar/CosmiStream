@@ -1,0 +1,4 @@
+- Redesigned Picture-in-Picture with ±10 s seek, Live TV channel switching, smoother transitions and a top-bar PiP button
+- Series details now include a "Receive notifications for new episodes" toggle in all 13 languages
+- Calendar: "Add to your calendar" always works for viewed episodes
+- YouTube PiP now matches the video's aspect ratio and supports playback controls

@@ -2586,3 +2586,32 @@ Google Calendar	Google カレンダー
 Add all upcoming episodes to your calendar	今後のエピソードをすべて自分のカレンダーに追加
 The calendar file couldn't be saved there.	カレンダーファイルをそこに保存できませんでした。
 In Google Calendar, import the file you just saved.	Google カレンダーで、今保存したファイルをインポートしてください。
+Receive notifications for new episodes	新しいエピソードの通知を受け取る
+Notifications off	通知オフ
+Back 10 seconds	10秒戻す
+Forward 10 seconds	10秒進める
+Previous channel	前のチャンネル
+Next channel	次のチャンネル
+App Background	アプリの背景
+Theme Default	テーマ標準
+Starry Night	星空
+Cosmic Nebula	コズミック星雲
+Aurora Borealis	オーロラ
+Constellations	星座
+Cinema Glow	シネマグロー
+Custom Image	カスタム画像
+Background Dimming	背景の暗さ
+Upload Custom Image…	カスタム画像をアップロード…
+Reset to Default	デフォルトに戻す
+Loading preview…	プレビューを読み込み中…
+Return to full player	通常のプレーヤーに戻る
+Install Add-on	アドオンをインストール
+Fetching manifest…	マニフェストを取得中…
+Ready to install	インストール可能
+Could not read manifest	マニフェストを読み取れませんでした
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	デスクトップアプリの背後に表示されます。星空や宇宙の背景を選ぶか、独自の画像をアップロードできます。
+Install a Stremio add-on or CloudStream repository by link.	リンクから Stremio アドオンや CloudStream リポジトリをインストールします。
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	Stremio マニフェスト URL（https:// または stremio://）を貼り付けてインストール前にプレビューできます。
+Open in Google Calendar	Google カレンダーで開く
+Import into Google Calendar	Google カレンダーにインポート
+Save .ics	.ics を保存

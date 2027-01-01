@@ -1,3 +1,15 @@
+0.7.10: Picture-in-Picture redesenhado, fundos no PC, ícones de complementos e trailers ao passar o mouse
+
+PC e Android
+- Picture-in-Picture redesenhado: mini-interface compacta com ±10 s, encaixe nos cantos e tamanhos S/M/L no PC; botão rápido, ±10 s, troca de canal na TV ao vivo e proporção real no Android e YouTube
+- Novo botão «Receber notificações de novos episódios» nas páginas de séries em todos os 13 idiomas
+- Corrigida a trepidação do Calendário e redesenhado o menu de exportação para Google Agenda e .ics
+
+PC
+- Planos de fundo em Configurações → Temas: Noite estrelada, Nebulosa cósmica, Aurora boreal, Constelações, Brilho de cinema ou imagem personalizada com escurecimento
+- Logotipos reais dos complementos e janela «Adicionar complemento» redesenhada com prévia ao vivo
+- Prévia de trailers ao passar o mouse agora com som, indicador de carregamento e em «Continuar assistindo»
+
 0.7.9: o Calendário em todo lugar, também no seu
 
 Android, Android TV, PC, Samsung, LG

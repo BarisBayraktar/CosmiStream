@@ -1,3 +1,15 @@
+0.7.10: odświeżony obraz w obrazie, tła PC, ikony dodatków i zwiastuny po najechaniu
+
+Komputer i Android
+- Odświeżony obraz w obrazie (PiP): kompaktowy pasek z ±10 s, przyciąganiem do rogów i rozmiarami S/M/L na PC; szybki przycisk, ±10 s, zmiana kanałów TV i właściwe proporcje na Androidzie i YouTube
+- Przełącznik „Otrzymuj powiadomienia o nowych odcinkach” na stronach seriali we wszystkich 13 językach
+- Naprawiono drgania Kalendarza oraz przeprojektowano menu eksportu do Kalendarza Google i pliku .ics
+
+Komputer
+- Tła aplikacji w Ustawienia → Motywy: Gwiaździsta noc, Kosmiczna mgławica, Zorza polarna, Konstelacje, Kinowy blask lub własny obraz z przyciemnieniem
+- Prawdziwe logo dodatków na liście i przeprojektowane okno dodawania z linku z podglądem na żywo
+- Podglądy zwiastunów po najechaniu teraz z dźwiękiem, wskaźnikiem ładowania oraz na kartach „Oglądaj dalej”
+
 0.7.9: Kalendarz wszędzie, także w twoim własnym
 
 Android, Android TV, PC, Samsung, LG

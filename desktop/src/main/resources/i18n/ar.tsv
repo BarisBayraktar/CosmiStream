@@ -2586,3 +2586,32 @@ Google Calendar	تقويم Google
 Add all upcoming episodes to your calendar	أضف كل الحلقات القادمة إلى تقويمك
 The calendar file couldn't be saved there.	تعذّر حفظ ملف التقويم هناك.
 In Google Calendar, import the file you just saved.	في تقويم Google، استورد الملف الذي حفظته للتو.
+Receive notifications for new episodes	تلقي إشعارات للحلقات الجديدة
+Notifications off	تم إيقاف الإشعارات
+Back 10 seconds	الرجوع 10 ثوانٍ
+Forward 10 seconds	التقديم 10 ثوانٍ
+Previous channel	القناة السابقة
+Next channel	القناة التالية
+App Background	خلفية التطبيق
+Theme Default	افتراضي السمة
+Starry Night	ليلة مرصعة بالنجوم
+Cosmic Nebula	سديم كوني
+Aurora Borealis	الشفق القطبي
+Constellations	الكوكبات
+Cinema Glow	توهج السينما
+Custom Image	صورة مخصصة
+Background Dimming	تعتيم الخلفية
+Upload Custom Image…	رفع صورة مخصصة…
+Reset to Default	إعادة للافتراضي
+Loading preview…	جارٍ تحميل المعاينة…
+Return to full player	العودة إلى المشغل الكامل
+Install Add-on	تثبيت الإضافة
+Fetching manifest…	جارٍ جلب البيان…
+Ready to install	جاهز للتثبيت
+Could not read manifest	تعذر قراءة البيان
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	تظهر خلف تطبيق سطح المكتب. اختر ليلة مرصعة بالنجوم أو خلفية كونية أو ارفع صورتك الخاصة.
+Install a Stremio add-on or CloudStream repository by link.	ثبّت إضافة Stremio أو مستودع CloudStream عبر الرابط.
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	الصق رابط بيان Stremio (https:// أو stremio://) للمعاينة قبل التثبيت.
+Open in Google Calendar	فتح في تقويم Google
+Import into Google Calendar	استيراد إلى تقويم Google
+Save .ics	حفظ ملف .ics

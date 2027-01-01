@@ -213,6 +213,15 @@ En yeni sürümler; [tüm sürümlerin](https://codefloe.com/BarisBayraktar/Cosm
 sayfasındadır. Masaüstü, Android ve Android TV uygulamaları bir güncellemeyi kurmadan önce sizdeki sürümden bu yana
 çıkan her sürümün (en fazla son 10) notlarıyla **Yenilikler** bölümünü gösterir.
 
+**0.7.10**
+
+- PC, Android ve YouTube için yenilenen Resim içinde Resim (PiP): ±10 sn, köşelere yaslama, Canlı TV kanal değiştirme ve gerçek en-boy oranı
+- PC uygulama arka planları (Ayarlar → Temalar): Yıldızlı Gece, Kozmik Bulutsu, Kuzey Işıkları, Takımyıldızlar, Sinema Işıltısı ve özel görsel
+- Eklentiler listesinde gerçek eklenti logoları ve canlı önizlemeli yeni bağlantı ekleme penceresi
+- Üzerine gelince açılan fragman önizlemeleri artık sesli, yükleme göstergeli ve İzlemeye Devam Et kartlarında da çalışıyor
+- Dizi sayfalarına tüm 13 dilde "Yeni bölümler için bildirim al" anahtarı eklendi
+- Takvimdeki titreme düzeltildi ve Google Takvim / `.ics` dışa aktarma menüsü yenilendi
+
 **0.7.9**
 
 - Takvim artık telefonlarda ve TV'lerde de var: takip ettiğiniz dizilerin bölümleri ay ay

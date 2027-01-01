@@ -619,7 +619,15 @@ class CosmiStreamActivity : AppCompatActivity() {
     private var playerHideRunnable: Runnable? = null
     /** Hides / restores the open player's chrome when the activity enters / leaves Picture-in-Picture. */
     private var playerPipChanged: ((Boolean) -> Unit)? = null
-    /** Play / pause from the PiP window's action button. */
+    /** Video surface + metadata + actions exposed to Picture-in-Picture params & RemoteActions. */
+    private var playerPipView: View? = null
+    private var playerPipTitle: String? = null
+    private var playerPipSubtitle: String? = null
+    private var playerPipIsLive: Boolean = false
+    private var playerPipHasLiveList: Boolean = false
+    private var playerPipPrev: (() -> Unit)? = null
+    private var playerPipNext: (() -> Unit)? = null
+    /** Play / pause / seek / channel actions from the PiP window (package-scoped, receiver not exported). */
     private var pipReceiver: android.content.BroadcastReceiver? = null
     /** Set right before starting another activity (external player, cast settings) so leaving doesn't enter PiP. */
     private var suppressAutoPip = false
@@ -6907,9 +6915,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         }, if (tv) lp(sz(235), WRAP) else lp(0, WRAP) { weight = 1f })
         head.addView(arrow(R.drawable.ic_chevron_right, month.plusMonths(1)), lp(sz(44), sz(44)))
 
-        val upcoming = if (loading) emptyList() else
-            CalendarCore.upcoming(ids.mapNotNull { calendarShows[it] }, java.time.Instant.now(), zone)
-        val addAll = if (upcoming.isEmpty()) null else pill("Add to your calendar", primary = false) { addAllToOwnCalendar(upcoming) }.apply {
+        val upcoming = CalendarCore.upcoming(ids.mapNotNull { calendarShows[it] }, java.time.Instant.now(), zone)
+        val exportList = upcoming.ifEmpty {
+            CalendarCore.byDay(CalendarCore.near(ids.mapNotNull { calendarShows[it] }, month), zone)
+                .filterKeys { java.time.YearMonth.from(it) == month }
+                .values.flatten().sortedBy { it.at }
+        }
+        val addAll = if (exportList.isEmpty()) null else pill("Add to your calendar", primary = false) { addAllToOwnCalendar(exportList) }.apply {
             contentDescription = AppI18n.t("Add all upcoming episodes to your calendar")
             if (tv) textSize = 13f * scale
             val size = sz(18)
@@ -7079,10 +7091,6 @@ class CosmiStreamActivity : AppCompatActivity() {
             })
             r.addView(col, lp(0, WRAP) { weight = 1f })
             clickable(r) { openDetailsView(itemForId(e.showId, "series", e.showTitle, e.poster), e.season to e.episode) }
-            if (!e.upcoming(java.time.Instant.now(), zone)) {
-                panel.addView(r, lp(MATCH, WRAP) { bottomMargin = dp(8) })
-                continue
-            }
             val line = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
             line.addView(r, lp(0, WRAP) { weight = 1f })
             val add = icon(R.drawable.ic_calendar_add, 24, textColor()).apply {
@@ -7523,6 +7531,80 @@ class CosmiStreamActivity : AppCompatActivity() {
         }, actionLp())
         val traktSlot = traktDetailsSlot(actions)
 
+        // Sleek "Receive notifications for new episodes" toggle row on Series Details (synced with ReleaseNotifications).
+        var epNotifyRow: View? = null
+        var syncEpNotifyToggle: (() -> Unit)? = null
+        if (item.isSeries && item.hasImdbId && siteCard == null && theaterCard == null) {
+            val pillRow = hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(
+                    if (tv) Color.argb(175, 16, 18, 24) else blend(surfaceColor(), bgColor(), 0.2f),
+                    16,
+                    withAlpha(if (tv) Color.WHITE else textColor(), 30),
+                    1
+                )
+                setPadding(dp(16), dp(12), dp(18), dp(12))
+                isClickable = true
+                isFocusable = true
+                if (tv) applyTvFocusScale(this, 1.03f)
+            }
+            val switchTrack = FrameLayout(this)
+            val switchKnob = View(this)
+            val knobSize = dp(20)
+            switchTrack.addView(switchKnob, FrameLayout.LayoutParams(knobSize, knobSize, Gravity.CENTER_VERTICAL))
+            val lbl = text(
+                AppI18n.t("Receive notifications for new episodes"),
+                14.5f,
+                if (tv) Color.WHITE else textColor(),
+                tfMedium
+            )
+            pillRow.addView(switchTrack, lp(dp(46), dp(26)) { marginEnd = dp(12) })
+            pillRow.addView(lbl, lp(WRAP, WRAP))
+
+            fun isReceivingNow(): Boolean {
+                val libSeries = item.id in libraryIds
+                return if (libSeries) item.id !in ReleaseNotifications.muted(this)
+                else ReleaseNotifications.isExplicitlyFollowed(this, item.id)
+            }
+            fun paintToggle(on: Boolean) {
+                val green = Color.parseColor("#22C55E")
+                val offBg = withAlpha(if (tv) Color.WHITE else textColor(), 46)
+                switchTrack.background = rounded(if (on) green else offBg, 999)
+                switchKnob.background = rounded(Color.WHITE, 999)
+                val lpKnob = switchKnob.layoutParams as FrameLayout.LayoutParams
+                lpKnob.marginStart = if (on) dp(23) else dp(3)
+                switchKnob.layoutParams = lpKnob
+            }
+            syncEpNotifyToggle = { paintToggle(isReceivingNow()) }
+            paintToggle(isReceivingNow())
+            val prevLibToggled = onLibraryToggled
+            onLibraryToggled = {
+                prevLibToggled()
+                syncEpNotifyToggle?.invoke()
+            }
+            clickable(pillRow) {
+                val libSeries = item.id in libraryIds
+                val nowOn = !isReceivingNow()
+                if (libSeries) {
+                    ReleaseNotifications.setMuted(this, item.id, !nowOn)
+                } else if (nowOn) {
+                    ReleaseNotifications.follow(this, Follow(item.id, item.stremioType, item.title, item.poster))
+                } else {
+                    ReleaseNotifications.unfollow(this, item.id)
+                }
+                if (nowOn) ensureNotificationsOn()
+                paintToggle(nowOn)
+                refreshBell(bellSlot, item)
+                Toast.makeText(
+                    this,
+                    if (nowOn) AppI18n.fill("You'll be notified about new episodes of {0}", item.title)
+                    else AppI18n.fill("Notifications muted for {0}", item.title),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            epNotifyRow = pillRow
+        }
+
         val synopsisView = text("", if (tv) 15.5f else 16f, if (tv) withAlpha(Color.WHITE, 210) else blend(mutedColor(), textColor(), 0.35f), tfRegular).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(12), 0, 0)
@@ -7544,6 +7626,7 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (tv) {
             titleBlock.addView(synopsisView)
             titleBlock.addView(actions)
+            epNotifyRow?.let { titleBlock.addView(it, lp(WRAP, WRAP) { topMargin = dp(12) }) }
             backdrop.addView(titleBlock, FrameLayout.LayoutParams(minOf((screenW() * 0.64f).toInt(), dp(720)), WRAP, Gravity.BOTTOM or Gravity.START))
             col.addView(backdrop, lp(MATCH, backdropH))
             content.addView(infoView)
@@ -7553,6 +7636,7 @@ class CosmiStreamActivity : AppCompatActivity() {
             col.addView(backdrop, lp(MATCH, backdropH))
             content.addView(play, lp(MATCH, dp(52)))
             content.addView(actions)
+            epNotifyRow?.let { content.addView(it, lp(MATCH, WRAP) { topMargin = dp(12) }) }
             content.addView(synopsisView)
             content.addView(infoView)
             content.addView(platformsSlot)
@@ -24432,6 +24516,16 @@ class CosmiStreamActivity : AppCompatActivity() {
         // Jellyfin: shows when the server transcodes (fallback or a lower quality).
         val jfBadge = playerBadge("TRANSCODING", onAccentColor(), accentColor(), 0.08f, shown = false)
         topBar.addView(jfBadge, lp(WRAP, WRAP) { marginStart = dp(8) })
+        // Quick-access PiP button right in the mobile top bar (one tap, never buried in the More menu).
+        if (!tvPlayer && canUsePlayerPip()) {
+            val topPipBtn = FrameLayout(this).apply {
+                background = interactiveBg(dimBg, 999, withAlpha(white, 36))
+                addView(icon(R.drawable.ic_pip, 20, white), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                contentDescription = AppI18n.t("Picture-in-Picture")
+            }
+            clickable(topPipBtn) { if (!enterPlayerPip()) toast(AppI18n.t("Picture-in-Picture isn't available")) }
+            topBar.addView(topPipBtn, lp(dp(42), dp(42)) { marginStart = dp(8) })
+        }
         stage.addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
         // endregion
 
@@ -25002,6 +25096,15 @@ class CosmiStreamActivity : AppCompatActivity() {
         if (tvPlayer) health.setOnClickListener { showHealth(false) }
 
         // region picture-in-picture, share & cast
+        playerPipView = player.view
+        playerPipTitle = shownPlaying
+        playerPipSubtitle = subtitle
+        playerPipIsLive = liveChannels != null
+        playerPipHasLiveList = hasLiveList
+        player.view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (mpvPlayer === player && (l != ol || t != ot || r != or || b != ob)) refreshPipParams()
+        }
+        var hideExtraPipOverlays: () -> Unit = {}
         playerPipChanged = { inPip ->
             if (mpvPlayer === player) {
                 if (inPip) {
@@ -25012,7 +25115,12 @@ class CosmiStreamActivity : AppCompatActivity() {
                         v.animate().cancel()
                         v.visibility = View.GONE
                     }
+                    hideExtraPipOverlays()
                 } else {
+                    WindowInsetsControllerCompat(window, window.decorView).apply {
+                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        hide(WindowInsetsCompat.Type.systemBars())
+                    }
                     if (healthPinned) health.visibility = View.VISIBLE
                     showControls(playBtn)
                 }
@@ -25286,6 +25394,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         var skipPill: LinearLayout? = null
         var skipLabel: TextView? = null
         var upNextCard: LinearLayout? = null
+        hideExtraPipOverlays = {
+            for (v in listOfNotNull(upNextCard, skipPill)) {
+                v.animate().cancel()
+                v.visibility = View.GONE
+            }
+        }
         var upNextTitle: TextView? = null
         var upNextSub: TextView? = null
         var playNextPill: View? = null
@@ -26018,6 +26132,9 @@ class CosmiStreamActivity : AppCompatActivity() {
                 watchTogether?.notifyLocalAction(0L, player.paused, true)
             }
         }
+        playerPipPrev = if (hasLiveList) { { zapToChannel(liveAt - 1) } } else null
+        playerPipNext = if (hasLiveList) { { zapToChannel(liveAt + 1) } } else null
+        refreshPipParams()
         // Episodes of this season and the source list, without leaving the player.
         val episode = item?.takeIf { it.isSeries && jellyfin == null && liveChannels == null }?.let { parseEp(it.epCode) }
         val seasonEpisodes = if (item == null || episode == null) emptyList() else
@@ -26805,6 +26922,13 @@ class CosmiStreamActivity : AppCompatActivity() {
         // The relay (and the torrent behind it) stops with the player, so end the cast too.
         stopCasting(sendStop = true)
         playerPipChanged = null
+        playerPipView = null
+        playerPipTitle = null
+        playerPipSubtitle = null
+        playerPipIsLive = false
+        playerPipHasLiveList = false
+        playerPipPrev = null
+        playerPipNext = null
         watchTogether?.let { wt -> watchTogether = null; wt.close() }
         torrentStreamer?.let { s -> torrentStreamer = null; onTorrentThread { s.shutdown() } }
         if (!otherInstancePlaying()) KodiRuntime.stopActiveProxy()
@@ -26866,13 +26990,23 @@ class CosmiStreamActivity : AppCompatActivity() {
     @android.annotation.TargetApi(26)
     private fun playerPipParams(): android.app.PictureInPictureParams {
         val p = mpvPlayer
-        val playing = p != null && p.fileLoaded && !p.paused
+        val playing = p != null && p.fileLoaded && !p.paused && !p.eofReached
         val b = android.app.PictureInPictureParams.Builder()
             .setAspectRatio(playerPipAspect())
             .setActions(if (p != null) pipActions(playing) else emptyList())
+        playerPipView?.let { v ->
+            val rect = android.graphics.Rect()
+            if (v.isAttachedToWindow && v.getGlobalVisibleRect(rect) && !rect.isEmpty) {
+                b.setSourceRectHint(rect)
+            }
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             b.setSeamlessResizeEnabled(false) // video: let the system cross-fade instead of stretching frames
             b.setAutoEnterEnabled(wantsAutoPip())
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            playerPipTitle?.takeIf { it.isNotBlank() }?.let { b.setTitle(it) }
+            playerPipSubtitle?.takeIf { it.isNotBlank() }?.let { b.setSubtitle(it) }
         }
         return b.build()
     }
@@ -26895,27 +27029,76 @@ class CosmiStreamActivity : AppCompatActivity() {
     @android.annotation.TargetApi(26)
     private fun pipActions(playing: Boolean): List<android.app.RemoteAction> {
         ensurePipReceiver()
-        val intent = Intent(ACTION_PIP_TOGGLE).setPackage(packageName)
-        val pi = android.app.PendingIntent.getBroadcast(
-            this, 7301, intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        fun action(reqCode: Int, actionName: String, iconRes: Int, title: String): android.app.RemoteAction {
+            val intent = Intent(actionName).setPackage(packageName)
+            val pi = android.app.PendingIntent.getBroadcast(
+                this, reqCode, intent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val icon = android.graphics.drawable.Icon.createWithResource(this, iconRes)
+            val label = AppI18n.t(title)
+            return android.app.RemoteAction(icon, label, label, pi)
+        }
+        val playPause = action(
+            7301, ACTION_PIP_TOGGLE,
+            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+            if (playing) "Pause" else "Play"
         )
-        val icon = android.graphics.drawable.Icon.createWithResource(this, if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        val label = AppI18n.t(if (playing) "Pause" else "Play")
-        return listOf(android.app.RemoteAction(icon, label, label, pi))
+        return when {
+            playerPipHasLiveList -> listOf(
+                action(7304, ACTION_PIP_PREV, R.drawable.ic_skip_previous, "Previous channel"),
+                playPause,
+                action(7305, ACTION_PIP_NEXT, R.drawable.ic_skip_next, "Next channel"),
+            )
+            playerPipIsLive -> listOf(playPause)
+            else -> listOf(
+                action(7302, ACTION_PIP_BACK, R.drawable.ic_replay10, "Back 10 seconds"),
+                playPause,
+                action(7303, ACTION_PIP_FWD, R.drawable.ic_forward10, "Forward 10 seconds"),
+            )
+        }
     }
 
     private fun ensurePipReceiver() {
         if (pipReceiver != null) return
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context?, intent: Intent?) {
-                if (intent?.action != ACTION_PIP_TOGGLE) return
-                mpvPlayer?.togglePause()
+                val p = mpvPlayer ?: return
+                when (intent?.action) {
+                    ACTION_PIP_TOGGLE -> {
+                        if (p.eofReached) {
+                            p.seekTo(0L)
+                            p.play()
+                            watchTogether?.notifyLocalAction(0L, false, true)
+                        } else {
+                            p.togglePause()
+                            watchTogether?.notifyLocalAction(p.positionMs, p.paused, false)
+                        }
+                    }
+                    ACTION_PIP_BACK -> {
+                        p.seekBy(-10_000L)
+                        watchTogether?.notifyLocalAction(p.positionMs, p.paused, true)
+                    }
+                    ACTION_PIP_FWD -> {
+                        p.seekBy(10_000L)
+                        watchTogether?.notifyLocalAction(p.positionMs, p.paused, true)
+                    }
+                    ACTION_PIP_PREV -> playerPipPrev?.invoke()
+                    ACTION_PIP_NEXT -> playerPipNext?.invoke()
+                    else -> return
+                }
                 refreshPipParams()
             }
         }
+        val filter = android.content.IntentFilter().apply {
+            addAction(ACTION_PIP_TOGGLE)
+            addAction(ACTION_PIP_BACK)
+            addAction(ACTION_PIP_FWD)
+            addAction(ACTION_PIP_PREV)
+            addAction(ACTION_PIP_NEXT)
+        }
         // Not exported on every version (below 33 through androidx's own permission): only the app's PendingIntent reaches it.
-        androidx.core.content.ContextCompat.registerReceiver(this, r, android.content.IntentFilter(ACTION_PIP_TOGGLE),
+        androidx.core.content.ContextCompat.registerReceiver(this, r, filter,
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         pipReceiver = r
     }
@@ -30424,8 +30607,12 @@ class CosmiStreamActivity : AppCompatActivity() {
         private const val TV_VT_BLOCK = 1000
         /** The box Discover / Library are built in ([refillTab]). */
         private const val TAG_TAB_CONTENT = "tab_content"
-        /** Broadcast from the PiP window's play / pause action (package-scoped, receiver not exported). */
+        /** Broadcasts from the PiP window's action buttons (package-scoped, receiver not exported). */
         private const val ACTION_PIP_TOGGLE = "app.cosmistream.android.action.PIP_TOGGLE"
+        private const val ACTION_PIP_BACK = "app.cosmistream.android.action.PIP_BACK"
+        private const val ACTION_PIP_FWD = "app.cosmistream.android.action.PIP_FWD"
+        private const val ACTION_PIP_PREV = "app.cosmistream.android.action.PIP_PREV"
+        private const val ACTION_PIP_NEXT = "app.cosmistream.android.action.PIP_NEXT"
         /** One-time acknowledgements of security notices. */
         private const val PREF_ADDON_TRUST_ACK = "ack_addon_code_trust"
         private const val PREF_CLEARTEXT_CRED_ACK = "ack_cleartext_credentials"

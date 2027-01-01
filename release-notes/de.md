@@ -1,3 +1,15 @@
+0.7.10: neues Bild-in-Bild, Desktop-Hintergründe, Add-on-Icons und Trailer-Vorschau
+
+Desktop und Android
+- Bild-in-Bild neu gestaltet: kompaktes Mini-HUD mit ±10 s, Ecken-Einrasten und S/M/L-Größen am PC; Schnellzugriff, ±10 s, Live-TV-Kanalwechsel und passende Seitenverhältnisse auf Android und YouTube
+- Neuer Schalter „Benachrichtigungen für neue Folgen erhalten“ auf Serienseiten in allen 13 Sprachen
+- Kalender-Ruckeln behoben und Export-Menü für Google Kalender & .ics neu gestaltet
+
+Desktop
+- App-Hintergründe unter Einstellungen → Themes: Sternennacht, Kosmischer Nebel, Polarlicht, Sternbilder, Kino-Leuchten oder eigenes Bild mit Abdunklung
+- Echte Add-on-Logos in der Add-on-Liste und neu gestalteter „Add-on hinzufügen“-Dialog mit Live-Vorschau
+- Hover-Trailer-Vorschau jetzt mit Ton, Ladeanzeige und auch auf „Weiterschauen“-Karten
+
 0.7.9: der Kalender überall, auch in deinem eigenen
 
 Android, Android TV, PC, Samsung, LG

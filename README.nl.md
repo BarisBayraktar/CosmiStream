@@ -213,6 +213,15 @@ De nieuwste versies; [alle uitgaven](https://codefloe.com/BarisBayraktar/CosmiSt
 notities. De desktop-, Android- en Android TV-apps tonen **Nieuw in deze versie** voordat ze een update
 installeren, met de notities van elke versie sinds de jouwe (hooguit de laatste 10).
 
+**0.7.10**
+
+- Picture-in-Picture op PC, Android en YouTube vernieuwd (±10 s, hoek-snapping, zenderwissel en echte beeldverhouding)
+- PC-achtergronden (Instellingen → Thema’s): Sterrennacht, Kosmische nevel, Noorderlicht, Sterrenbeelden, Bioscoopgloed en eigen afbeelding
+- Echte add-on-logo’s en vernieuwd „Add-on toevoegen“-venster met live voorbeeld
+- Hover-trailers nu met geluid, laadindicator en ook op „Verder kijken“-kaarten
+- Schakelaar „Meldingen ontvangen voor nieuwe afleveringen“ op seriepagina’s in alle 13 talen
+- Trillen in de Kalender verholpen en Google Agenda / `.ics`-exportmenu vernieuwd
+
 **0.7.9**
 
 - De Kalender staat nu ook op telefoons en tv’s: de afleveringen van de series die je volgt, maand voor maand

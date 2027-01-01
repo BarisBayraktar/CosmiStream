@@ -2585,3 +2585,32 @@ Google Calendar	Google Agenda
 Add all upcoming episodes to your calendar	Ajouter tous les épisodes à venir à votre agenda
 The calendar file couldn't be saved there.	Le fichier d’agenda n’a pas pu être enregistré à cet endroit.
 In Google Calendar, import the file you just saved.	Dans Google Agenda, importez le fichier que vous venez d’enregistrer.
+Receive notifications for new episodes	Recevoir des notifications pour les nouveaux épisodes
+Notifications off	Notifications désactivées
+Back 10 seconds	Reculer de 10 secondes
+Forward 10 seconds	Avancer de 10 secondes
+Previous channel	Chaîne précédente
+Next channel	Chaîne suivante
+App Background	Arrière-plan de l’application
+Theme Default	Par défaut du thème
+Starry Night	Nuit étoilée
+Cosmic Nebula	Nébuleuse cosmique
+Aurora Borealis	Aurore boréale
+Constellations	Constellations
+Cinema Glow	Lueur cinéma
+Custom Image	Image personnalisée
+Background Dimming	Assombrissement du fond
+Upload Custom Image…	Importer une image…
+Reset to Default	Réinitialiser
+Loading preview…	Chargement de l’aperçu…
+Return to full player	Revenir au lecteur complet
+Install Add-on	Installer l’extension
+Fetching manifest…	Récupération du manifeste…
+Ready to install	Prêt à installer
+Could not read manifest	Impossible de lire le manifeste
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	Affiché derrière l’application bureau. Choisissez Nuit étoilée, un fond cosmique ou importez votre image.
+Install a Stremio add-on or CloudStream repository by link.	Installez une extension Stremio ou un dépôt CloudStream par lien.
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	Collez une URL de manifeste Stremio (https:// ou stremio://) pour prévisualiser avant d’installer.
+Open in Google Calendar	Ouvrir dans Google Agenda
+Import into Google Calendar	Importer dans Google Agenda
+Save .ics	Enregistrer .ics

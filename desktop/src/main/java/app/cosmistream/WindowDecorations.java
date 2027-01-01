@@ -122,6 +122,11 @@ final class WindowDecorations {
     else frame.setExtendedState(frame.getExtendedState() | Frame.MAXIMIZED_BOTH);
   }
 
+  /** Hides the custom title bar while the player is in compact Picture-in-Picture mode (keeping resize edges). */
+  static void setPip(JFrame frame, boolean on) {
+    if (frame.getRootPane().getClientProperty(Controller.class) instanceof Controller c) c.setPip(on);
+  }
+
   /** After a theme change: the bars (painted from {@link Theme}'s colours) to the new theme. */
   static void repaintAll() {
     for (Window w : Window.getWindows()) {
@@ -137,6 +142,7 @@ final class WindowDecorations {
     final boolean custom; // false on macOS (native buttons and resizing)
     TitleBar bar;
     private boolean manualMax; // window managers that won't maximize an undecorated frame
+    private boolean pip;
     private Rectangle restoreBounds;
 
     Controller(JFrame frame, boolean custom) {
@@ -148,6 +154,12 @@ final class WindowDecorations {
       GraphicsConfiguration gc = frame.getGraphicsConfiguration();
       GraphicsDevice gd = gc != null ? gc.getDevice() : null;
       return gd != null && gd.getFullScreenWindow() == frame;
+    }
+
+    void setPip(boolean on) {
+      if (pip == on) return;
+      pip = on;
+      update();
     }
 
     boolean maximized() {
@@ -233,7 +245,7 @@ final class WindowDecorations {
 
     void update() {
       if (bar == null) return;
-      boolean show = !fullscreen();
+      boolean show = !fullscreen() && !pip;
       JRootPane root = frame.getRootPane();
       if (bar.isVisible() != show) bar.setVisible(show);
       if (custom) {

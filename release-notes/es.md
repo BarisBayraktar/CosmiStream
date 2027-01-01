@@ -1,3 +1,15 @@
+0.7.10: Picture-in-Picture rediseñado, fondos en PC, iconos de complementos y tráilers al pasar el cursor
+
+Escritorio y Android
+- Picture-in-Picture rediseñado: barra compacta con ±10 s, ajuste a esquinas y tamaños S/M/L en PC; botón rápido, ±10 s, cambio de canal en TV en vivo y relación de aspecto real en Android y YouTube
+- Nuevo interruptor «Recibir notificaciones de nuevos episodios» en páginas de series en los 13 idiomas
+- Corregido el temblor del Calendario y rediseñado el menú de exportación a Google Calendar y .ics
+
+Escritorio
+- Fondos de la aplicación en Ajustes → Temas: Noche estrellada, Nebulosa cósmica, Aurora boreal, Constelaciones, Brillo de cine o imagen personalizada con atenuación
+- Logotipos reales de complementos y diálogo «Añadir complemento» rediseñado con vista previa en vivo
+- Vista previa de tráilers al pasar el cursor ahora con sonido, indicador de carga y en «Seguir viendo»
+
 0.7.9: el Calendario en todas partes, también en el tuyo
 
 Android, Android TV, PC, Samsung, LG

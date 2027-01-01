@@ -1,3 +1,15 @@
+0.7.10: Picture-in-Picture repensé, arrière-plans PC, icônes d’extensions et bandes-annonces au survol
+
+Bureau et Android
+- Picture-in-Picture repensé : mini-interface compacte avec ±10 s, aimantation aux coins et tailles S/M/L sur PC ; bouton rapide, ±10 s, changement de chaîne TV et ratio natif sur Android et YouTube
+- Nouveau bouton « Recevoir des notifications pour les nouveaux épisodes » sur les fiches de séries dans les 13 langues
+- Correction du tremblement du Calendrier et refonte du menu d’export vers Google Agenda et .ics
+
+Bureau
+- Arrière-plans de l’application dans Paramètres → Thèmes : Nuit étoilée, Nébuleuse cosmique, Aurore boréale, Constellations, Lueur cinéma ou image personnalisée avec assombrissement
+- Vrais logos d’extensions dans la liste et fenêtre « Ajouter une extension » repensée avec aperçu en direct
+- Bandes-annonces au survol désormais avec le son, indicateur de chargement et sur les cartes « Continuer »
+
 0.7.9: le Calendrier partout, et dans votre agenda
 
 Android, Android TV, PC, Samsung, LG

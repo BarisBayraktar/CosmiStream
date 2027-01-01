@@ -38,6 +38,28 @@ final class StremioAddons {
       return manifestUrl.substring(0, manifestUrl.length() - "/manifest.json".length());
     }
 
+    /** The add-on's HTTPS logo URL from its manifest JSON, or null if absent / invalid. */
+    String logo() {
+      if (rawJson == null || rawJson.isBlank()) return null;
+      try {
+        Map<String, Object> m = Json.obj(Json.parse(rawJson, MAX_BYTES));
+        if (m == null) return null;
+        String raw = Json.str(m, "logo");
+        if (raw == null || raw.isBlank()) raw = Json.str(m, "icon");
+        if (raw == null || raw.isBlank()) return null;
+        raw = raw.trim();
+        if (raw.startsWith("https://")) return raw;
+        if (raw.startsWith("//")) return "https:" + raw;
+        if (raw.startsWith("/") && baseUrl().startsWith("https://")) {
+          URI base = URI.create(baseUrl());
+          return base.getScheme() + "://" + base.getRawAuthority() + raw;
+        }
+        return null;
+      } catch (Json.ParseException | IllegalArgumentException ignored) {
+        return null;
+      }
+    }
+
     boolean providesStreams() { return resources.contains("stream"); }
     boolean providesCatalogs() { return !catalogs.isEmpty() && (resources.contains("catalog") || resources.isEmpty()); }
 

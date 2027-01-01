@@ -71,6 +71,47 @@ final class KodiZipAddons {
   static Path addonsDir(Path configDir) { return configDir.resolve("kodi-addons"); }
   static Path indexFile(Path configDir) { return configDir.resolve("kodi-addons.json"); }
 
+  private static final java.util.Map<String, java.awt.image.BufferedImage> ICON_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.Set<String> ICON_MISSING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  /** Extracts (and caches) {@code icon.png} / {@code icon.jpg} from an installed Kodi ZIP, or null if none. */
+  static java.awt.image.BufferedImage loadIcon(KodiZipAddon kz) {
+    if (kz == null || kz.zipPath() == null || kz.zipPath().isBlank()) return null;
+    String key = kz.id() + "|" + kz.zipPath();
+    java.awt.image.BufferedImage hit = ICON_CACHE.get(key);
+    if (hit != null) return hit;
+    if (ICON_MISSING.contains(key)) return null;
+    Path zip = Path.of(kz.zipPath());
+    if (!Files.isRegularFile(zip)) { ICON_MISSING.add(key); return null; }
+    try (InputStream fis = Files.newInputStream(zip); ZipInputStream zis = new ZipInputStream(fis)) {
+      ZipEntry entry;
+      int seen = 0;
+      while ((entry = zis.getNextEntry()) != null && seen++ < 2000) {
+        if (entry.isDirectory()) continue;
+        String lower = entry.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
+        if (lower.endsWith("/icon.png") || lower.equals("icon.png")
+            || lower.endsWith("/icon.jpg") || lower.equals("icon.jpg")
+            || lower.endsWith("/resources/icon.png")) {
+          ByteArrayOutputStream bos = new ByteArrayOutputStream();
+          byte[] buf = new byte[8192];
+          int n, total = 0;
+          while ((n = zis.read(buf)) > 0 && total < 2 * 1024 * 1024) {
+            bos.write(buf, 0, n);
+            total += n;
+          }
+          java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bos.toByteArray()));
+          if (img != null) {
+            ICON_CACHE.put(key, img);
+            return img;
+          }
+        }
+      }
+    } catch (IOException | RuntimeException ignored) {
+    }
+    ICON_MISSING.add(key);
+    return null;
+  }
+
   /** Imports a Kodi {@code .zip} file, parses {@code addon.xml}, stores the archive, and updates the index. */
   static KodiZipAddon importZip(Path configDir, Path sourceZip) throws IOException {
     if (Libre.ENABLED) throw new IOException(Libre.unavailable("Kodi add-ons"));

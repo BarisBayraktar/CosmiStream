@@ -65,6 +65,35 @@ public final class CosmiStream {
   private static final Path CUSTOM_ICON_FILE = CONFIG_DIR.resolve("custom_icon.png");
   private volatile BufferedImage customAppIconCache;
   private volatile boolean customAppIconLoaded;
+  private static final Path CUSTOM_APP_BG_FILE = CONFIG_DIR.resolve("custom_app_bg.png");
+  private volatile BufferedImage customAppBgCache;
+  private volatile boolean customAppBgLoaded;
+  private volatile long customAppBgRev;
+
+  private BufferedImage loadCustomAppBg() {
+    if (customAppBgLoaded) return customAppBgCache;
+    customAppBgLoaded = true;
+    try {
+      if (Files.isRegularFile(CUSTOM_APP_BG_FILE)) {
+        customAppBgCache = ImageIO.read(CUSTOM_APP_BG_FILE.toFile());
+      }
+    } catch (IOException ignored) {
+    }
+    return customAppBgCache;
+  }
+
+  private String activeAppBgId() {
+    return AppBackdrops.resolveId(prefs.getProperty(AppBackdrops.PREF_ID, AppBackdrops.DEFAULT_ID),
+        loadCustomAppBg() != null);
+  }
+
+  private int appBgDim() {
+    try {
+      return Math.max(0, Math.min(85, Integer.parseInt(prefs.getProperty(AppBackdrops.PREF_DIM, "30").trim())));
+    } catch (NumberFormatException ignored) {
+      return 30;
+    }
+  }
 
   private static final String[][] APP_ICON_STYLES = {
       {"default", "Auto"},
@@ -1109,6 +1138,7 @@ public final class CosmiStream {
         calendarFetched.remove(id);
       }
       @Override public boolean trailers() { return !"false".equalsIgnoreCase(prefs.getProperty("quicklook.trailers", "true")); }
+      @Override public void playTrailer(MediaCatalog.MediaCard item, String ytId) { CosmiStream.this.playTrailer(item, ytId); }
     });
     installPlayerServices();
     seedHistoryCards(trakt.historyItems());
@@ -1507,8 +1537,12 @@ public final class CosmiStream {
     return (e >= 1 && e <= eps.size()) ? eps.get(e - 1).title() : null;
   }
 
-  /** Shows a popup with transparent corners so the rounded card inside reads as a floating sheet. */
+  /** Shows a popup with transparent / clipped corners so the rounded card inside reads as a floating sheet. */
   private static void showRounded(JPopupMenu popup, Component anchor, int x, int y) {
+    showRounded(popup, anchor, x, y, 16);
+  }
+
+  private static void showRounded(JPopupMenu popup, Component anchor, int x, int y, int arc) {
     popup.setOpaque(false);
     popup.setBackground(new Color(0, 0, 0, 0));
     popup.show(anchor, x, y);
@@ -1516,6 +1550,24 @@ public final class CosmiStream {
     if (pc instanceof JComponent jc && !(pc instanceof JLayeredPane)) {
       jc.setOpaque(false);
       jc.setBackground(new Color(0, 0, 0, 0));
+    }
+    Window owner = SwingUtilities.getWindowAncestor(anchor);
+    Window popWin = SwingUtilities.getWindowAncestor(popup);
+    if (popWin != null && popWin != owner) {
+      if (popWin instanceof RootPaneContainer rpc) {
+        rpc.getRootPane().setOpaque(false);
+        rpc.getRootPane().setBackground(new Color(0, 0, 0, 0));
+        if (rpc.getContentPane() instanceof JComponent cp) {
+          cp.setOpaque(false);
+          cp.setBackground(new Color(0, 0, 0, 0));
+        }
+      }
+      try {
+        popWin.setBackground(new Color(0, 0, 0, 0));
+      } catch (RuntimeException | Error ignored) {}
+      try {
+        popWin.setShape(new RoundRectangle2D.Float(0, 0, popWin.getWidth(), popWin.getHeight(), arc, arc));
+      } catch (RuntimeException | Error ignored) {}
     }
   }
 
@@ -2910,7 +2962,15 @@ public final class CosmiStream {
     manageProfilesMode = false;
     refreshWindowIcon();
 
-    JPanel shell = new JPanel(new BorderLayout());
+    JPanel shell = new JPanel(new BorderLayout()) {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        AppBackdrops.paintCached(g2, activeAppBgId(), loadCustomAppBg(), customAppBgRev, appBgDim(),
+            getWidth(), getHeight());
+        g2.dispose();
+      }
+    };
+    shell.setOpaque(true);
     shell.setBackground(Theme.BG);
 
     boolean tvUi = isTvUi();
@@ -2943,7 +3003,7 @@ public final class CosmiStream {
         getComponent(1).setBounds(0, 0, w, h);
       }
     };
-    mainArea.setBackground(Theme.BG);
+    mainArea.setOpaque(false);
     mainArea.add(tvUi ? buildTvCornerBar() : buildTopBar(topBarMode));
     pageHost.setOpaque(false);
     rebuildPages();
@@ -3217,14 +3277,15 @@ public final class CosmiStream {
     JPanel rail = new JPanel(new BorderLayout()) {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setColor(Theme.SIDEBAR);
+        boolean hasBg = !"none".equals(activeAppBgId());
+        g2.setColor(hasBg ? Theme.alpha(Theme.SIDEBAR, 198) : Theme.SIDEBAR);
         g2.fillRect(0, 0, getWidth(), getHeight());
         g2.setColor(Theme.alpha(Theme.TEXT, 16));
         g2.fillRect(getWidth() - 1, 0, 1, getHeight());
         g2.dispose();
       }
     };
-    rail.setOpaque(true);
+    rail.setOpaque(false);
     sideRail = rail;
     populateRail(rail);
     // Ctrl+B toggles the rail from anywhere in the window.
@@ -6353,6 +6414,7 @@ public final class CosmiStream {
     card.getActionMap().put("open", new AbstractAction() {
       @Override public void actionPerformed(java.awt.event.ActionEvent e) { open.run(); }
     });
+    if (quickLook != null && !isTvUi()) quickLook.install(card, item);
     return card;
   }
 
@@ -6673,6 +6735,10 @@ public final class CosmiStream {
     col.add(Box.createVerticalStrut(28));
     JComponent actions = detailsActions(item, season, selectedEpisode, isSeries, playFirstStream);
     col.add(actions);
+    if (isSeries && item.id() != null && item.id().startsWith("tt")) {
+      col.add(Box.createVerticalStrut(14));
+      col.add(episodeNotifyToggleRow(item));
+    }
     // ---- where to watch: the streaming services that have it (async)
     JPanel platformsBlock = asyncBlock();
     col.add(platformsBlock);
@@ -7362,6 +7428,68 @@ public final class CosmiStream {
     row.setAlignmentX(Component.LEFT_ALIGNMENT);
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(58)));
     return row;
+  }
+
+  /** Series Details toggle: "Receive notifications for new episodes" (persisted per series). */
+  private JComponent episodeNotifyToggleRow(MediaCatalog.MediaCard item) {
+    String key = "notify.series." + item.id();
+    boolean defaultOn = libraryIds.contains(item.id());
+    boolean[] on = {Boolean.parseBoolean(prefs.getProperty(key, Boolean.toString(defaultOn)))};
+
+    Theme.RoundedPanel pill = new Theme.RoundedPanel(16, Theme.alpha(Theme.BG, 185),
+        Theme.alpha(Theme.BG, 185), Theme.alpha(Theme.TEXT, 32));
+    pill.setLayout(new FlowLayout(FlowLayout.LEFT, 12, 0));
+    pill.setBorder(Theme.pad(11, 16, 11, 18));
+    pill.setAlignmentX(Component.LEFT_ALIGNMENT);
+    pill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+    // Vibrant emerald green pill switch (matches the Series notifications toggle design).
+    JComponent sw = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int w = getWidth(), h = getHeight();
+        g2.setColor(on[0] ? new Color(34, 197, 94) : Theme.alpha(Theme.TEXT, 54));
+        g2.fillRoundRect(0, 0, w, h, h, h);
+        int pad = 3;
+        int d = h - 2 * pad;
+        int kx = on[0] ? w - d - pad : pad;
+        g2.setColor(Color.WHITE);
+        g2.fillOval(kx, pad, d, d);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() { return Theme.dim(46, 26); }
+    };
+    sw.setOpaque(false);
+
+    JLabel lbl = new JLabel(I18n.t("Receive notifications for new episodes"));
+    lbl.setFont(Theme.font(Font.BOLD, 14f));
+    lbl.setForeground(Color.WHITE);
+
+    Runnable toggle = () -> {
+      on[0] = !on[0];
+      prefs.setProperty(key, Boolean.toString(on[0]));
+      savePrefs();
+      sw.repaint();
+      toast(on[0]
+          ? I18n.t("Receive notifications for new episodes") + ": " + LocalTitles.of(item)
+          : I18n.t("Notifications off") + ": " + LocalTitles.of(item), null, null);
+    };
+    pill.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) toggle.run(); }
+    });
+    sw.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) toggle.run(); }
+    });
+    lbl.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) { if (SwingUtilities.isLeftMouseButton(e)) toggle.run(); }
+    });
+
+    pill.add(sw);
+    pill.add(lbl);
+    Dimension pref = pill.getPreferredSize();
+    pill.setMaximumSize(new Dimension(pref.width + Theme.s(8), pref.height));
+    return pill;
   }
 
   /**
@@ -11553,19 +11681,34 @@ public final class CosmiStream {
   private LocalDate calendarSelected;
   /** Series ids whose Cinemeta metadata was requested for the Calendar (success or not). */
   private final Set<String> calendarFetched = java.util.concurrent.ConcurrentHashMap.newKeySet();
-  private boolean calendarLoading;
+  /** Count of in-flight Calendar metadata requests (thread-safe across concurrent triggers). */
+  private final java.util.concurrent.atomic.AtomicInteger calendarPending = new java.util.concurrent.atomic.AtomicInteger();
+  private static final java.util.concurrent.ExecutorService CALENDAR_IO =
+      java.util.concurrent.Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "cosmistream-calendar-meta");
+        t.setDaemon(true);
+        return t;
+      });
+
+  private boolean calendarLoading() { return calendarPending.get() > 0; }
 
   /** An episode on the Calendar. */
   private record CalendarEpisode(MediaCatalog.MediaCard show, Cinemeta.Release release, java.time.ZonedDateTime at) {}
 
   /**
-   * Series to follow: library titles, Continue watching titles and every series with a watched episode (e.g. from
-   * Trakt history), like Stremio's calendar follows the whole library. Movies are filtered out once known.
+   * Series to follow: library titles, Continue watching titles, explicitly followed series notifications, and every
+   * series with a watched episode (e.g. from Trakt history). Movies are filtered out once known.
    */
   private List<String> calendarIds() {
     LinkedHashSet<String> ids = new LinkedHashSet<>();
     for (String id : libraryIds) if (id.matches("tt\\d+")) ids.add(id);
     for (ContinueEntry e : continueEntries()) ids.add(e.id());
+    for (String k : prefs.stringPropertyNames()) {
+      if (k.startsWith("notify.series.") && Boolean.parseBoolean(prefs.getProperty(k, "false"))) {
+        String id = k.substring("notify.series.".length());
+        if (id.matches("tt\\d+")) ids.add(id);
+      }
+    }
     for (String k : watchedIds) { // episode keys are "tt123:season:episode"
       int c = k.indexOf(':');
       if (c > 2 && k.startsWith("tt") && k.substring(0, c).matches("tt\\d+")) ids.add(k.substring(0, c));
@@ -11580,7 +11723,25 @@ public final class CosmiStream {
     return out;
   }
 
-  /** Fetches (in the background) Cinemeta metadata of followed series that the Calendar hasn't loaded yet. */
+  private javax.swing.Timer calendarRefreshDebounce;
+
+  private void scheduleCalendarRefresh() {
+    SwingUtilities.invokeLater(() -> {
+      if (calendarRefreshDebounce == null) {
+        calendarRefreshDebounce = new javax.swing.Timer(400, e -> {
+          refreshCalendarPage();
+          if ("New releases".equals(libraryStatus) && "Library".equals(activePage) && detailsItemId == null
+              && !customPage) {
+            navigateTo("Library");
+          }
+        });
+        calendarRefreshDebounce.setRepeats(false);
+      }
+      calendarRefreshDebounce.restart();
+    });
+  }
+
+  /** Fetches (in parallel off the EDT) Cinemeta metadata of followed series that the Calendar hasn't loaded yet. */
   private void ensureCalendarMetas() {
     List<String> todo = new ArrayList<>();
     for (String id : calendarIds()) {
@@ -11589,31 +11750,26 @@ public final class CosmiStream {
       if (!hasReleases && calendarFetched.add(id)) todo.add(id);
     }
     if (todo.isEmpty()) return;
-    calendarLoading = true;
-    Thread t = new Thread(() -> {
-      for (String id : todo) {
+    calendarPending.addAndGet(todo.size());
+    for (String id : todo) {
+      CALENDAR_IO.execute(() -> {
+        boolean loaded = false;
         try {
           MediaCatalog.MediaCard known = MediaCatalog.KNOWN.get(id);
           Cinemeta.Meta meta = known != null && "Series".equalsIgnoreCase(known.type())
               ? Cinemeta.meta("series", id) : Cinemeta.metaAnyType(id);
           MediaCatalog.META.put(id, meta);
+          loaded = !meta.releases().isEmpty();
         } catch (IOException ex) {
           calendarFetched.remove(id); // offline / timeout: try again next time the Calendar opens
         } catch (RuntimeException ignored) {
           // unexpected answer: simply not on the calendar
-        }
-      }
-      SwingUtilities.invokeLater(() -> {
-        calendarLoading = false;
-        refreshCalendarPage();
-        if ("New releases".equals(libraryStatus) && "Library".equals(activePage) && detailsItemId == null
-            && !customPage) {
-          navigateTo("Library");
+        } finally {
+          int left = calendarPending.decrementAndGet();
+          if (loaded || left <= 0) scheduleCalendarRefresh();
         }
       });
-    }, "cosmistream-calendar-meta");
-    t.setDaemon(true);
-    t.start();
+    }
   }
 
   private void refreshCalendarPage() {
@@ -12322,6 +12478,29 @@ public final class CosmiStream {
     JPanel grid = new JPanel(new GridLayout(weeks, 7, 3, 3));
     grid.setOpaque(false);
     Color cellFill = Theme.isLight() ? Theme.blend(Theme.BG, Theme.TEXT, 0.06f) : Theme.blend(Theme.BG, Theme.SURFACE, 0.72f);
+
+    // In-place day selection (no full-page rebuild / flicker / scroll reset when clicking a day).
+    final LocalDate[] activeDay = {sel};
+    final Map<LocalDate, JComponent> dayCells = new java.util.HashMap<>();
+    final JPanel dayPanelHost = new JPanel(new BorderLayout());
+    dayPanelHost.setOpaque(false);
+    dayPanelHost.add(calendarDayPanel(sel, byDate.getOrDefault(sel, List.of()), following), BorderLayout.CENTER);
+
+    java.util.function.Consumer<LocalDate> selectDay = d -> {
+      if (d.equals(activeDay[0])) return;
+      LocalDate prev = activeDay[0];
+      activeDay[0] = d;
+      calendarSelected = d;
+      JComponent oldCell = dayCells.get(prev);
+      JComponent newCell = dayCells.get(d);
+      if (oldCell != null) oldCell.repaint();
+      if (newCell != null) newCell.repaint();
+      dayPanelHost.removeAll();
+      dayPanelHost.add(calendarDayPanel(d, byDate.getOrDefault(d, List.of()), following), BorderLayout.CENTER);
+      dayPanelHost.revalidate();
+      dayPanelHost.repaint();
+    };
+
     for (int i = 0; i < weeks * 7; i++) {
       int dayNum = i - lead + 1;
       if (dayNum < 1 || dayNum > calendarMonth.lengthOfMonth()) {
@@ -12331,24 +12510,38 @@ public final class CosmiStream {
         continue;
       }
       LocalDate d = calendarMonth.atDay(dayNum);
-      grid.add(calendarDayCell(d, byDate.getOrDefault(d, List.of()), d.equals(sel), d.equals(today), cellFill));
+      JComponent cell = calendarDayCell(d, byDate.getOrDefault(d, List.of()), () -> d.equals(activeDay[0]),
+          d.equals(today), cellFill, () -> selectDay.accept(d));
+      dayCells.put(d, cell);
+      grid.add(cell);
     }
 
     JPanel calCol = new JPanel(new BorderLayout());
     calCol.setOpaque(false);
     List<CalendarExport.Event> upcoming = new ArrayList<>();
-    for (List<CalendarEpisode> l : byDate.values()) for (CalendarEpisode ce : l) {
-      if (CalendarExport.upcoming(ce.at().toInstant(), java.time.Instant.now(), java.time.ZoneId.systemDefault())) upcoming.add(calendarEvent(ce));
+    List<CalendarExport.Event> monthEvents = new ArrayList<>();
+    List<CalendarExport.Event> allEvents = new ArrayList<>();
+    java.time.Instant nowInst = java.time.Instant.now();
+    java.time.ZoneId sysZone = java.time.ZoneId.systemDefault();
+    for (Map.Entry<LocalDate, List<CalendarEpisode>> entry : byDate.entrySet()) {
+      boolean inMonth = YearMonth.from(entry.getKey()).equals(calendarMonth);
+      for (CalendarEpisode ce : entry.getValue()) {
+        CalendarExport.Event ev = calendarEvent(ce);
+        allEvents.add(ev);
+        if (inMonth) monthEvents.add(ev);
+        if (CalendarExport.upcoming(ce.at().toInstant(), nowInst, sysZone)) upcoming.add(ev);
+      }
     }
-    upcoming.sort(Comparator.comparing(CalendarExport.Event::at));
+    List<CalendarExport.Event> toExport = !upcoming.isEmpty() ? upcoming : (!monthEvents.isEmpty() ? monthEvents : allEvents);
+    toExport.sort(Comparator.comparing(CalendarExport.Event::at));
     calCol.add(header, BorderLayout.NORTH);
-    if (!upcoming.isEmpty() && !calendarLoading) {
+    if (!toExport.isEmpty()) {
       Theme.PillButton all = new Theme.PillButton("Add to your calendar", Theme.PillButton.Style.OUTLINE).compact()
           .withIcon(Theme.Icon.CALENDAR);
       all.setToolTipText("Add all upcoming episodes to your calendar");
-      all.addActionListener(e -> showChoicePopup(all, new String[] {"Google Calendar", "Other calendar app"}, null, 220, false, pick -> {
-        if (pick.equals("Google Calendar")) importToGoogleCalendar(upcoming); else openInCalendarApp(upcoming);
-      }));
+      all.addActionListener(e -> showCalendarExportMenu(all, false, toExport.size(),
+          () -> importToGoogleCalendar(toExport),
+          () -> openInCalendarApp(toExport)));
       JPanel foot = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
       foot.setOpaque(false);
       foot.setBorder(Theme.pad(12, 0, 0, 0));
@@ -12362,7 +12555,7 @@ public final class CosmiStream {
     calCol.add(body, BorderLayout.CENTER);
 
     root.add(calCol, BorderLayout.CENTER);
-    root.add(calendarDayPanel(sel, byDate.getOrDefault(sel, List.of()), following), BorderLayout.EAST);
+    root.add(dayPanelHost, BorderLayout.EAST);
     return root;
   }
 
@@ -12390,13 +12583,15 @@ public final class CosmiStream {
     return l;
   }
 
-  /** One day: number top-left, release posters (scrolling sideways when many); click selects it. */
-  private JComponent calendarDayCell(LocalDate d, List<CalendarEpisode> eps, boolean selected, boolean today, Color fill) {
+  /** One day: number top-left, release posters (scrolling sideways when many); click selects it in-place. */
+  private JComponent calendarDayCell(LocalDate d, List<CalendarEpisode> eps, java.util.function.BooleanSupplier isSelected,
+                                     boolean today, Color fill, Runnable onPick) {
     final boolean[] hov = {false};
     JPanel cell = new JPanel(new BorderLayout(0, 6)) {
       @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         Theme.enableAA(g2);
+        boolean selected = isSelected.getAsBoolean();
         Color f = selected ? Theme.blend(fill, Theme.GOLD, Theme.isLight() ? 0.14f : 0.10f)
             : hov[0] ? Theme.blend(fill, Theme.TEXT, 0.05f) : fill;
         g2.setColor(f);
@@ -12410,6 +12605,7 @@ public final class CosmiStream {
       }
     };
     cell.setOpaque(false);
+    cell.setFocusable(true);
     cell.setBorder(Theme.pad(10, 12, 8, 8));
     cell.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     String dayStr = String.valueOf(d.getDayOfMonth());
@@ -12438,14 +12634,23 @@ public final class CosmiStream {
     String when = I18n.dayAndMonth(d);
     cell.getAccessibleContext().setAccessibleName(when + (eps.isEmpty() ? "" : ", " + eps.size() + " episodes"));
 
-    Runnable pick = () -> {
-      calendarSelected = d;
-      refreshCalendarPage();
-    };
+    cell.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "pick");
+    cell.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "pick");
+    cell.getActionMap().put("pick", new AbstractAction() {
+      @Override public void actionPerformed(java.awt.event.ActionEvent e) { onPick.run(); }
+    });
     MouseAdapter ma = new MouseAdapter() {
-      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; cell.repaint(); }
-      @Override public void mouseExited(MouseEvent e) { hov[0] = false; cell.repaint(); }
-      @Override public void mouseClicked(MouseEvent e) { pick.run(); }
+      @Override public void mouseEntered(MouseEvent e) {
+        if (!hov[0]) { hov[0] = true; cell.repaint(); }
+      }
+      @Override public void mouseExited(MouseEvent e) {
+        Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), cell);
+        if (!new Rectangle(0, 0, cell.getWidth(), cell.getHeight()).contains(p) && hov[0]) {
+          hov[0] = false;
+          cell.repaint();
+        }
+      }
+      @Override public void mouseClicked(MouseEvent e) { onPick.run(); }
     };
     cell.addMouseListener(ma);
     num.addMouseListener(ma);
@@ -12489,8 +12694,9 @@ public final class CosmiStream {
 
     Theme.ScrollColumn list = new Theme.ScrollColumn();
     String emptyText = null;
+    boolean loadingNow = calendarLoading();
     if (!following) emptyText = "Add series to your Library to see their episodes here.";
-    else if (eps.isEmpty() && calendarLoading) emptyText = "Loading episodes…";
+    else if (eps.isEmpty() && loadingNow) emptyText = "Loading episodes\u2026";
     else if (eps.isEmpty()) emptyText = "No episodes on this day.";
     if (emptyText != null) {
       JTextArea msg = new JTextArea(emptyText);
@@ -12517,8 +12723,8 @@ public final class CosmiStream {
         list.add(bw);
       }
     }
-    if (calendarLoading && !eps.isEmpty()) {
-      JLabel more = new JLabel("Loading more episodes…");
+    if (loadingNow && !eps.isEmpty()) {
+      JLabel more = new JLabel("Loading more episodes\u2026");
       more.setFont(Theme.font(Font.PLAIN, 12.5f));
       more.setForeground(Theme.TEXT_MUTED);
       more.setBorder(Theme.pad(0, 8, 8, 0));
@@ -12530,11 +12736,17 @@ public final class CosmiStream {
     }
     panel.add(Theme.modernScroll(list, false), BorderLayout.CENTER);
     // The panel hugs its content (like a popover) but never grows taller than the page.
-    JPanel holder = new JPanel(new BorderLayout()) {
+    JPanel holder = new JPanel(null) {
       @Override public void doLayout() {
+        int w = getWidth();
         int h = getHeight();
-        int content = head.getPreferredSize().height + 14 + list.getPreferredSize().height + 22 + 16 + 4;
-        panel.setBounds(0, 0, getWidth(), Math.min(h, Math.max(160, content)));
+        Insets in = panel.getInsets();
+        int innerW = Math.max(120, w - in.left - in.right);
+        list.setSize(innerW, Math.max(1, list.getHeight()));
+        int content = head.getPreferredSize().height + 14 + list.getPreferredSize().height + in.top + in.bottom + 8;
+        int ph = Math.min(h, Math.max(Theme.s(160), content));
+        panel.setBounds(0, 0, w, ph);
+        panel.validate();
       }
       @Override public Dimension getPreferredSize() { return new Dimension(panel.getPreferredSize().width, Theme.s(300)); }
     };
@@ -12574,14 +12786,17 @@ public final class CosmiStream {
     JPanel text = new JPanel();
     text.setOpaque(false);
     text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+    text.setMinimumSize(new Dimension(0, 0));
     JLabel code = new JLabel(compactCode(r.season(), r.episode()));
     code.setFont(Theme.font(Font.BOLD, 13.5f));
     code.setForeground(Theme.GOLD);
+    code.setMinimumSize(new Dimension(0, code.getPreferredSize().height));
     JLabel show = new JLabel() {
       @Override public String getText() { return Theme.plain(LocalTitles.of(ce.show())); } // may arrive later
     };
     show.setFont(Theme.font(Font.BOLD, 17f));
     show.setForeground(Theme.TEXT);
+    show.setMinimumSize(new Dimension(0, show.getPreferredSize().height));
     java.time.ZonedDateTime at = ce.at();
     boolean timeKnown = !(at.withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalTime().equals(java.time.LocalTime.MIDNIGHT));
     String epTitle = r.title() == null || r.title().isBlank() || r.title().equalsIgnoreCase("TBA")
@@ -12591,6 +12806,7 @@ public final class CosmiStream {
     JLabel sub = new JLabel(Theme.plain(epTitle != null ? epTitle : " "));
     sub.setFont(Theme.font(Font.PLAIN, 14f));
     sub.setForeground(Theme.TEXT_MUTED);
+    sub.setMinimumSize(new Dimension(0, sub.getPreferredSize().height));
     text.add(Box.createVerticalGlue());
     text.add(code);
     text.add(Box.createVerticalStrut(2));
@@ -12601,20 +12817,17 @@ public final class CosmiStream {
     card.add(thumb, BorderLayout.WEST);
     card.add(text, BorderLayout.CENTER);
     String name = LocalTitles.of(ce.show()) + " " + compactCode(r.season(), r.episode()) + (epTitle != null ? " · " + epTitle : "");
-    if (CalendarExport.upcoming(at.toInstant(), java.time.Instant.now(), java.time.ZoneId.systemDefault())) {
-      Theme.CircleIconButton add = new Theme.CircleIconButton(Theme.Icon.CALENDAR, "Add to your calendar", 34);
-      add.addActionListener(e -> showChoicePopup(add, new String[] {"Google Calendar", "Other calendar app"}, null, 220, true, pick -> {
-        if (pick.equals("Google Calendar")) Platform.open(CalendarExport.googleUrl(name, at.toInstant()));
-        else openInCalendarApp(List.of(calendarEvent(ce)));
-      }));
-      JPanel side = new JPanel(new GridBagLayout());
-      side.setOpaque(false);
-      side.add(add);
-      card.add(side, BorderLayout.EAST);
-      // Room for the names beside the button.
-      thumb.setPreferredSize(Theme.dim(92, 62));
-      ((BorderLayout) card.getLayout()).setHgap(10);
-    }
+    Theme.CircleIconButton add = new Theme.CircleIconButton(Theme.Icon.CALENDAR, "Add to your calendar", 34);
+    add.addActionListener(e -> showCalendarExportMenu(add, true, 1,
+        () -> Platform.open(CalendarExport.googleUrl(name, at.toInstant())),
+        () -> openInCalendarApp(List.of(calendarEvent(ce)))));
+    JPanel side = new JPanel(new GridBagLayout());
+    side.setOpaque(false);
+    side.add(add);
+    card.add(side, BorderLayout.EAST);
+    // Room for the names beside the button.
+    thumb.setPreferredSize(Theme.dim(92, 62));
+    ((BorderLayout) card.getLayout()).setHgap(10);
     card.setToolTipText(Theme.plain(name));
     card.getAccessibleContext().setAccessibleName(name);
     Runnable open = () -> {
@@ -12626,7 +12839,12 @@ public final class CosmiStream {
     };
     card.addMouseListener(new MouseAdapter() {
       @Override public void mouseEntered(MouseEvent e) { card.setColors(Theme.alpha(Theme.TEXT, 30), null, null); }
-      @Override public void mouseExited(MouseEvent e) { card.setColors(card.isFocusOwner() ? Theme.alpha(Theme.TEXT, 30) : base, null, null); }
+      @Override public void mouseExited(MouseEvent e) {
+        Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), card);
+        if (!new Rectangle(0, 0, card.getWidth(), card.getHeight()).contains(p)) {
+          card.setColors(card.isFocusOwner() ? Theme.alpha(Theme.TEXT, 30) : base, null, null);
+        }
+      }
       @Override public void mouseClicked(MouseEvent e) { open.run(); }
     });
     card.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -12645,7 +12863,120 @@ public final class CosmiStream {
     return CalendarExport.event(ce.show().id(), LocalTitles.of(ce.show()), r.season(), r.episode(), r.title(), r.released());
   }
 
-  /** Hands the episodes to the system's calendar app as an .ics file. */
+  /** Sleek floating calendar-export menu ("Google Calendar" and ".ics") with clean rounded corners and icons. */
+  private void showCalendarExportMenu(Component anchor, boolean alignRight, int eventCount,
+                                      Runnable onGoogle, Runnable onIcs) {
+    JPopupMenu popup = new JPopupMenu();
+    popup.setBorder(BorderFactory.createEmptyBorder());
+
+    Theme.RoundedPanel card = new Theme.RoundedPanel(16, Theme.SURFACE, Theme.SURFACE, Theme.BORDER_STRONG);
+    card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+    card.setBorder(Theme.pad(10, 10, 10, 10));
+
+    // Compact header
+    JPanel headRow = new JPanel(new BorderLayout(8, 0));
+    headRow.setOpaque(false);
+    headRow.setBorder(Theme.pad(2, 6, 8, 6));
+    headRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel headLbl = new JLabel(I18n.t("Add to your calendar"));
+    headLbl.setFont(Theme.font(Font.BOLD, 12f));
+    headLbl.setForeground(Theme.TEXT_MUTED);
+    headRow.add(headLbl, BorderLayout.WEST);
+    if (eventCount > 1) {
+      JLabel cnt = (JLabel) Theme.badge(Integer.toString(eventCount), Theme.alpha(Theme.GOLD, 32), Theme.GOLD);
+      headRow.add(cnt, BorderLayout.EAST);
+    }
+    card.add(headRow);
+
+    int width = Theme.s(288);
+    card.add(calendarExportRow(popup, Theme.Icon.EXTERNAL, Theme.GOLD, "Google Calendar",
+        eventCount > 1 ? "Import into Google Calendar" : "Open in Google Calendar", width - Theme.s(20), onGoogle));
+    card.add(Box.createVerticalStrut(Theme.s(4)));
+    card.add(calendarExportRow(popup, Theme.Icon.DOWNLOAD, Theme.INDIGO, ".ics",
+        "Apple Calendar, Outlook, Thunderbird\u2026", width - Theme.s(20), onIcs));
+
+    popup.add(card);
+    Dimension ps = card.getPreferredSize();
+    int w = Math.max(ps.width, width);
+    int x = alignRight ? anchor.getWidth() - w : 0;
+    // Open above the anchor if placing below would clip off the bottom of the screen.
+    int y = anchor.getHeight() + 6;
+    try {
+      Point loc = anchor.getLocationOnScreen();
+      GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+      if (gc != null) {
+        Rectangle screen = gc.getBounds();
+        Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+        if (loc.y + y + ps.height > screen.y + screen.height - ins.bottom - 8) {
+          y = -ps.height - 6;
+        }
+      }
+    } catch (java.awt.IllegalComponentStateException ignored) {}
+    showRounded(popup, anchor, x, y, 16);
+  }
+
+  private JComponent calendarExportRow(JPopupMenu popup, Theme.Icon icon, Color accent, String title,
+                                       String subtitle, int width, Runnable action) {
+    Theme.RoundedPanel row = new Theme.RoundedPanel(12, new Color(0, 0, 0, 0));
+    row.setLayout(new BorderLayout(12, 0));
+    row.setBorder(Theme.pad(9, 10, 9, 12));
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+    JComponent badge = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        int s = Math.min(getWidth(), getHeight());
+        g2.setColor(Theme.alpha(accent, 34));
+        g2.fill(new RoundRectangle2D.Float(0, 0, s, s, 10, 10));
+        double isz = s * 0.48;
+        Theme.drawIcon(g2, icon, (s - isz) / 2.0, (s - isz) / 2.0, isz, accent);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() { return Theme.dim(34, 34); }
+    };
+
+    JPanel words = new JPanel();
+    words.setOpaque(false);
+    words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+    JLabel tLbl = new JLabel(Theme.plain(".ics".equals(title) ? ".ics" : I18n.t(title)));
+    tLbl.setFont(Theme.font(Font.BOLD, 13.5f));
+    tLbl.setForeground(Theme.TEXT);
+    JLabel sLbl = new JLabel(Theme.plain(I18n.t(subtitle)));
+    sLbl.setFont(Theme.font(Font.PLAIN, 11.5f));
+    sLbl.setForeground(Theme.TEXT_MUTED);
+    words.add(tLbl);
+    words.add(Box.createVerticalStrut(2));
+    words.add(sLbl);
+
+    JComponent chev = Theme.iconLabel(Theme.Icon.CHEVRON_RIGHT, 14, Theme.TEXT_MUTED);
+    row.add(badge, BorderLayout.WEST);
+    row.add(words, BorderLayout.CENTER);
+    row.add(chev, BorderLayout.EAST);
+
+    Dimension pref = row.getPreferredSize();
+    int w = Math.max(width, pref.width);
+    row.setPreferredSize(new Dimension(w, pref.height));
+    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, pref.height));
+
+    row.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { row.setColors(Theme.alpha(Theme.TEXT, 18), null, null); }
+      @Override public void mouseExited(MouseEvent e) {
+        Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), row);
+        if (!new Rectangle(0, 0, row.getWidth(), row.getHeight()).contains(p)) {
+          row.setColors(new Color(0, 0, 0, 0), null, null);
+        }
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        popup.setVisible(false);
+        action.run();
+      }
+    });
+    return row;
+  }
+
+  /** Hands the episodes to the system's calendar app as an .ics file, falling back to saving the .ics file. */
   private void openInCalendarApp(List<CalendarExport.Event> events) {
     try {
       Path file = CONFIG_DIR.resolve("calendar").resolve("CosmiStream.ics");
@@ -12655,7 +12986,15 @@ public final class CosmiStream {
     } catch (IOException e) {
       System.err.println("calendar file: " + e.getMessage());
     }
-    toast("No calendar app could be opened.", null, null);
+    Path dest = FilePicker.saveFile(frame, "Save .ics", writableBackupDir().toPath(),
+        "CosmiStream.ics", "iCalendar (*.ics)", "ics");
+    if (dest == null) return;
+    try {
+      Files.writeString(dest, CalendarExport.ics(events, java.time.Instant.now()));
+      toast("Saved " + dest.getFileName(), null, null);
+    } catch (IOException e) {
+      toast("The calendar file couldn't be saved there.", null, null);
+    }
   }
 
   /** Google Calendar takes many events only as a file, on its import page. */
@@ -12678,7 +13017,7 @@ public final class CosmiStream {
   private static final class PosterStrip extends JPanel implements Scrollable {
     private static final int GAP = 6;
     private final List<List<CalendarEpisode>> groups;
-    private int laidOutHeight = -1;
+    private int laidOutOuterHeight = -1;
 
     PosterStrip(List<List<CalendarEpisode>> groups) {
       this.groups = groups;
@@ -12686,18 +13025,36 @@ public final class CosmiStream {
       setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
-    private int posterH() { return Math.max(24, getHeight() > 0 ? getHeight() - 8 : 80); }
+    /**
+     * Height of the enclosing JScrollPane (fixed by the calendar grid cell and unaffected by whether
+     * the horizontal scrollbar is shown), preventing scrollbar show/hide layout oscillation (jitter).
+     */
+    private int outerH() {
+      Container vp = getParent();
+      Container sp = vp != null ? vp.getParent() : null;
+      if (sp instanceof JScrollPane && sp.getHeight() > 0) return sp.getHeight();
+      return getHeight();
+    }
+
+    private int posterH() {
+      int oh = outerH();
+      // Reserve 12 px for vertical breathing room + the 4 px horizontal scrollbar so poster size never
+      // shrinks/grows when the scrollbar toggles on or off.
+      return Math.max(24, oh > 0 ? oh - 12 : Theme.s(76));
+    }
 
     private int posterW() { return (int) Math.round(posterH() / 1.45); }
 
     @Override public Dimension getPreferredSize() {
-      return new Dimension(groups.size() * (posterW() + GAP), Theme.s(80));
+      int w = groups.isEmpty() ? 0 : groups.size() * posterW() + Math.max(0, groups.size() - 1) * GAP;
+      return new Dimension(w, Math.max(24, posterH()));
     }
 
     @Override public void setBounds(int x, int y, int w, int h) {
       super.setBounds(x, y, w, h);
-      if (h != laidOutHeight) {
-        laidOutHeight = h;
+      int oh = outerH();
+      if (oh > 0 && oh != laidOutOuterHeight) {
+        laidOutOuterHeight = oh;
         SwingUtilities.invokeLater(this::revalidate);
       }
     }
@@ -12714,7 +13071,7 @@ public final class CosmiStream {
     @Override protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g.create();
       Theme.enableAA(g2);
-      int h = posterH();
+      int h = Math.min(posterH(), Math.max(24, getHeight() - 2));
       int w = posterW();
       for (int i = 0; i < groups.size(); i++) {
         List<CalendarEpisode> group = groups.get(i);
@@ -12960,7 +13317,7 @@ public final class CosmiStream {
             navigateTo("Add-ons");
           });
           controls.add(uninst);
-          list.add(addonCard(Theme.Icon.PUZZLE, sa.name(), "v" + sa.version(),
+          list.add(addonCard(Theme.Icon.PUZZLE, sa.logo(), null, sa.name(), "v" + sa.version(),
               List.of(on ? "Enabled" : "Disabled", "Stremio"),
               String.join("  ·  ", caps), sa.description().isBlank() ? sa.manifestUrl() : sa.description(), controls));
           list.add(Box.createVerticalStrut(12));
@@ -12999,7 +13356,8 @@ public final class CosmiStream {
           });
           controls.add(uninst);
           String subLine = (kz.provider().isBlank() ? kz.id() : kz.provider() + "  ·  " + kz.id());
-          list.add(addonCard(Theme.Icon.TV, kz.name(), kz.version().isBlank() ? "Kodi ZIP" : "v" + kz.version(),
+          list.add(addonCard(Theme.Icon.TV, null, KodiZipAddons.loadIcon(kz), kz.name(),
+              kz.version().isBlank() ? "Kodi ZIP" : "v" + kz.version(),
               List.of(kz.enabled() ? "Enabled" : "Disabled", kz.isRepository() ? "Kodi Repo" : "Kodi ZIP"),
               subLine, kz.description().isBlank() ? kz.zipPath() : kz.description(), controls));
           list.add(Box.createVerticalStrut(12));
@@ -13069,7 +13427,13 @@ public final class CosmiStream {
         }
         List<String> types = new ArrayList<>();
         for (String c : addon.caps()) types.add(titleCase(c));
-        list.add(addonCard(Theme.Icon.PUZZLE, addon.name(), "v" + addon.version(),
+        Theme.Icon builtInIcon = switch (addon.id()) {
+          case "core.introdb" -> Theme.Icon.SPARKLE;
+          case "core.cinemeta", "core.tmdb" -> Theme.Icon.FILM;
+          case "core.opensubtitles" -> Theme.Icon.GLOBE;
+          default -> Theme.Icon.PUZZLE;
+        };
+        list.add(addonCard(builtInIcon, addon.name(), "v" + addon.version(),
             List.of(addon.installed() ? (addon.enabled() ? "Enabled" : "Disabled") : addon.category()),
             String.join("  ·  ", types), addon.description(), controls));
         list.add(Box.createVerticalStrut(12));
@@ -13090,6 +13454,11 @@ public final class CosmiStream {
 
   private JComponent addonCard(Theme.Icon icon, String name, String version, List<String> tags, String types,
                                String description, List<JComponent> controls) {
+    return addonCard(icon, null, null, name, version, tags, types, description, controls);
+  }
+
+  private JComponent addonCard(Theme.Icon icon, String logoUrl, BufferedImage localLogo, String name, String version,
+                               List<String> tags, String types, String description, List<JComponent> controls) {
     Theme.RoundedPanel row = new Theme.RoundedPanel(20, Theme.SURFACE);
     row.setLayout(new BorderLayout(18, 0));
     row.setBorder(Theme.pad(18, 18, 18, 22));
@@ -13097,7 +13466,7 @@ public final class CosmiStream {
 
     JPanel tileWrap = new JPanel(new BorderLayout());
     tileWrap.setOpaque(false);
-    tileWrap.add(Theme.iconTile(icon, 64, Theme.GOLD), BorderLayout.NORTH);
+    tileWrap.add(addonLogoTile(logoUrl, localLogo, icon, name, 64), BorderLayout.NORTH);
 
     JPanel info = new JPanel();
     info.setOpaque(false);
@@ -13154,27 +13523,356 @@ public final class CosmiStream {
     return row;
   }
 
+  /**
+   * Renders an add-on's real logo (remote HTTPS manifest logo via {@link Artwork}, or local Kodi ZIP icon)
+   * inside a rounded tile, falling back cleanly to a themed icon tile when unavailable.
+   */
+  private JComponent addonLogoTile(String logoUrl, BufferedImage localLogo, Theme.Icon fallbackIcon, String name, int size0) {
+    int size = Theme.s(size0);
+    int arc = Math.max(12, Math.round(size * 0.25f));
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        Shape clip = new RoundRectangle2D.Float(0, 0, size, size, arc, arc);
+        BufferedImage img = localLogo != null ? localLogo : (logoUrl != null ? Artwork.get(logoUrl, 128) : null);
+        if (img != null && img.getWidth() > 0 && img.getHeight() > 0) {
+          g2.setColor(Theme.SURFACE_ALT);
+          g2.fill(clip);
+          Graphics2D ic = (Graphics2D) g2.create();
+          ic.clip(clip);
+          int pad = Math.max(4, size / 10);
+          int avail = Math.max(1, size - 2 * pad);
+          double sc = Math.min((double) avail / img.getWidth(), (double) avail / img.getHeight());
+          int w = Math.max(1, (int) Math.round(img.getWidth() * sc));
+          int h = Math.max(1, (int) Math.round(img.getHeight() * sc));
+          ic.drawImage(img, (size - w) / 2, (size - h) / 2, w, h, null);
+          ic.dispose();
+          g2.setColor(Theme.alpha(Theme.TEXT, 22));
+          g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, size - 1f, size - 1f, arc, arc));
+        } else {
+          g2.setColor(Theme.alpha(Theme.GOLD, 28));
+          g2.fill(clip);
+          g2.setColor(Theme.alpha(Theme.GOLD, 52));
+          g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, size - 1f, size - 1f, arc, arc));
+          double isz = size * 0.44;
+          Theme.drawIcon(g2, fallbackIcon == null ? Theme.Icon.PUZZLE : fallbackIcon,
+              (size - isz) / 2.0, (size - isz) / 2.0, isz, Theme.GOLD);
+        }
+        g2.dispose();
+      }
+    };
+    Dimension d = new Dimension(size, size);
+    c.setPreferredSize(d);
+    c.setMinimumSize(d);
+    c.setMaximumSize(d);
+    return c;
+  }
+
   private void openAddAddonModal() {
     openAddAddonModal(null);
   }
 
-  /** Add add-on dialog; {@code prefill} (may be null) is a pasted manifest / stremio:// link. */
+  /** Redesigned Add add-on via link modal: smart link detection, clipboard paste, live manifest preview card. */
   private void openAddAddonModal(String prefill) {
     JDialog dlg = new JDialog(frame, "Add addon", true);
 
-    JTextField urlField = Dialogs.style(new JTextField(prefill != null && !prefill.isBlank() ? prefill.trim() : "https://"));
+    JPanel body = new JPanel();
+    body.setOpaque(false);
+    body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+
+    // ---- URL input row with Paste button ----
+    JTextField urlField = placeholderField(prefill != null ? prefill.trim() : "");
+    urlField.setFont(Theme.font(Font.PLAIN, 13.5f));
+    urlField.setForeground(Theme.TEXT);
+    urlField.setCaretColor(Theme.GOLD);
+    urlField.setOpaque(false);
+    urlField.setBorder(Theme.pad(10, 12, 10, 8));
+    urlField.putClientProperty("placeholder", "https://example.com/manifest.json  or  stremio://...");
+
+    Theme.PillButton pasteBtn = new Theme.PillButton("Paste", Theme.PillButton.Style.GLASS).compact();
+    pasteBtn.setToolTipText("Paste link from clipboard");
+    pasteBtn.addActionListener(e -> {
+      try {
+        java.awt.datatransfer.Transferable t = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+        if (t != null && t.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.stringFlavor)) {
+          String clip = String.valueOf(t.getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor)).trim();
+          if (!clip.isEmpty()) {
+            urlField.setText(clip);
+            urlField.requestFocusInWindow();
+          }
+        }
+      } catch (Exception ignored) {}
+    });
+
+    Theme.RoundedPanel inputBox = new Theme.RoundedPanel(14, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
+    inputBox.setLayout(new BorderLayout(8, 0));
+    inputBox.setBorder(Theme.pad(3, 8, 3, 6));
+    inputBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+    inputBox.add(Theme.iconLabel(Theme.Icon.LINK, 16, Theme.TEXT_MUTED), BorderLayout.WEST);
+    inputBox.add(urlField, BorderLayout.CENTER);
+    inputBox.add(pasteBtn, BorderLayout.EAST);
+    inputBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(46)));
+    body.add(inputBox);
+    body.add(Box.createVerticalStrut(10));
+
+    // ---- Detected link type / status row ----
+    JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    statusRow.setOpaque(false);
+    statusRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel detectBadge = (JLabel) Theme.badge("Stremio manifest", Theme.alpha(Theme.GOLD, 32), Theme.GOLD);
+    detectBadge.setVisible(false);
+    JLabel statusLbl = new JLabel("Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.");
+    statusLbl.setFont(Theme.font(Font.PLAIN, 12f));
+    statusLbl.setForeground(Theme.TEXT_MUTED);
+    statusRow.add(detectBadge);
+    statusRow.add(statusLbl);
+    statusRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.s(26)));
+    body.add(statusRow);
+    body.add(Box.createVerticalStrut(12));
+
+    // ---- Live manifest preview card ----
+    Theme.RoundedPanel previewCard = new Theme.RoundedPanel(16, Theme.SURFACE_ALT, Theme.SURFACE_ALT, Theme.BORDER);
+    previewCard.setLayout(new BorderLayout(14, 0));
+    previewCard.setBorder(Theme.pad(14, 14, 14, 16));
+    previewCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+    previewCard.setVisible(false);
+
+    JPanel previewLogoHolder = new JPanel(new BorderLayout());
+    previewLogoHolder.setOpaque(false);
+    JPanel previewMeta = new JPanel();
+    previewMeta.setOpaque(false);
+    previewMeta.setLayout(new BoxLayout(previewMeta, BoxLayout.Y_AXIS));
+
+    JPanel previewTitleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    previewTitleRow.setOpaque(false);
+    previewTitleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel previewName = new JLabel("");
+    previewName.putClientProperty(UiTranslator.SKIP, Boolean.TRUE);
+    previewName.setFont(Theme.font(Font.BOLD, 15.5f));
+    previewName.setForeground(Theme.TEXT);
+    JLabel previewVer = new JLabel("");
+    previewVer.putClientProperty(UiTranslator.SKIP, Boolean.TRUE);
+    previewVer.setFont(Theme.font(Font.PLAIN, 12f));
+    previewVer.setForeground(Theme.TEXT_MUTED);
+    previewTitleRow.add(previewName);
+    previewTitleRow.add(previewVer);
+
+    JPanel previewBadges = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+    previewBadges.setOpaque(false);
+    previewBadges.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    JLabel previewDesc = new JLabel("");
+    previewDesc.putClientProperty(UiTranslator.SKIP, Boolean.TRUE);
+    previewDesc.setFont(Theme.font(Font.PLAIN, 12.5f));
+    previewDesc.setForeground(Theme.TEXT_MUTED);
+    previewDesc.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+    previewMeta.add(previewTitleRow);
+    previewMeta.add(previewBadges);
+    previewMeta.add(Box.createVerticalStrut(4));
+    previewMeta.add(previewDesc);
+    previewCard.add(previewLogoHolder, BorderLayout.WEST);
+    previewCard.add(previewMeta, BorderLayout.CENTER);
+    body.add(previewCard);
+
+    // ---- Inline error banner ----
+    JLabel errLabel = new JLabel("");
+    errLabel.setFont(Theme.font(Font.PLAIN, 12.5f));
+    errLabel.setForeground(Theme.DANGER);
+    errLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    errLabel.setBorder(Theme.pad(6, 2, 0, 2));
+    errLabel.setVisible(false);
+    body.add(errLabel);
 
     Theme.PillButton cancel = new Theme.PillButton("Cancel", Theme.PillButton.Style.GLASS).compact();
     cancel.addActionListener(e -> dlg.dispose());
-    Theme.PillButton install = new Theme.PillButton("Install", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+    Theme.PillButton previewBtn = new Theme.PillButton("Preview", Theme.PillButton.Style.OUTLINE).compact();
+    Theme.PillButton install = new Theme.PillButton("Install Add-on", Theme.PillButton.Style.PRIMARY_GOLD).compact();
+
+    final StremioAddons.Addon[] previewed = {null};
+    final String[] previewedRaw = {""};
+    final int[] fetchGen = {0};
+    final Timer[] logoPoller = {null};
+
+    Runnable stopLogoPoller = () -> {
+      if (logoPoller[0] != null) { logoPoller[0].stop(); logoPoller[0] = null; }
+    };
+    dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override public void windowClosed(java.awt.event.WindowEvent e) { stopLogoPoller.run(); }
+    });
+
+    Runnable showPreviewCard = () -> {
+      StremioAddons.Addon a = previewed[0];
+      stopLogoPoller.run();
+      if (a == null) {
+        previewCard.setVisible(false);
+        dlg.pack();
+        return;
+      }
+      previewLogoHolder.removeAll();
+      String logo = a.logo();
+      JComponent tile = addonLogoTile(logo, null, Theme.Icon.PUZZLE, a.name(), 54);
+      previewLogoHolder.add(tile, BorderLayout.NORTH);
+      if (logo != null && Artwork.get(logo, 128) == null && !Artwork.failed(logo)) {
+        Timer t = new Timer(180, ev -> {
+          tile.repaint();
+          if (Artwork.get(logo, 128) != null || Artwork.failed(logo)) ((Timer) ev.getSource()).stop();
+        });
+        logoPoller[0] = t;
+        t.start();
+      }
+      previewName.setText(Theme.plain(a.name()));
+      previewVer.setText("v" + a.version());
+      previewBadges.removeAll();
+      for (String r : a.resources()) {
+        previewBadges.add(Theme.badge(titleCase(r), Theme.alpha(Theme.GOLD, 34), Theme.GOLD));
+      }
+      if (!a.providesStreams()) {
+        previewBadges.add(Theme.badge("No streams", Theme.SURFACE, Theme.TEXT_MUTED));
+      }
+      String d = a.description().isBlank() ? a.manifestUrl() : a.description().trim();
+      if (d.length() > 140) d = d.substring(0, 140).trim() + "\u2026";
+      previewDesc.setText("<html><div style='width:340px'>" + Theme.plain(d)
+          .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</div></html>");
+      previewCard.setVisible(true);
+      previewCard.revalidate();
+      previewCard.repaint();
+      dlg.pack();
+    };
+
+    Runnable triggerPreview = () -> {
+      String raw = urlField.getText().trim();
+      errLabel.setVisible(false);
+      if (raw.isEmpty() || raw.equals("https://")) {
+        previewed[0] = null;
+        previewedRaw[0] = "";
+        showPreviewCard.run();
+        return;
+      }
+      if (raw.equals(previewedRaw[0]) && previewed[0] != null) return;
+      if (raw.startsWith("cloudstreamrepo://") || raw.endsWith("repo.json") || raw.endsWith("plugins.json")) {
+        previewed[0] = null;
+        previewedRaw[0] = raw;
+        showPreviewCard.run();
+        return;
+      }
+      int gen = ++fetchGen[0];
+      statusLbl.setText(I18n.t("Fetching manifest\u2026"));
+      previewBtn.setEnabled(false);
+      Thread t = new Thread(() -> {
+        StremioAddons.Addon fetched = null;
+        String err = null;
+        try {
+          fetched = StremioAddons.fetchManifest(raw);
+        } catch (IOException | RuntimeException ex) {
+          err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        }
+        StremioAddons.Addon res = fetched;
+        String error = err;
+        SwingUtilities.invokeLater(() -> {
+          if (gen != fetchGen[0] || !dlg.isDisplayable()) return;
+          previewBtn.setEnabled(true);
+          if (res == null) {
+            previewed[0] = null;
+            previewedRaw[0] = "";
+            showPreviewCard.run();
+            statusLbl.setText(I18n.t("Could not read manifest"));
+            errLabel.setText(Theme.plain(error == null ? "Failed to fetch manifest" : error));
+            errLabel.setVisible(true);
+            dlg.pack();
+            return;
+          }
+          previewed[0] = res;
+          previewedRaw[0] = raw;
+          statusLbl.setText(I18n.t("Ready to install"));
+          showPreviewCard.run();
+        });
+      }, "cosmistream-addon-preview");
+      t.setDaemon(true);
+      t.start();
+    };
+
+    Timer debounce = new Timer(520, e -> triggerPreview.run());
+    debounce.setRepeats(false);
+
+    Runnable updateDetection = () -> {
+      String u = urlField.getText().trim();
+      errLabel.setVisible(false);
+      if (u.isEmpty()) {
+        detectBadge.setVisible(false);
+        statusLbl.setText(I18n.t("Paste a Stremio manifest URL (https:// or stremio://) to preview before installing."));
+        debounce.stop();
+        return;
+      }
+      if (u.startsWith("cloudstreamrepo://") || u.endsWith("repo.json") || u.endsWith("plugins.json")) {
+        detectBadge.setText(I18n.t("CloudStream repo"));
+        detectBadge.setVisible(true);
+        statusLbl.setText(I18n.t("Will open in CloudStream Repositories"));
+        debounce.stop();
+      } else if (u.startsWith("stremio://")) {
+        detectBadge.setText("stremio://");
+        detectBadge.setVisible(true);
+        statusLbl.setText(I18n.t("Stremio deep link detected"));
+        if (u.length() > 14) debounce.restart();
+      } else if (u.startsWith("https://") || u.startsWith("http://")) {
+        detectBadge.setText(I18n.t("Stremio manifest"));
+        detectBadge.setVisible(true);
+        statusLbl.setText(I18n.t("Manifest link detected"));
+        if (u.length() > 12 && u.indexOf('.', 8) > 0) debounce.restart();
+      } else {
+        detectBadge.setText(I18n.t("Enter https:// link"));
+        detectBadge.setVisible(true);
+        debounce.stop();
+      }
+    };
+
+    urlField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+      @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { updateDetection.run(); }
+      @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { updateDetection.run(); }
+      @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { updateDetection.run(); }
+    });
+    previewBtn.addActionListener(e -> { debounce.stop(); triggerPreview.run(); });
+
+    java.util.function.Consumer<StremioAddons.Addon> finishInstall = result -> {
+      stremioAddons.removeIf(a -> a.manifestUrl().equals(result.manifestUrl()) || a.id().equals(result.id()));
+      stremioAddons.add(result);
+      setAddonEnabled(result, true);
+      saveStremioAddons();
+      addonTab = "Installed";
+      dlg.dispose();
+      putPage(buildAddonsPage(), "Add-ons");
+      navigateTo("Add-ons");
+      toast("Installed \"" + result.name() + "\" v" + result.version(), null, null);
+      if (!result.providesStreams()) {
+        Dialogs.message(frame, Dialogs.Kind.INFO, null, "\"" + result.name() + "\" was installed, but it doesn't provide streams,\n"
+            + "so it won't add anything to the Streams list.");
+      }
+    };
+
     install.addActionListener(e -> {
+      debounce.stop();
       String u = urlField.getText().trim();
       if (u.isEmpty() || u.equals("https://")) {
-        showError("Please enter the add-on's manifest URL.");
+        errLabel.setText(I18n.t("Please enter the add-on's manifest URL."));
+        errLabel.setVisible(true);
+        dlg.pack();
+        return;
+      }
+      if (u.startsWith("cloudstreamrepo://") || u.endsWith("repo.json") || u.endsWith("plugins.json")) {
+        dlg.dispose();
+        openAddCloudStreamRepoModal(u);
+        return;
+      }
+      if (previewed[0] != null && u.equals(previewedRaw[0])) {
+        finishInstall.accept(previewed[0]);
         return;
       }
       install.setEnabled(false);
-      install.setText("Installing...");
+      previewBtn.setEnabled(false);
+      install.setText(I18n.t("Installing\u2026"));
+      errLabel.setVisible(false);
       Thread t = new Thread(() -> {
         StremioAddons.Addon fetched = null;
         String err = null;
@@ -13188,31 +13886,28 @@ public final class CosmiStream {
         SwingUtilities.invokeLater(() -> {
           if (result == null) {
             install.setEnabled(true);
-            install.setText("Install");
-            showError("Couldn't install the add-on: " + error);
+            previewBtn.setEnabled(true);
+            install.setText(I18n.t("Install Add-on"));
+            errLabel.setText(Theme.plain("Couldn't install the add-on: " + error));
+            errLabel.setVisible(true);
+            dlg.pack();
             return;
           }
-          stremioAddons.removeIf(a -> a.manifestUrl().equals(result.manifestUrl()) || a.id().equals(result.id()));
-          stremioAddons.add(result);
-          setAddonEnabled(result, true);
-          saveStremioAddons();
-          addonTab = "Installed";
-          dlg.dispose();
-          putPage(buildAddonsPage(), "Add-ons");
-          navigateTo("Add-ons");
-          if (!result.providesStreams()) {
-            Dialogs.message(frame, Dialogs.Kind.INFO, null, "\"" + result.name() + "\" was installed, but it doesn't provide streams,\n"
-                + "so it won't add anything to the Streams list.");
-          }
+          finishInstall.accept(result);
         });
       }, "cosmistream-addon-install");
       t.setDaemon(true);
       t.start();
     });
 
+    if (prefill != null && !prefill.isBlank()) {
+      updateDetection.run();
+      SwingUtilities.invokeLater(triggerPreview);
+    }
+
     JPanel content = Dialogs.chrome(Theme.Icon.PUZZLE, Theme.GOLD, "Add addon",
-        "Paste the HTTPS URL of a Stremio-compatible addon manifest.", Dialogs.natural(urlField), null, cancel, install);
-    Dialogs.present(dlg, frame, content, 480, 0, install);
+        "Install a Stremio add-on or CloudStream repository by link.", body, null, cancel, previewBtn, install);
+    Dialogs.present(dlg, frame, content, 540, 0, install);
   }
 
   private void openAddWebSourceModal() {
@@ -13946,6 +14641,88 @@ public final class CosmiStream {
     iconBody.add(iconActions);
     addRow(iconCard, iconBody);
 
+    // ---- App Background picker (Starry Night, Cosmic Nebula, Aurora, Custom Image...) ----
+    Theme.RoundedPanel appBgCard = settingsCard(pane, "App Background");
+    JPanel appBgBody = new JPanel();
+    appBgBody.setOpaque(false);
+    appBgBody.setLayout(new BoxLayout(appBgBody, BoxLayout.Y_AXIS));
+    appBgBody.setBorder(Theme.pad(14, 18, 16, 18));
+
+    JLabel appBgNote = new JLabel("Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.");
+    appBgNote.setFont(Theme.font(Font.PLAIN, 12.5f));
+    appBgNote.setForeground(Theme.TEXT_MUTED);
+    appBgNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+    appBgNote.setBorder(Theme.pad(0, 0, 12, 0));
+    appBgBody.add(appBgNote);
+
+    JPanel appBgGrid = new JPanel(new GridLayout(0, 4, 12, 12));
+    appBgGrid.setOpaque(false);
+    appBgGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+    for (AppBackdrops.Option opt : AppBackdrops.OPTIONS) {
+      appBgGrid.add(appBgTile(opt.id(), opt.label(), appBgBody));
+    }
+    if (loadCustomAppBg() != null) {
+      appBgGrid.add(appBgTile("custom", "Custom Image", appBgBody));
+    }
+    appBgBody.add(appBgGrid);
+    appBgBody.add(Box.createVerticalStrut(14));
+
+    // Background dim / readability slider
+    JPanel dimRow = new JPanel(new BorderLayout(12, 0));
+    dimRow.setOpaque(false);
+    dimRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+    JLabel dimLbl = new JLabel("Background Dimming");
+    dimLbl.setFont(Theme.font(Font.BOLD, 13f));
+    dimLbl.setForeground(Theme.TEXT);
+    JLabel dimVal = new JLabel(appBgDim() + "%");
+    dimVal.setFont(Theme.font(Font.BOLD, 12.5f));
+    dimVal.setForeground(Theme.GOLD);
+    JSlider dimSlider = new JSlider(0, 85, appBgDim());
+    dimSlider.setOpaque(false);
+    dimSlider.setFocusable(false);
+    dimSlider.addChangeListener(e -> {
+      int v = dimSlider.getValue();
+      dimVal.setText(v + "%");
+      prefs.setProperty(AppBackdrops.PREF_DIM, Integer.toString(v));
+      AppBackdrops.invalidateCache();
+      frame.getContentPane().repaint();
+      if (!dimSlider.getValueIsAdjusting()) savePrefs();
+    });
+    dimRow.add(dimLbl, BorderLayout.WEST);
+    dimRow.add(dimSlider, BorderLayout.CENTER);
+    dimRow.add(dimVal, BorderLayout.EAST);
+    dimRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, dimRow.getPreferredSize().height + 6));
+    appBgBody.add(dimRow);
+    appBgBody.add(Box.createVerticalStrut(12));
+
+    JPanel appBgActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+    appBgActions.setOpaque(false);
+    appBgActions.setAlignmentX(Component.LEFT_ALIGNMENT);
+    Theme.PillButton uploadBgBtn = new Theme.PillButton("Upload Custom Image\u2026", Theme.PillButton.Style.GLASS).compact().withIcon(Theme.Icon.PLUS);
+    uploadBgBtn.addActionListener(e -> chooseCustomAppBg(pane));
+    Theme.PillButton resetBgBtn = new Theme.PillButton("Reset to Default", Theme.PillButton.Style.OUTLINE).compact();
+    resetBgBtn.setEnabled(!"none".equals(activeAppBgId()));
+    resetBgBtn.addActionListener(e -> {
+      prefs.setProperty(AppBackdrops.PREF_ID, AppBackdrops.DEFAULT_ID);
+      AppBackdrops.invalidateCache();
+      savePrefs();
+      showShell();
+      openSettingsSection("Themes");
+    });
+    appBgActions.add(uploadBgBtn);
+    appBgActions.add(resetBgBtn);
+    if (loadCustomAppBg() != null) {
+      Theme.PillButton removeBgBtn = new Theme.PillButton("Remove Custom", Theme.PillButton.Style.OUTLINE).compact();
+      removeBgBtn.addActionListener(e -> {
+        removeCustomAppBg();
+        showShell();
+        openSettingsSection("Themes");
+      });
+      appBgActions.add(removeBgBtn);
+    }
+    appBgBody.add(appBgActions);
+    addRow(appBgCard, appBgBody);
+
     // ---- Profile Screen background picker ----
     Theme.RoundedPanel gateCard = settingsCard(pane, "Profile Screen Background");
     JPanel gateBody = new JPanel();
@@ -14046,6 +14823,118 @@ public final class CosmiStream {
       }
     });
     return c;
+  }
+
+  private JComponent appBgTile(String id, String label, JComponent groupContainer) {
+    BufferedImage thumb = new BufferedImage(224, 126, BufferedImage.TYPE_INT_RGB);
+    Graphics2D tg = thumb.createGraphics();
+    AppBackdrops.paintFresh(tg, id, loadCustomAppBg(), "custom".equals(id) ? 20 : 12, thumb.getWidth(), thumb.getHeight());
+    tg.dispose();
+
+    boolean[] hov = {false};
+    JComponent c = new JComponent() {
+      @Override protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Theme.enableAA(g2);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        boolean selected = id.equals(activeAppBgId());
+        int w = getWidth();
+        int pad = 4;
+        int pw = w - pad * 2;
+        int ph = Math.max(60, (int) Math.round(pw * 9.0 / 16.0));
+        Shape clip = new RoundRectangle2D.Float(pad, pad, pw, ph, 14, 14);
+        Graphics2D a = (Graphics2D) g2.create();
+        a.clip(clip);
+        a.drawImage(thumb, pad, pad, pw, ph, null);
+        a.dispose();
+        if (selected) {
+          g2.setColor(Theme.GOLD);
+          g2.setStroke(new BasicStroke(2.4f));
+          g2.draw(new RoundRectangle2D.Float(pad - 1.5f, pad - 1.5f, pw + 3f, ph + 3f, 16, 16));
+          g2.fillOval(pad + pw - 22, pad + 8, 16, 16);
+          Theme.drawIcon(g2, Theme.Icon.CHECK, pad + pw - 19, pad + 11, 10, Theme.NAVY_TEXT);
+        } else {
+          g2.setColor(hov[0] ? Theme.BORDER_STRONG : Theme.BORDER);
+          g2.setStroke(new BasicStroke(1.2f));
+          g2.draw(new RoundRectangle2D.Float(pad, pad, pw, ph, 14, 14));
+        }
+        g2.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 12f));
+        g2.setColor(selected ? Theme.GOLD : Theme.TEXT_MUTED);
+        FontMetrics fm = g2.getFontMetrics();
+        String t = I18n.t(label);
+        g2.drawString(t, (w - fm.stringWidth(t)) / 2f, pad + ph + fm.getAscent() + 7);
+        g2.dispose();
+      }
+      @Override public Dimension getPreferredSize() {
+        return new Dimension(Theme.s(190), Theme.s(134));
+      }
+    };
+    c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    c.addMouseListener(new MouseAdapter() {
+      @Override public void mouseEntered(MouseEvent e) { hov[0] = true; c.repaint(); }
+      @Override public void mouseExited(MouseEvent e) { hov[0] = false; c.repaint(); }
+      @Override public void mouseClicked(MouseEvent e) {
+        prefs.setProperty(AppBackdrops.PREF_ID, id);
+        AppBackdrops.invalidateCache();
+        savePrefs();
+        groupContainer.repaint();
+        frame.getContentPane().repaint();
+      }
+    });
+    return c;
+  }
+
+  private void chooseCustomAppBg(Component parent) {
+    List<String> exts = new ArrayList<>();
+    Set<String> readable = Set.of(ImageIO.getReaderFileSuffixes());
+    for (String ext : List.of("png", "jpg", "jpeg", "gif", "bmp", "webp")) {
+      if (readable.contains(ext)) exts.add(ext);
+    }
+    Path picked = FilePicker.openFile(parent, "Choose custom app background", null,
+        "Images (" + String.join(", ", exts) + ")", exts.toArray(new String[0]));
+    if (picked == null) return;
+    try {
+      BufferedImage img = ImageIO.read(picked.toFile());
+      if (img == null) { showError("That file could not be read as an image."); return; }
+      // Cap resolution at 2560px on the longest edge so huge photos stay fast and light in memory.
+      int maxSide = 2560;
+      if (img.getWidth() > maxSide || img.getHeight() > maxSide) {
+        double sc = Math.min((double) maxSide / img.getWidth(), (double) maxSide / img.getHeight());
+        int nw = Math.max(1, (int) Math.round(img.getWidth() * sc));
+        int nh = Math.max(1, (int) Math.round(img.getHeight() * sc));
+        BufferedImage scaled = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2 = scaled.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.drawImage(img, 0, 0, nw, nh, null);
+        g2.dispose();
+        img = scaled;
+      }
+      Files.createDirectories(CONFIG_DIR);
+      ImageIO.write(img, "png", CUSTOM_APP_BG_FILE.toFile());
+      customAppBgCache = img;
+      customAppBgLoaded = true;
+      customAppBgRev++;
+      prefs.setProperty(AppBackdrops.PREF_ID, "custom");
+      AppBackdrops.invalidateCache();
+      savePrefs();
+      showShell();
+      openSettingsSection("Themes");
+    } catch (IOException ex) {
+      showError("Could not save custom background:\n" + ex.getMessage());
+    }
+  }
+
+  private void removeCustomAppBg() {
+    try { Files.deleteIfExists(CUSTOM_APP_BG_FILE); } catch (IOException ignored) {}
+    customAppBgCache = null;
+    customAppBgLoaded = true;
+    customAppBgRev++;
+    if ("custom".equalsIgnoreCase(prefs.getProperty(AppBackdrops.PREF_ID, ""))) {
+      prefs.setProperty(AppBackdrops.PREF_ID, AppBackdrops.DEFAULT_ID);
+      savePrefs();
+    }
+    AppBackdrops.invalidateCache();
   }
 
   private JComponent appIconTile(String id, String label, boolean selected) {

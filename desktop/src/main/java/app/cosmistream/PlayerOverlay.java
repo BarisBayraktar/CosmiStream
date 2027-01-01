@@ -411,6 +411,30 @@ final class PlayerOverlay extends JPanel {
   private boolean pipMode;
   private Rectangle prePipBounds;
   private int prePipState;
+  private Dimension prePipMinSize;
+  private PipGeometry.Corner pipCorner = PipGeometry.Corner.BOTTOM_RIGHT;
+  private int pipWidth = PipGeometry.SIZE_MEDIUM;
+  private Point pipDragStartScreen;
+  private Point pipDragStartWin;
+  private boolean pipDragging;
+  private boolean pipPointerInside;
+  private final Card pipTopCard = new Card(new BorderLayout(8, 0));
+  private final Card pipTopRightCard = new Card(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+  private final Card pipBottomCard = new Card(new BorderLayout(0, 4));
+  private final JLabel pipTitleLabel = new JLabel();
+  { pipTitleLabel.putClientProperty(UiTranslator.SKIP, Boolean.TRUE); }
+  private final JLabel pipLiveDot = new JLabel("\u25CF LIVE");
+  private final Theme.PillButton pipSizeBtn = new Theme.PillButton("M", Theme.PillButton.Style.GLASS).compact();
+  private final Theme.CircleIconButton pipPlayBtn = new Theme.CircleIconButton(Theme.Icon.PAUSE, "Play / pause (Space)", 34);
+  private final GlyphButton pipMuteBtn = new GlyphButton(Glyph.VOLUME, "Mute (M)", 28);
+  private final GlyphButton pipBackBtn = new GlyphButton(Glyph.BACK10, "Back 10 s (\u2190)", 28);
+  private final GlyphButton pipFwdBtn = new GlyphButton(Glyph.FWD10, "Forward 10 s (\u2192)", 28);
+  private final GlyphButton pipCornerBtn = new GlyphButton(Glyph.PIP_CORNER, "Snap to next corner", 28);
+  private final GlyphButton pipExitBtn = new GlyphButton(Glyph.PIP_EXIT, "Return to full player (P)", 28);
+  private final GlyphButton pipRestoreTopBtn = new GlyphButton(Glyph.PIP_EXIT, "Return to full player (P)", 26);
+  private final GlyphButton pipCloseTopBtn = new GlyphButton(Glyph.CLOSE, "Close player", 26);
+  private final JLabel pipTimeLabel = new JLabel("0:00");
+  private final MiniSeekBar pipSeekBar = new MiniSeekBar();
   private final Theme.PillButton speedChipBtn = new Theme.PillButton("1\u00D7", Theme.PillButton.Style.GLASS).compact();
   private final JComponent vlcBadge = Theme.badge("VLC", Theme.alpha(Theme.GOLD, 52), Theme.GOLD_BRIGHT);
   private final VolumeBar volumeBar = new VolumeBar();
@@ -3009,15 +3033,51 @@ final class PlayerOverlay extends JPanel {
     videoCanvas.setMinimumSize(Theme.dim(160, 90));
     MouseAdapter ma = videoMouse = new MouseAdapter() {
       @Override public void mouseMoved(MouseEvent e) { activity(); }
-      @Override public void mouseDragged(MouseEvent e) { activity(); }
+      @Override public void mouseDragged(MouseEvent e) {
+        activity();
+        if (pipMode && pipDragStartScreen != null && pipDragStartWin != null) {
+          Point now = e.getLocationOnScreen();
+          int dx = now.x - pipDragStartScreen.x;
+          int dy = now.y - pipDragStartScreen.y;
+          if (pipDragging || Math.abs(dx) + Math.abs(dy) >= 4) {
+            pipDragging = true;
+            frame.setLocation(pipDragStartWin.x + dx, pipDragStartWin.y + dy);
+          }
+        }
+      }
       @Override public void mouseClicked(MouseEvent e) {
         activity();
-        if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) setFullscreen(!fullscreen);
+        if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+          if (pipMode) setPip(false);
+          else setFullscreen(!fullscreen);
+        }
         requestFocusInWindow();
       }
       @Override public void mouseWheelMoved(MouseWheelEvent e) { changeVolume(-e.getWheelRotation() * 5); }
-      @Override public void mousePressed(MouseEvent e) { if (e.isPopupTrigger()) showPlayerMenu(e.getLocationOnScreen()); }
-      @Override public void mouseReleased(MouseEvent e) { if (e.isPopupTrigger()) showPlayerMenu(e.getLocationOnScreen()); }
+      @Override public void mousePressed(MouseEvent e) {
+        if (e.isPopupTrigger()) {
+          showPlayerMenu(e.getLocationOnScreen());
+          return;
+        }
+        if (pipMode && SwingUtilities.isLeftMouseButton(e)) {
+          pipDragStartScreen = e.getLocationOnScreen();
+          pipDragStartWin = frame.getLocation();
+          pipDragging = false;
+        }
+      }
+      @Override public void mouseReleased(MouseEvent e) {
+        if (e.isPopupTrigger()) {
+          showPlayerMenu(e.getLocationOnScreen());
+          return;
+        }
+        if (pipMode && pipDragStartScreen != null) {
+          boolean moved = pipDragging;
+          pipDragStartScreen = null;
+          pipDragStartWin = null;
+          pipDragging = false;
+          if (moved) finishPipDrag();
+        }
+      }
     };
     videoCanvas.addMouseListener(ma);
     videoCanvas.addMouseMotionListener(ma);
@@ -3477,23 +3537,216 @@ final class PlayerOverlay extends JPanel {
 
     if (floating) {
       buildLoadingCard();
+      buildPipHud();
       ratingCard.setVisible(false);
       chromeLayer.add(ratingCard);
       chromeLayer.add(controlsBar);
       chromeLayer.add(skipBar);
       chromeLayer.add(upNextBar);
+      chromeLayer.add(pipTopCard);
+      chromeLayer.add(pipTopRightCard);
+      chromeLayer.add(pipBottomCard);
       return;
     }
+    buildPipHud();
     JPanel bars = new JPanel();
     bars.setOpaque(false);
     bars.setLayout(new BoxLayout(bars, BoxLayout.Y_AXIS));
     bars.add(skipBar);
     bars.add(upNextBar);
+    bars.add(pipBottomCard);
     JPanel south = new JPanel(new BorderLayout());
     south.setOpaque(false);
     south.add(bars, BorderLayout.NORTH);
     south.add(controlsBar, BorderLayout.CENTER);
     add(south, BorderLayout.SOUTH);
+  }
+
+  /** Builds the compact floating Picture-in-Picture mini-HUD (title pill, top actions, slim bottom dock). */
+  private void buildPipHud() {
+    pipTopCard.setBackground(Theme.BG);
+    pipTopCard.setBorder(Theme.pad(5, 10, 5, 10));
+    pipTopCard.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+    pipTitleLabel.setText(Theme.plain(shownTitle()));
+    pipTitleLabel.setFont(Theme.font(Font.BOLD, 12.5f));
+    pipTitleLabel.setForeground(Theme.TEXT);
+    pipLiveDot.setFont(Theme.font(Font.BOLD, 10.5f));
+    pipLiveDot.setForeground(Theme.DANGER);
+    pipLiveDot.setVisible(false);
+    pipTopCard.add(pipLiveDot, BorderLayout.WEST);
+    pipTopCard.add(pipTitleLabel, BorderLayout.CENTER);
+    installPipDrag(pipTopCard);
+    installPipDrag(pipTitleLabel);
+    pipTopCard.setVisible(false);
+
+    pipTopRightCard.setBackground(Theme.BG);
+    pipTopRightCard.setBorder(Theme.pad(4, 6, 4, 6));
+    pipSizeBtn.setFont(Theme.font(Font.BOLD, 11f));
+    pipSizeBtn.setToolTipText("Cycle PiP size (S / M / L)");
+    pipSizeBtn.addActionListener(e -> cyclePipSize());
+    pipRestoreTopBtn.addActionListener(e -> setPip(false));
+    pipCloseTopBtn.addActionListener(e -> goBack());
+    pipTopRightCard.add(nf(pipSizeBtn));
+    pipTopRightCard.add(nf(pipRestoreTopBtn));
+    pipTopRightCard.add(nf(pipCloseTopBtn));
+    pipTopRightCard.setVisible(false);
+
+    pipBottomCard.setBackground(Theme.BG);
+    pipBottomCard.setBorder(floating ? Theme.pad(6, 10, 7, 10) : Theme.pad(6, 12, 8, 12));
+    pipBottomCard.add(pipSeekBar, BorderLayout.NORTH);
+
+    pipPlayBtn.setActive(true);
+    pipPlayBtn.addActionListener(e -> togglePause());
+    pipMuteBtn.addActionListener(e -> toggleMute());
+    pipBackBtn.addActionListener(e -> seekRelative(-10));
+    pipFwdBtn.addActionListener(e -> seekRelative(10));
+    pipCornerBtn.addActionListener(e -> cyclePipCorner());
+    pipExitBtn.setActive(true);
+    pipExitBtn.addActionListener(e -> setPip(false));
+
+    pipTimeLabel.setFont(Theme.font(Font.BOLD, 11.5f));
+    pipTimeLabel.setForeground(Theme.TEXT_MUTED);
+    pipTimeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    pipTimeLabel.setToolTipText("Show elapsed / remaining time");
+    pipTimeLabel.addMouseListener(new MouseAdapter() {
+      @Override public void mouseClicked(MouseEvent e) {
+        if (fileLoaded && !(duration > 0)) jumpToLive();
+        else {
+          showRemaining = !showRemaining;
+          refreshAll();
+        }
+      }
+    });
+
+    JPanel pipLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+    pipLeft.setOpaque(false);
+    pipLeft.add(nf(pipMuteBtn));
+    pipLeft.add(pipTimeLabel);
+
+    JPanel pipCenter = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+    pipCenter.setOpaque(false);
+    pipCenter.add(nf(pipBackBtn));
+    pipCenter.add(nf(pipPlayBtn));
+    pipCenter.add(nf(pipFwdBtn));
+
+    JPanel pipRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+    pipRight.setOpaque(false);
+    pipRight.add(nf(pipCornerBtn));
+    pipRight.add(nf(pipExitBtn));
+
+    JPanel pipRow = new JPanel(new BorderLayout(4, 0));
+    pipRow.setOpaque(false);
+    pipRow.add(center(pipLeft), BorderLayout.WEST);
+    pipRow.add(center(pipCenter), BorderLayout.CENTER);
+    pipRow.add(center(pipRight), BorderLayout.EAST);
+    pipBottomCard.add(pipRow, BorderLayout.CENTER);
+    pipBottomCard.setVisible(false);
+  }
+
+  /** Allows dragging the PiP window from any compact header element, with magnetic corner snap on release. */
+  private void installPipDrag(Component c) {
+    MouseAdapter drag = new MouseAdapter() {
+      @Override public void mousePressed(MouseEvent e) {
+        if (!pipMode || !SwingUtilities.isLeftMouseButton(e)) return;
+        pipDragStartScreen = e.getLocationOnScreen();
+        pipDragStartWin = frame.getLocation();
+        pipDragging = false;
+      }
+      @Override public void mouseDragged(MouseEvent e) {
+        if (!pipMode || pipDragStartScreen == null || pipDragStartWin == null) return;
+        Point now = e.getLocationOnScreen();
+        int dx = now.x - pipDragStartScreen.x;
+        int dy = now.y - pipDragStartScreen.y;
+        if (pipDragging || Math.abs(dx) + Math.abs(dy) >= 3) {
+          pipDragging = true;
+          frame.setLocation(pipDragStartWin.x + dx, pipDragStartWin.y + dy);
+        }
+      }
+      @Override public void mouseReleased(MouseEvent e) {
+        if (!pipMode || pipDragStartScreen == null) return;
+        boolean moved = pipDragging;
+        pipDragStartScreen = null;
+        pipDragStartWin = null;
+        pipDragging = false;
+        if (moved) finishPipDrag();
+      }
+      @Override public void mouseClicked(MouseEvent e) {
+        if (pipMode && e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) setPip(false);
+      }
+    };
+    c.addMouseListener(drag);
+    c.addMouseMotionListener(drag);
+  }
+
+  private void finishPipDrag() {
+    GraphicsConfiguration gc = frame.getGraphicsConfiguration() != null
+        ? frame.getGraphicsConfiguration()
+        : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
+    Rectangle screen = gc.getBounds();
+    Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+    Rectangle snapped = PipGeometry.clampAndSnap(frame.getBounds(), screen, ins, PipGeometry.MARGIN, PipGeometry.SNAP_THRESHOLD);
+    frame.setBounds(snapped);
+    pipCorner = PipGeometry.nearestCorner(snapped, screen, ins);
+    pipWidth = snapped.width;
+    savePipPrefs();
+    SwingUtilities.invokeLater(this::syncChrome);
+  }
+
+  private void cyclePipSize() {
+    if (!pipMode) return;
+    GraphicsConfiguration gc = frame.getGraphicsConfiguration() != null
+        ? frame.getGraphicsConfiguration()
+        : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
+    Rectangle screen = gc.getBounds();
+    Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+    Rectangle usable = PipGeometry.usable(screen, ins);
+    pipCorner = PipGeometry.nearestCorner(frame.getBounds(), screen, ins);
+    pipWidth = PipGeometry.nextSizePreset(frame.getWidth(), usable.width);
+    applyPipBounds();
+    savePipPrefs();
+    osd("PiP " + PipGeometry.sizeLabel(pipWidth));
+  }
+
+  private void setPipSizePreset(int width) {
+    pipWidth = width;
+    if (pipMode) {
+      applyPipBounds();
+      savePipPrefs();
+    }
+  }
+
+  private void cyclePipCorner() {
+    if (!pipMode) return;
+    pipCorner = pipCorner.next();
+    applyPipBounds();
+    savePipPrefs();
+  }
+
+  private void setPipCorner(PipGeometry.Corner corner) {
+    pipCorner = corner;
+    if (pipMode) {
+      applyPipBounds();
+      savePipPrefs();
+    }
+  }
+
+  private void applyPipBounds() {
+    GraphicsConfiguration gc = frame.getGraphicsConfiguration() != null
+        ? frame.getGraphicsConfiguration()
+        : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
+    Rectangle screen = gc.getBounds();
+    Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+    Rectangle r = PipGeometry.boundsFor(screen, ins, pipWidth, PipGeometry.aspectOf(videoParams), pipCorner, PipGeometry.MARGIN);
+    frame.setExtendedState(Frame.NORMAL);
+    frame.setBounds(r);
+    pipSizeBtn.setText(PipGeometry.sizeLabel(r.width));
+    SwingUtilities.invokeLater(this::syncChrome);
+  }
+
+  private void savePipPrefs() {
+    if (prefs == null) return;
+    prefs.setProperty("player.pip.corner", pipCorner.code);
+    prefs.setProperty("player.pip.width", Integer.toString(Math.max(PipGeometry.MIN_WIDTH, pipWidth)));
   }
 
   /** Centered cosmic buffering card (mid-playback) + full-stage Cosmic Opening Animation (initial open). */
@@ -4035,16 +4288,35 @@ final class PlayerOverlay extends JPanel {
   // =====================================================================================
 
   private void refreshAll() {
-    playBtn.setKind(eof ? Theme.Icon.REPLAY : paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE);
-    muteBtn.setGlyph(muted || volume <= 0 ? Glyph.MUTED : Glyph.VOLUME);
+    Theme.Icon playIcon = eof ? Theme.Icon.REPLAY : paused ? Theme.Icon.PLAY : Theme.Icon.PAUSE;
+    playBtn.setKind(playIcon);
+    pipPlayBtn.setKind(playIcon);
+    Glyph volGlyph = muted || volume <= 0 ? Glyph.MUTED : Glyph.VOLUME;
+    muteBtn.setGlyph(volGlyph);
+    pipMuteBtn.setGlyph(volGlyph);
     speedChipBtn.setText(speedText(speed));
     vlcBadge.setVisible(mpv != null && mpv.isVlc());
     volumeBar.repaint();
     seekBar.repaint();
+    pipSeekBar.repaint();
 
     boolean live = fileLoaded && !(duration > 0);
-    double cur = seekBar.dragging ? seekBar.dragValue : pos;
+    double cur = seekBar.dragging ? seekBar.dragValue : pipSeekBar.dragging ? pipSeekBar.dragValue : pos;
     elapsedLabel.setText(fileLoaded ? fmt(cur) : "0:00");
+    pipLiveDot.setVisible(live);
+    pipSeekBar.setVisible(!live);
+    if (live) {
+      pipTimeLabel.setText("\u25CF LIVE");
+      pipTimeLabel.setForeground(Theme.DANGER);
+    } else if (!(duration > 0)) {
+      pipTimeLabel.setText(fileLoaded ? fmt(cur) : "0:00");
+      pipTimeLabel.setForeground(Theme.TEXT_MUTED);
+    } else {
+      pipTimeLabel.setText(showRemaining
+          ? "-" + fmt(Math.max(0, duration - (Double.isNaN(cur) ? 0 : cur)))
+          : fmt(cur));
+      pipTimeLabel.setForeground(Theme.TEXT_MUTED);
+    }
     // Per-pixel translucent chrome on X11 (KWin/XWayland) can lose everything outside a small dirty rect when only
     // one label (the 1 Hz clock) repaints. Repainting the whole layer here merges with those small repaints in the
     // same paint pass. (A custom global RepaintManager did this before, but it stopped translucent cards painting.)
@@ -4425,7 +4697,13 @@ final class PlayerOverlay extends JPanel {
     items.add(new Object[]{"Forward 10 s", "\u2192", (Runnable) () -> seekRelative(10)});
     items.add(null);
     items.add(new Object[]{fullscreen ? "Exit fullscreen" : "Fullscreen", "F", (Runnable) () -> setFullscreen(!fullscreen)});
-    items.add(new Object[]{pipMode ? "Exit picture-in-picture" : "Picture-in-picture", "P", (Runnable) () -> setPip(!pipMode)});
+    items.add(new Object[]{pipMode ? "Return to full player" : "Picture-in-picture", "P", (Runnable) () -> setPip(!pipMode)});
+    if (pipMode) {
+      items.add(new Object[]{"PiP size: Small", "", (Runnable) () -> setPipSizePreset(PipGeometry.SIZE_SMALL)});
+      items.add(new Object[]{"PiP size: Medium", "", (Runnable) () -> setPipSizePreset(PipGeometry.SIZE_MEDIUM)});
+      items.add(new Object[]{"PiP size: Large", "", (Runnable) () -> setPipSizePreset(PipGeometry.SIZE_LARGE)});
+      items.add(new Object[]{"Move to " + pipCorner.next().label.toLowerCase(Locale.ROOT), "", (Runnable) this::cyclePipCorner});
+    }
     items.add(null);
     items.add(new Object[]{"Subtitles & audio\u2026", "T", (Runnable) () -> toggleSide("tracks")});
     if (canChangeHdr()) items.add(new Object[]{hdrLabel(hdrPolicyOf(prefs)), "", (Runnable) () -> showHdrMenu(at, null)});
@@ -4670,7 +4948,8 @@ final class PlayerOverlay extends JPanel {
     bind(im, am, "T", "tracks", () -> toggleSide("tracks"));
     bind(im, am, "ESCAPE", "escape", () -> {
       boolean escFullscreen = !"false".equalsIgnoreCase(prefs.getProperty("player.escExitFullscreen", "true"));
-      if (fullscreen && escFullscreen) setFullscreen(false);
+      if (pipMode) setPip(false);
+      else if (fullscreen && escFullscreen) setFullscreen(false);
       else goBack();
     });
     bind(im, am, "BACK_SPACE", "back", this::goBack);
@@ -4721,19 +5000,25 @@ final class PlayerOverlay extends JPanel {
     requestFocusInWindow();
   }
 
-  /** Toggles floating always-on-top Picture-in-Picture mini-player mode (restores previous bounds on exit). */
+  /** Toggles floating always-on-top Picture-in-Picture mini-player mode (compact HUD, corner snap, aspect fit). */
   private void setPip(boolean on) {
     if (on == pipMode) return;
     if (on && fullscreen) setFullscreen(false);
+    closePlayerMenu();
     pipMode = on;
     if (on && sidePanel.isVisible()) toggleSide(sideView);
 
-    // Native Wayland / separate mpv window mode: toggle ontop + compact floating window via IPC.
+    // Native Wayland / separate mpv window mode: toggle ontop + borderless compact floating window via IPC.
     if (!embedded && waylandPlacer == null && mpv != null && !mpv.isVlc()) {
       mpv.setProperty("ontop", on);
       mpv.setProperty("border", !on);
-      if (on) mpv.setProperty("window-scale", 0.35);
-      else mpv.setProperty("window-scale", 1.0);
+      mpv.setProperty("keepaspect-window", true);
+      if (on) {
+        mpv.setProperty("window-scale", 0.35);
+        mpv.setPropertyString("geometry", "-24-24");
+      } else {
+        mpv.setProperty("window-scale", 1.0);
+      }
       pipBtn.setActive(on);
       pipBtn.setToolTipText(on ? "Exit Picture-in-Picture (P)" : "Picture-in-Picture (P)");
       return;
@@ -4742,20 +5027,30 @@ final class PlayerOverlay extends JPanel {
     if (on) {
       prePipBounds = frame.getBounds();
       prePipState = frame.getExtendedState();
-      GraphicsConfiguration gc = frame.getGraphicsConfiguration() != null
-          ? frame.getGraphicsConfiguration()
-          : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
-      Rectangle screen = gc.getBounds();
-      Insets ins = Toolkit.getDefaultToolkit().getScreenInsets(gc);
-      int pipW = Math.min(520, Math.max(400, (int) (screen.width * 0.28)));
-      int pipH = (int) Math.round(pipW * 9.0 / 16.0);
-      int x = screen.x + screen.width - ins.right - pipW - 24;
-      int y = screen.y + screen.height - ins.bottom - pipH - 24;
-      frame.setExtendedState(Frame.NORMAL);
-      frame.setBounds(x, y, pipW, pipH);
+      prePipMinSize = frame.getMinimumSize();
+      if (prefs != null) {
+        pipCorner = PipGeometry.Corner.fromCode(prefs.getProperty("player.pip.corner", "BR"));
+        pipWidth = PipGeometry.parseWidth(prefs.getProperty("player.pip.width"), PipGeometry.SIZE_MEDIUM);
+      }
+      pipTitleLabel.setText(Theme.plain(shownTitle()));
+      WindowDecorations.setPip(frame, true);
+      frame.setMinimumSize(new Dimension(PipGeometry.MIN_WIDTH, PipGeometry.MIN_HEIGHT));
+      applyPipBounds();
       frame.setAlwaysOnTop(true);
+      otherAppActive = false;
+      setChromeSuspended(false);
     } else {
+      if (frame.isShowing()) {
+        GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+        if (gc != null) {
+          pipCorner = PipGeometry.nearestCorner(frame.getBounds(), gc.getBounds(), Toolkit.getDefaultToolkit().getScreenInsets(gc));
+          pipWidth = Math.max(PipGeometry.MIN_WIDTH, frame.getWidth());
+          savePipPrefs();
+        }
+      }
       frame.setAlwaysOnTop(false);
+      WindowDecorations.setPip(frame, false);
+      if (prePipMinSize != null) frame.setMinimumSize(prePipMinSize);
       if ((prePipState & Frame.MAXIMIZED_BOTH) != 0) {
         frame.setExtendedState(prePipState);
       } else if (prePipBounds != null) {
@@ -4765,6 +5060,7 @@ final class PlayerOverlay extends JPanel {
     }
     pipBtn.setActive(on);
     pipBtn.setToolTipText(on ? "Exit Picture-in-Picture (P)" : "Picture-in-Picture (P)");
+    showChrome(true);
     SwingUtilities.invokeLater(this::syncChrome);
     activity();
     requestFocusInWindow();
@@ -4784,6 +5080,24 @@ final class PlayerOverlay extends JPanel {
       PointerInfo pi = MouseInfo.getPointerInfo();
       if (pi == null) return;
       Point p = pi.getLocation();
+      if (pipMode) {
+        // In PiP, hover reveals the compact controls even while the user is working in another application
+        // (without stealing keyboard focus), and hides cleanly once the pointer moves off the mini-player.
+        Rectangle bounds = frame.getBounds();
+        boolean inside = bounds.contains(p);
+        pipPointerInside = inside;
+        if (inside) {
+          if (chromeSuspended) setChromeSuspended(false);
+          Point prev = lastPolledPointer;
+          lastPolledPointer = p;
+          if (!chromeShown || prev == null || Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) >= 2) {
+            activity();
+          }
+        } else {
+          lastPolledPointer = p;
+        }
+        return;
+      }
       Point prev = lastPolledPointer;
       lastPolledPointer = p;
       if (prev == null) return;
@@ -4798,11 +5112,19 @@ final class PlayerOverlay extends JPanel {
     if (!chromeShown) showChrome(true);
   }
 
-  /** Hides the controls after 3 s without mouse/keyboard activity (floating: always; docked: in fullscreen). */
+  /** Hides the controls after 3 s without mouse/keyboard activity (PiP hides promptly when pointer leaves). */
   private void autoHideChrome() {
     reconcileChromeSuspended(false);
     if (!chromeShown) return;
-    if (!floating && !fullscreen) return;
+    if (!floating && !fullscreen && !pipMode) return;
+    if (pipMode) {
+      long timeout = pipPointerInside ? 2600 : 750;
+      boolean idle = System.currentTimeMillis() - lastActivity > timeout;
+      boolean keep = paused || eof || !fileLoaded || pipSeekBar.dragging || pipDragging
+          || (!embedded && waylandPlacer == null) || pointerOverChrome();
+      if (idle && !keep) showChrome(false);
+      return;
+    }
     boolean idle = System.currentTimeMillis() - lastActivity > 3000;
     boolean keep = paused || eof || !fileLoaded || seekBar.dragging || sidePanel.isVisible() || (!embedded && waylandPlacer == null)
         || upNextShown || pointerOverChrome();
@@ -4812,23 +5134,44 @@ final class PlayerOverlay extends JPanel {
   private void showChrome(boolean show) {
     chromeShown = show;
     if (floating) {
-      topLeft.setVisible(show);
-      controlsBar.setVisible(show);
+      if (pipMode) {
+        topLeft.setVisible(false);
+        controlsBar.setVisible(false);
+        ratingCard.setVisible(false);
+        upNextBar.setVisible(false);
+        skipBar.setVisible(false);
+        pipTopCard.setVisible(show);
+        pipTopRightCard.setVisible(show);
+        pipBottomCard.setVisible(show);
+      } else {
+        pipTopCard.setVisible(false);
+        pipTopRightCard.setVisible(false);
+        pipBottomCard.setVisible(false);
+        topLeft.setVisible(show);
+        controlsBar.setVisible(show);
+      }
       chromeLayer.relayout();
     } else {
-      controlsBar.setVisible(show);
-      topBar.setVisible(show);
+      if (pipMode) {
+        topBar.setVisible(false);
+        controlsBar.setVisible(false);
+        pipBottomCard.setVisible(show);
+      } else {
+        pipBottomCard.setVisible(false);
+        controlsBar.setVisible(show);
+        topBar.setVisible(show);
+      }
       revalidate();
       repaint();
     }
-    Cursor c = show ? Cursor.getDefaultCursor() : blankCursor();
+    Cursor c = (show || pipMode) ? Cursor.getDefaultCursor() : blankCursor();
     videoCanvas.setCursor(c);
     setCursor(c);
     if (argbUnshaped) chromeLayer.setCursor(c); // the unshaped controls window lies over the whole video
     // The pointer usually rests on the embedded mpv window here, where AWT doesn't apply cursor changes itself.
     if (embedded) EmbeddedMpv.applyCursorNow(videoCanvas, c);
     if (embedded && mpv != null && !mpv.isVlc()) {
-      mpv.setPropertyString("cursor-autohide", show ? "no" : "always");
+      mpv.setPropertyString("cursor-autohide", (show || pipMode) ? "no" : "always");
     }
     liftSubtitles();
   }
@@ -4871,7 +5214,10 @@ final class PlayerOverlay extends JPanel {
     int covered = 0;
     try {
       int videoTop = videoCanvas.getLocationOnScreen().y;
-      for (JComponent c : new JComponent[]{topLeft, ratingCard}) {
+      JComponent[] tops = pipMode
+          ? new JComponent[]{pipTopCard, pipTopRightCard}
+          : new JComponent[]{topLeft, ratingCard};
+      for (JComponent c : tops) {
         if (c != null && c.isShowing()) covered = Math.max(covered, c.getLocationOnScreen().y + c.getHeight() - videoTop);
       }
     } catch (java.awt.IllegalComponentStateException e) {
@@ -4883,12 +5229,13 @@ final class PlayerOverlay extends JPanel {
   /** How many pixels of the video's bottom the controls bar covers on screen (0: none, or not showing). */
   private int coveredBottom() {
     try {
-      if (!controlsBar.isShowing() || !videoCanvas.isShowing()) return 0;
-      Point b = controlsBar.getLocationOnScreen();
+      JComponent bar = pipMode ? pipBottomCard : controlsBar;
+      if (!bar.isShowing() || !videoCanvas.isShowing()) return 0;
+      Point b = bar.getLocationOnScreen();
       Point v = videoCanvas.getLocationOnScreen();
-      int barTop = b.y, barBottom = b.y + controlsBar.getHeight();
+      int barTop = b.y, barBottom = b.y + bar.getHeight();
       int videoBottom = v.y + videoCanvas.getHeight();
-      boolean overlapsX = b.x < v.x + videoCanvas.getWidth() && v.x < b.x + controlsBar.getWidth();
+      boolean overlapsX = b.x < v.x + videoCanvas.getWidth() && v.x < b.x + bar.getWidth();
       if (!overlapsX || barTop >= videoBottom || barBottom <= v.y) return 0;
       return videoBottom - barTop;
     } catch (java.awt.IllegalComponentStateException e) {
@@ -5009,6 +5356,9 @@ final class PlayerOverlay extends JPanel {
       @Override public void windowIconified(java.awt.event.WindowEvent e) { setChromeSuspended(true); }
       @Override public void windowDeactivated(java.awt.event.WindowEvent e) {
         // Keep it while one of our own windows (dialogs, menus) takes over; hide it for other apps.
+        // In PiP (always on top), the user works in another app and hovers the mini-player to control it:
+        // keep the chrome window alive and let autoHideChrome() fade it out when the pointer leaves.
+        if (pipMode) return;
         Window to = e.getOppositeWindow();
         boolean ours = false;
         for (Window o = to; o != null; o = o.getOwner()) if (o == frame) ours = true;
@@ -5774,6 +6124,49 @@ final class PlayerOverlay extends JPanel {
       int w = getWidth();
       int h = getHeight();
       if (w <= 0 || h <= 0) return;
+      if (pipMode) {
+        if (topLeft.isVisible()) topLeft.setVisible(false);
+        if (controlsBar.isVisible()) controlsBar.setVisible(false);
+        if (ratingCard.isVisible()) ratingCard.setVisible(false);
+        if (upNextBar.isVisible()) upNextBar.setVisible(false);
+        if (skipBar.isVisible()) skipBar.setVisible(false);
+        String sz = PipGeometry.sizeLabel(w);
+        if (!sz.equals(pipSizeBtn.getText())) pipSizeBtn.setText(sz);
+        int m = 8;
+        Dimension tr = pipTopRightCard.getPreferredSize();
+        int trW = Math.min(tr.width, Math.max(80, w - 2 * m));
+        int trH = tr.height;
+        pipTopRightCard.setBounds(w - m - trW, m, trW, trH);
+
+        Dimension tl = pipTopCard.getPreferredSize();
+        int tlMax = Math.max(0, w - 3 * m - trW);
+        if (tlMax >= 72) {
+          pipTopCard.setBounds(m, m, Math.min(tl.width, tlMax), Math.max(tl.height, trH));
+        } else {
+          pipTopCard.setBounds(m, m, 0, 0);
+        }
+
+        int bw = Math.max(180, w - 2 * m);
+        pipBottomCard.setSize(bw, Math.max(1, pipBottomCard.getHeight()));
+        pipBottomCard.doLayout();
+        int bh = pipBottomCard.getPreferredSize().height;
+        pipBottomCard.setBounds(m, Math.max(m, h - m - bh), bw, bh);
+
+        if (openingStage != null && openingStage.isVisible()) {
+          openingStage.setBounds(0, 0, w, h);
+        }
+        if (loadingCard.isVisible()) {
+          Dimension d = loadingCard.getPreferredSize();
+          int cw = Math.min(d.width, bw);
+          loadingCard.setBounds(m + (bw - cw) / 2, Math.max(m, (h - d.height) / 2), cw, d.height);
+        }
+        for (Component c : getComponents()) if (c.isVisible()) c.validate();
+        if (!shaping) {
+          shaping = true;
+          try { applyShape(); } finally { shaping = false; }
+        }
+        return;
+      }
       int m = w < 760 ? 10 : 16;
       boolean side = sidePanel.isVisible();
       int sideW = side ? Math.min(SIDE_WIDTH, w - 2 * m) : 0;
@@ -6364,7 +6757,90 @@ final class PlayerOverlay extends JPanel {
     }
   }
 
-  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA, BACK10, FWD10, PIP, CAST }
+  /** Compact interactive scrub bar for Picture-in-Picture mode (slim pill track + buffered + hover time). */
+  private final class MiniSeekBar extends JComponent {
+    boolean dragging;
+    double dragValue;
+    private int hoverX = -1;
+
+    MiniSeekBar() {
+      setOpaque(false);
+      setPreferredSize(Theme.dim(240, 16));
+      setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+      MouseAdapter ma = new MouseAdapter() {
+        @Override public void mousePressed(MouseEvent e) {
+          if (!canSeek()) return;
+          dragging = true;
+          dragValue = valueAt(e.getX());
+          refreshAll();
+        }
+        @Override public void mouseDragged(MouseEvent e) {
+          activity();
+          hoverX = e.getX();
+          if (!dragging) return;
+          dragValue = valueAt(e.getX());
+          refreshAll();
+        }
+        @Override public void mouseReleased(MouseEvent e) {
+          if (!dragging) return;
+          dragging = false;
+          dragValue = valueAt(e.getX());
+          pos = dragValue;
+          seekTo(dragValue);
+          refreshAll();
+          requestFocusInWindowOfPlayer();
+        }
+        @Override public void mouseMoved(MouseEvent e) { hoverX = e.getX(); activity(); repaint(); }
+        @Override public void mouseExited(MouseEvent e) { hoverX = -1; repaint(); }
+      };
+      addMouseListener(ma);
+      addMouseMotionListener(ma);
+    }
+
+    private boolean canSeek() { return duration > 0 && (seekable || !fileLoaded); }
+
+    private double valueAt(int x) {
+      int pad = 4;
+      double r = Math.max(0, Math.min(1, (x - pad) / (double) Math.max(1, getWidth() - 2 * pad)));
+      return r * (duration > 0 ? duration : 0);
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      Theme.enableAA(g2);
+      int pad = 4;
+      int w = Math.max(1, getWidth() - 2 * pad);
+      boolean hot = hoverX >= 0 || dragging;
+      int th = hot ? 6 : 3;
+      int cy = getHeight() / 2;
+      int y = cy - th / 2;
+      g2.setColor(Theme.alpha(Theme.TEXT, 38));
+      g2.fill(new RoundRectangle2D.Float(pad, y, w, th, th, th));
+      if (duration > 0) {
+        double cur = dragging ? dragValue : (Double.isNaN(pos) ? 0 : pos);
+        if (cacheAhead > 0 && !Double.isNaN(pos)) {
+          int bx = pad + (int) (w * Math.min(1, pos / duration));
+          int bw = Math.max(0, (int) (w * Math.min(1, (pos + cacheAhead) / duration)) - (bx - pad));
+          g2.setColor(Theme.alpha(Theme.TEXT, 64));
+          g2.fill(new RoundRectangle2D.Float(bx, y, Math.min(bw, pad + w - bx), th, th, th));
+        }
+        int fw = (int) Math.round(w * Math.max(0, Math.min(1, cur / duration)));
+        if (fw > 0) {
+          g2.setColor(Theme.GOLD);
+          g2.fill(new RoundRectangle2D.Float(pad, y, fw, th, th, th));
+        }
+        if (hot) {
+          int kx = pad + fw;
+          int kr = 5;
+          g2.setColor(Color.WHITE);
+          g2.fillOval(kx - kr, cy - kr, kr * 2, kr * 2);
+        }
+      }
+      g2.dispose();
+    }
+  }
+
+  private enum Glyph { VOLUME, MUTED, SUBTITLES, CAMERA, BACK10, FWD10, PIP, PIP_EXIT, PIP_CORNER, CLOSE, CAST }
 
   /** Circle button with glyphs Theme.Icon doesn't have (speaker, CC, camera, PiP). */
   private static final class GlyphButton extends JButton {
@@ -6476,6 +6952,32 @@ final class PlayerOverlay extends JPanel {
         case PIP -> {
           g2.draw(new RoundRectangle2D.Double(x, y + s * 0.14, s, s * 0.72, s * 0.18, s * 0.18));
           g2.fill(new RoundRectangle2D.Double(x + s * 0.48, y + s * 0.48, s * 0.42, s * 0.30, s * 0.10, s * 0.10));
+        }
+        case PIP_EXIT -> {
+          // Outer screen with an outward top-left expand arrow returning from the mini-player.
+          g2.draw(new RoundRectangle2D.Double(x, y + s * 0.14, s, s * 0.72, s * 0.18, s * 0.18));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.68, y + s * 0.66, x + s * 0.30, y + s * 0.34));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.30, y + s * 0.34, x + s * 0.56, y + s * 0.34));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.30, y + s * 0.34, x + s * 0.30, y + s * 0.58));
+        }
+        case PIP_CORNER -> {
+          // Four corner brackets representing magnetic corner snapping.
+          double len = s * 0.26;
+          // Top-left
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.08, y + s * 0.14 + len, x + s * 0.08, y + s * 0.14));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.08, y + s * 0.14, x + s * 0.08 + len, y + s * 0.14));
+          // Top-right
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.92 - len, y + s * 0.14, x + s * 0.92, y + s * 0.14));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.92, y + s * 0.14, x + s * 0.92, y + s * 0.14 + len));
+          // Bottom-left
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.08, y + s * 0.86 - len, x + s * 0.08, y + s * 0.86));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.08, y + s * 0.86, x + s * 0.08 + len, y + s * 0.86));
+          // Bottom-right (highlighted solid dot to indicate active corner snap)
+          g2.fill(new java.awt.geom.RoundRectangle2D.Double(x + s * 0.56, y + s * 0.56, s * 0.34, s * 0.28, s * 0.08, s * 0.08));
+        }
+        case CLOSE -> {
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.16, y + s * 0.16, x + s * 0.84, y + s * 0.84));
+          g2.draw(new java.awt.geom.Line2D.Double(x + s * 0.84, y + s * 0.16, x + s * 0.16, y + s * 0.84));
         }
         case CAST -> {
           // Screen outline open at the bottom-left, with the cast "signal" arcs in that corner.

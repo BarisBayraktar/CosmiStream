@@ -210,6 +210,15 @@ Las versiones más recientes; [todas las versiones](https://codefloe.com/BarisBa
 sus notas completas. Las aplicaciones de escritorio, Android y Android TV muestran **Novedades** antes de instalar
 una actualización, con las notas de todas las versiones desde la tuya (como máximo, las 10 últimas).
 
+**0.7.10**
+
+- Picture-in-Picture rediseñado en PC, Android y YouTube (±10 s, ajuste a esquinas, cambio de canal y relación de aspecto real)
+- Fondos de la aplicación en PC (Ajustes → Temas): Noche estrellada, Nebulosa cósmica, Aurora boreal, Constelaciones, Brillo de cine e imagen personalizada
+- Logotipos reales de complementos y diálogo «Añadir complemento» rediseñado con vista previa en vivo
+- Vista previa de tráilers al pasar el cursor ahora con sonido, indicador de carga y en «Seguir viendo»
+- Interruptor «Recibir notificaciones de nuevos episodios» en series en los 13 idiomas
+- Corregido el temblor del Calendario y rediseñado el menú de exportación a Google Calendar y `.ics`
+
 **0.7.9**
 
 - El Calendario ya está también en móviles y TV: los episodios de las series que sigues, mes a mes

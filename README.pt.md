@@ -210,6 +210,15 @@ As versões mais recentes; [todas as versões](https://codefloe.com/BarisBayrakt
 completas. As aplicações de desktop, Android e Android TV mostram as **Novidades** antes de instalar uma
 atualização, com as notas de cada versão desde a sua (no máximo, as 10 últimas).
 
+**0.7.10**
+
+- Picture-in-Picture redesenhado no PC, Android e YouTube (±10 s, encaixe nos cantos, troca de canal e proporção real)
+- Planos de fundo no PC (Configurações → Temas): Noite estrelada, Nebulosa cósmica, Aurora boreal, Constelações, Brilho de cinema e imagem personalizada
+- Logotipos reais de complementos e janela «Adicionar complemento» redesenhada com prévia ao vivo
+- Prévia de trailers ao passar o mouse agora com som, indicador de carregamento e em «Continuar assistindo»
+- Botão «Receber notificações de novos episódios» nas páginas de séries em todos os 13 idiomas
+- Corrigida a trepidação do Calendário e redesenhado o menu de exportação Google Agenda / `.ics`
+
 **0.7.9**
 
 - O Calendário agora também está em celulares e TVs: os episódios das séries que você segue, mês a mês

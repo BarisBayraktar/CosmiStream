@@ -401,3 +401,4 @@ Optional. Create an API app at trakt.tv/oauth/applications with the redirect URI
 Active ({0})	Actif ({0})
 Webhook active · {0}…	Webhook actif · {0}…
 Embedded ({0})	Intégrés ({0})
+Notifications muted for {0}	Notifications désactivées pour {0}

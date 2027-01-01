@@ -218,6 +218,15 @@ Najnowsze wersje; [wszystkie wydania](https://codefloe.com/BarisBayraktar/CosmiS
 Aplikacje na komputer, Androida i Android TV przed instalacją aktualizacji pokazują **Co nowego** z opisami
 wszystkich wersji od twojej (najwyżej 10 ostatnich).
 
+**0.7.10**
+
+- Odświeżony obraz w obrazie (PiP) na PC, Androidzie i YouTube (±10 s, przyciąganie do rogów, zmiana kanałów i właściwe proporcje)
+- Tła aplikacji PC (Ustawienia → Motywy): Gwiaździsta noc, Kosmiczna mgławica, Zorza polarna, Konstelacje, Kinowy blask i własny obraz
+- Prawdziwe logo dodatków i przeprojektowane okno dodawania dodatku z podglądem na żywo
+- Zwiastuny po najechaniu teraz z dźwiękiem, wskaźnikiem ładowania oraz na kartach „Oglądaj dalej”
+- Przełącznik „Otrzymuj powiadomienia o nowych odcinkach” na stronach seriali we wszystkich 13 językach
+- Naprawiono drgania Kalendarza i przeprojektowano menu eksportu do Kalendarza Google / `.ics`
+
 **0.7.9**
 
 - Kalendarz jest teraz także na telefonach i telewizorach: odcinki obserwowanych seriali, miesiąc po miesiącu

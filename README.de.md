@@ -217,6 +217,15 @@ Die neuesten Versionen; [alle Veröffentlichungen](https://codefloe.com/BarisBay
 enthalten die vollständigen Hinweise. Die Desktop-, Android- und Android-TV-Apps zeigen vor der Installation eines
 Updates **Neuigkeiten** mit den Hinweisen aller Versionen seit deiner (höchstens der letzten 10).
 
+**0.7.10**
+
+- Bild-in-Bild für Desktop, Android und YouTube neu gestaltet (±10 s, Ecken-Einrasten, Live-TV-Kanalwechsel, echtes Seitenverhältnis)
+- App-Hintergründe am PC (Einstellungen → Themes): Sternennacht, Kosmischer Nebel, Polarlicht, Sternbilder, Kino-Leuchten und eigenes Bild
+- Echte Add-on-Logos und neu gestalteter „Add-on hinzufügen“-Dialog mit Live-Vorschau
+- Hover-Trailer-Vorschau jetzt mit Ton, Ladeanzeige und auf „Weiterschauen“-Karten
+- Neuer Schalter „Benachrichtigungen für neue Folgen erhalten“ auf Serienseiten in allen 13 Sprachen
+- Kalender-Ruckeln behoben und Google Kalender / `.ics`-Exportmenü neu gestaltet
+
 **0.7.9**
 
 - Den Kalender gibt es jetzt auch auf Handys und Fernsehern: die Episoden deiner Serien, Monat für Monat

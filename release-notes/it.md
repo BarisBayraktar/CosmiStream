@@ -1,3 +1,15 @@
+0.7.10: Picture-in-Picture ridisegnato, sfondi PC, icone dei componenti e trailer al passaggio
+
+Desktop e Android
+- Picture-in-Picture ridisegnato: mini-interfaccia compatta con ±10 s, aggancio agli angoli e formati S/M/L su PC; pulsante rapido, ±10 s, cambio canale TV e proporzioni reali su Android e YouTube
+- Nuovo interruttore «Ricevi notifiche per i nuovi episodi» nelle pagine delle serie in tutte le 13 lingue
+- Risolto il tremolio del Calendario e ridisegnato il menu di esportazione verso Google Calendar e .ics
+
+Desktop
+- Sfondi dell’app in Impostazioni → Temi: Notte stellata, Nebulosa cosmica, Aurora boreale, Costellazioni, Bagliore cinema o immagine personalizzata con oscuramento
+- Loghi reali per i componenti aggiuntivi e finestra «Aggiungi componente» ridisegnata con anteprima live
+- Anteprime trailer al passaggio ora con audio, indicatore di caricamento e anche su «Continua a guardare»
+
 0.7.9: il Calendario ovunque, anche nel tuo
 
 Android, Android TV, PC, Samsung, LG

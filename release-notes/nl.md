@@ -1,3 +1,15 @@
+0.7.10: vernieuwde Picture-in-Picture, PC-achtergronden, add-on-iconen en hover-trailers
+
+Desktop en Android
+- Picture-in-Picture vernieuwd: compacte mini-HUD met ±10 s, hoek-snapping en S/M/L-formaten op PC; snelle knop, ±10 s, Live TV-zenderwissel en echte beeldverhouding op Android en YouTube
+- Nieuwe schakelaar „Meldingen ontvangen voor nieuwe afleveringen“ op seriepagina’s in alle 13 talen
+- Trillen in de Kalender verholpen en het exportmenu voor Google Agenda en .ics opnieuw ontworpen
+
+Desktop
+- App-achtergronden in Instellingen → Thema’s: Sterrennacht, Kosmische nevel, Noorderlicht, Sterrenbeelden, Bioscoopgloed of eigen afbeelding met dimmen
+- Echte add-on-logo’s in de lijst en vernieuwd „Add-on toevoegen“-venster met live voorbeeld
+- Hover-trailers nu met geluid, laadindicator en ook op „Verder kijken“-kaarten
+
 0.7.9: de Kalender overal, ook in je eigen agenda
 
 Android, Android TV, PC, Samsung, LG

@@ -2271,3 +2271,32 @@ Google Calendar	Google Takvim
 Add all upcoming episodes to your calendar	Yaklaşan tüm bölümleri takvimine ekle
 The calendar file couldn't be saved there.	Takvim dosyası oraya kaydedilemedi.
 In Google Calendar, import the file you just saved.	Google Takvim’de az önce kaydettiğin dosyayı içe aktar.
+Receive notifications for new episodes	Yeni bölümler için bildirim al
+Notifications off	Bildirimler kapalı
+Back 10 seconds	10 saniye geri
+Forward 10 seconds	10 saniye ileri
+Previous channel	Önceki kanal
+Next channel	Sonraki kanal
+App Background	Uygulama Arka Planı
+Theme Default	Tema Varsayılanı
+Starry Night	Yıldızlı Gece
+Cosmic Nebula	Kozmik Bulutsu
+Aurora Borealis	Kuzey Işıkları
+Constellations	Takımyıldızlar
+Cinema Glow	Sinema Işıltısı
+Custom Image	Özel Görsel
+Background Dimming	Arka Plan Karartma
+Upload Custom Image…	Özel Görsel Yükle…
+Reset to Default	Varsayılana Sıfırla
+Loading preview…	Önizleme yükleniyor…
+Return to full player	Tam oynatıcıya dön
+Install Add-on	Eklentiyi Yükle
+Fetching manifest…	Manifest alınıyor…
+Ready to install	Yüklemeye hazır
+Could not read manifest	Manifest okunamadı
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	Masaüstü uygulamasının arkasında gösterilir. Yıldızlı Gece, kozmik arka plan seç veya kendi görselini yükle.
+Install a Stremio add-on or CloudStream repository by link.	Bağlantı ile Stremio eklentisi veya CloudStream deposu yükle.
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	Yüklemeden önce önizlemek için Stremio manifest bağlantısını (https:// veya stremio://) yapıştır.
+Open in Google Calendar	Google Takvim’de aç
+Import into Google Calendar	Google Takvim’e aktar
+Save .ics	.ics olarak kaydet

@@ -80,6 +80,10 @@ class YouTubeActivity : AppCompatActivity() {
         private const val PREF_HISTORY = "yt_history"
         private const val PREF_CAPTIONS = "yt_captions_auto"
         private const val FEED_CACHE_MS = 15 * 60_000L
+        private const val ACTION_YT_PIP_TOGGLE = "app.cosmistream.android.action.YT_PIP_TOGGLE"
+        private const val ACTION_YT_PIP_BACK = "app.cosmistream.android.action.YT_PIP_BACK"
+        private const val ACTION_YT_PIP_FWD = "app.cosmistream.android.action.YT_PIP_FWD"
+        private const val ACTION_YT_PIP_NEXT = "app.cosmistream.android.action.YT_PIP_NEXT"
     }
 
     private val net = Executors.newFixedThreadPool(4, BgThreads.factory("cosmistream-yt-net"))
@@ -156,36 +160,150 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private var playerHudOverlay: View? = null
+    private var playerSkipOverlay: View? = null
+    private var playerToastOverlay: View? = null
+    private var ytPipReceiver: android.content.BroadcastReceiver? = null
 
     private fun inPipMode(): Boolean =
         android.os.Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode
 
     private fun canUsePip(): Boolean =
         android.os.Build.VERSION.SDK_INT >= 26 &&
+            !isTvDevice() &&
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun wantsYouTubeAutoPip(): Boolean {
+        val p = player ?: return false
+        return canUsePip() && p.fileLoaded && !p.paused && !p.eofReached && !audioOnlyMode
+    }
 
     private fun enterYouTubePip() {
         if (!canUsePip() || player == null) return
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            runCatching {
-                val b = android.app.PictureInPictureParams.Builder()
-                    .setAspectRatio(android.util.Rational(16, 9))
-                enterPictureInPictureMode(b.build())
+            runCatching { enterPictureInPictureMode(youTubePipParams()) }
+        }
+    }
+
+    private fun refreshYouTubePipParams() {
+        if (!canUsePip()) return
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            runCatching { setPictureInPictureParams(youTubePipParams()) }
+        }
+    }
+
+    @android.annotation.TargetApi(26)
+    private fun youTubePipParams(): android.app.PictureInPictureParams {
+        val p = player
+        val playing = p != null && p.fileLoaded && !p.paused && !p.eofReached
+        val b = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(youTubePipAspect())
+            .setActions(if (p != null) youTubePipActions(playing) else emptyList())
+        playerBox?.let { box ->
+            val rect = android.graphics.Rect()
+            if (box.isAttachedToWindow && box.getGlobalVisibleRect(rect) && !rect.isEmpty) {
+                b.setSourceRectHint(rect)
             }
         }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            b.setSeamlessResizeEnabled(false)
+            b.setAutoEnterEnabled(wantsYouTubeAutoPip())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            nowItem?.title?.takeIf { it.isNotBlank() }?.let { b.setTitle(it) }
+            nowItem?.uploader?.takeIf { it.isNotBlank() }?.let { b.setSubtitle(it) }
+        }
+        return b.build()
+    }
+
+    private fun youTubePipAspect(): android.util.Rational {
+        val tracks = player?.tracks.orEmpty()
+        val v = tracks.firstOrNull { it.type == "video" && it.selected } ?: tracks.firstOrNull { it.type == "video" }
+        val w = v?.width ?: 0
+        val h = v?.height ?: 0
+        if (w <= 0 || h <= 0) return android.util.Rational(16, 9)
+        val r = w.toDouble() / h
+        return when {
+            r > 2.38 -> android.util.Rational(238, 100)
+            r < 0.42 -> android.util.Rational(100, 238)
+            else -> android.util.Rational(w, h)
+        }
+    }
+
+    @android.annotation.TargetApi(26)
+    private fun youTubePipActions(playing: Boolean): List<android.app.RemoteAction> {
+        ensureYouTubePipReceiver()
+        fun action(reqCode: Int, actionName: String, iconRes: Int, title: String): android.app.RemoteAction {
+            val intent = Intent(actionName).setPackage(packageName)
+            val pi = android.app.PendingIntent.getBroadcast(
+                this, reqCode, intent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val icon = android.graphics.drawable.Icon.createWithResource(this, iconRes)
+            val label = tr(title)
+            return android.app.RemoteAction(icon, label, label, pi)
+        }
+        val playPause = action(
+            7401, ACTION_YT_PIP_TOGGLE,
+            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+            if (playing) "Pause" else "Play"
+        )
+        val right = if (nextItem() != null) {
+            action(7404, ACTION_YT_PIP_NEXT, R.drawable.ic_skip_next, "Next video")
+        } else {
+            action(7403, ACTION_YT_PIP_FWD, R.drawable.ic_forward10, "Forward 10 seconds")
+        }
+        return listOf(
+            action(7402, ACTION_YT_PIP_BACK, R.drawable.ic_replay10, "Back 10 seconds"),
+            playPause,
+            right
+        )
+    }
+
+    private fun ensureYouTubePipReceiver() {
+        if (ytPipReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                val p = player ?: return
+                when (intent?.action) {
+                    ACTION_YT_PIP_TOGGLE -> {
+                        if (p.eofReached) { p.seekTo(0L); p.play() } else p.togglePause()
+                    }
+                    ACTION_YT_PIP_BACK -> p.seekBy(-10_000L)
+                    ACTION_YT_PIP_FWD -> p.seekBy(10_000L)
+                    ACTION_YT_PIP_NEXT -> playNext()
+                    else -> return
+                }
+                refreshYouTubePipParams()
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(ACTION_YT_PIP_TOGGLE)
+            addAction(ACTION_YT_PIP_BACK)
+            addAction(ACTION_YT_PIP_FWD)
+            addAction(ACTION_YT_PIP_NEXT)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, r, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ytPipReceiver = r
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        val p = player ?: return
-        if (p.fileLoaded && !p.paused && canUsePip()) {
+        if (android.os.Build.VERSION.SDK_INT in 26..30 && wantsYouTubeAutoPip()) {
             enterYouTubePip()
         }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        playerHudOverlay?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (isInPictureInPictureMode) {
+            playerHudOverlay?.visibility = View.GONE
+            playerSkipOverlay?.visibility = View.GONE
+            playerToastOverlay?.visibility = View.GONE
+        } else {
+            playerHudOverlay?.visibility = View.VISIBLE
+        }
         layoutPlayer()
         // Leaving PiP while stopped (CREATED) means the PiP window was closed, not expanded: stop playback.
         if (!isInPictureInPictureMode &&
@@ -230,6 +348,7 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ytPipReceiver?.let { r -> ytPipReceiver = null; runCatching { unregisterReceiver(r) } }
         releaseVideo()
         images.cancelTree(rootContainer)
         net.shutdownNow()
@@ -1206,6 +1325,10 @@ class YouTubeActivity : AppCompatActivity() {
         player = null
         playerBox = null
         nowVideo = null
+        playerHudOverlay = null
+        playerSkipOverlay = null
+        playerToastOverlay = null
+        refreshYouTubePipParams()
         // The radio may own the media session now (it stops when YouTube takes it): leave its service alone.
         val radioOwns = YtPlaybackBridge.controller === RadioPlayer.bridge
         if (!radioOwns) YtPlaybackBridge.controller = null
@@ -1517,6 +1640,9 @@ class YouTubeActivity : AppCompatActivity() {
         player = p
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         box.addView(p.view, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        box.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (player === p && (l != ol || t != ot || r != or || b != ob)) refreshYouTubePipParams()
+        }
 
         audioOnlyMode = prefs.getBoolean("yt_audio_only", false)
         var audioOnly by ::audioOnlyMode
@@ -1526,6 +1652,7 @@ class YouTubeActivity : AppCompatActivity() {
         // language when on, or keep captions off (still listed in the subtitle picker) when off.
         var captionsPending = false
         onTracks = {
+            refreshYouTubePipParams()
             if (captionsPending && p.fileLoaded) {
                 captionsPending = false
                 val subs = p.tracks.filter { it.type == "sub" }
@@ -1649,12 +1776,14 @@ class YouTubeActivity : AppCompatActivity() {
             pop(this, TvPop.BUTTON)
         }
         box.addView(skipBtn, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(16), dp(90)) })
+        playerSkipOverlay = skipBtn
         val toast = text("", 13.5f, Color.WHITE, tfMedium).apply {
             background = rounded(Color.argb(220, 20, 20, 24), 999)
             setPadding(dp(16), dp(9), dp(16), dp(9))
             visibility = View.GONE
         }
         box.addView(toast, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.BOTTOM).apply { setMargins(dp(16), 0, 0, dp(90)) })
+        playerToastOverlay = toast
         var segments: List<SponsorBlock.Segment> = emptyList()
         val handled = HashSet<String>()
         var undo: SponsorBlock.Segment? = null
@@ -1779,6 +1908,7 @@ class YouTubeActivity : AppCompatActivity() {
                 val playing = p.fileLoaded && !p.paused && !p.eofReached
                 if (playing != lastPlaying) {
                     lastPlaying = playing
+                    refreshYouTubePipParams()
                     if (playing && prefs.getBoolean(PREF_BACKGROUND, true)) YtPlaybackService.start(this@YouTubeActivity)
                 }
                 if (p.eofReached && dur > 0 && !v.isLive) {
@@ -1790,7 +1920,11 @@ class YouTubeActivity : AppCompatActivity() {
         }
         tickRunnable = tick
         main.post(tick)
-        onState = { if (p.paused) showControls(false) }
+        onState = {
+            refreshYouTubePipParams()
+            if (p.paused && !inPipMode()) showControls(false)
+        }
+        refreshYouTubePipParams()
 
         YtPlaybackBridge.controller = object : YtPlaybackBridge.Controller {
             override val title get() = v.title

@@ -210,6 +210,15 @@ The newest versions; [all releases](https://codefloe.com/BarisBayraktar/CosmiStr
 The desktop, Android and Android TV apps show **What's new** before they install an update, with the notes of every
 version since yours (up to the last 10 releases).
 
+**0.7.10**
+
+- Redesigned Picture-in-Picture on Desktop (compact mini-HUD, ±10 s, corner snapping, S/M/L sizes) and Android / YouTube (top-bar PiP button, ±10 s, Live TV channel switching, aspect-ratio matching)
+- Desktop app backgrounds in Settings → Themes: Starry Night, Cosmic Nebula, Aurora Borealis, Constellations, Cinema Glow, and Custom Image with dimming slider
+- Real add-on logos in Add-ons and redesigned "Add addon" by link dialog with live manifest preview
+- Hover trailer previews now play with sound, a loading indicator, and also work on Continue Watching cards
+- "Receive notifications for new episodes" toggle on Series details across all 13 languages
+- Calendar jitter fixed, faster parallel loading, and redesigned Google Calendar / `.ics` export menu
+
 **0.7.9**
 
 - The Calendar is now on phones and TVs too: the episodes of the series you follow, month by month

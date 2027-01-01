@@ -2586,3 +2586,32 @@ Google Calendar	Google 캘린더
 Add all upcoming episodes to your calendar	예정된 모든 에피소드를 내 캘린더에 추가
 The calendar file couldn't be saved there.	캘린더 파일을 그곳에 저장할 수 없습니다.
 In Google Calendar, import the file you just saved.	Google 캘린더에서 방금 저장한 파일을 가져오세요.
+Receive notifications for new episodes	새 에피소드 알림 받기
+Notifications off	알림 꺼짐
+Back 10 seconds	10초 뒤로
+Forward 10 seconds	10초 앞으로
+Previous channel	이전 채널
+Next channel	다음 채널
+App Background	앱 배경
+Theme Default	테마 기본값
+Starry Night	별이 빛나는 밤
+Cosmic Nebula	우주 성운
+Aurora Borealis	오로라
+Constellations	별자리
+Cinema Glow	시네마 글로우
+Custom Image	사용자 이미지
+Background Dimming	배경 어둡기
+Upload Custom Image…	사용자 이미지 업로드…
+Reset to Default	기본값으로 재설정
+Loading preview…	미리보기 불러오는 중…
+Return to full player	전체 플레이어로 돌아가기
+Install Add-on	애드온 설치
+Fetching manifest…	매니페스트 가져오는 중…
+Ready to install	설치 준비 완료
+Could not read manifest	매니페스트를 읽을 수 없습니다
+Shown behind the desktop app. Pick Starry Night, a cosmic backdrop, or upload your own image.	데스크톱 앱 뒤에 표시됩니다. 별이 빛나는 밤, 우주 배경을 선택하거나 직접 이미지를 업로드하세요.
+Install a Stremio add-on or CloudStream repository by link.	링크로 Stremio 애드온 또는 CloudStream 저장소를 설치합니다.
+Paste a Stremio manifest URL (https:// or stremio://) to preview before installing.	설치 전에 미리 보려면 Stremio 매니페스트 URL(https:// 또는 stremio://)을 붙여넣으세요.
+Open in Google Calendar	Google 캘린더에서 열기
+Import into Google Calendar	Google 캘린더로 가져오기
+Save .ics	.ics 저장
